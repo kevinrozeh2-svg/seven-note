@@ -20,11 +20,12 @@ export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
   defaultPageWidth: 'full',
   defaultViewMode: 'doc',
   defaultPrivate: false,
-  spellCheck: true,
+  spellCheck: false,
   reduceMotion: false
 }
 
 const STORAGE_KEY = 'seven_note_editor_prefs'
+const SPELLCHECK_MIGRATION_KEY = 'seven_note_spellcheck_default_off'
 export const EDITOR_PREFS_CHANGED_EVENT = 'seven-note:editor-prefs-changed'
 
 const FONT_STACKS: Record<EditorFontFamily, string> = {
@@ -43,12 +44,25 @@ export function getEditorPreferences(): EditorPreferences {
   if (typeof window === 'undefined') return DEFAULT_EDITOR_PREFERENCES
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return DEFAULT_EDITOR_PREFERENCES
+    if (!raw) {
+      localStorage.setItem(SPELLCHECK_MIGRATION_KEY, '1')
+      return DEFAULT_EDITOR_PREFERENCES
+    }
     const parsed = JSON.parse(raw) as Partial<EditorPreferences>
-    return {
+    const merged: EditorPreferences = {
       ...DEFAULT_EDITOR_PREFERENCES,
       ...parsed
     }
+    // One-time migration: previous default had spellCheck: true, which caused
+    // red underlines in Spanish notes when WebView2/browser uses an English dictionary.
+    if (!localStorage.getItem(SPELLCHECK_MIGRATION_KEY)) {
+      localStorage.setItem(SPELLCHECK_MIGRATION_KEY, '1')
+      if (merged.spellCheck) {
+        merged.spellCheck = false
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(merged))
+      }
+    }
+    return merged
   } catch {
     return DEFAULT_EDITOR_PREFERENCES
   }
