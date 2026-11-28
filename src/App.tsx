@@ -136,6 +136,42 @@ const UserManagementModal = lazy(() => import('./components/modals/UserManagemen
 const QuickCaptureModal = lazy(() => import('./components/modals/QuickCaptureModal').then(m => ({ default: m.QuickCaptureModal })))
 
 
+function isPageReload(): boolean {
+  if (typeof window === 'undefined' || typeof performance === 'undefined') return false
+  try {
+    const navEntries = performance.getEntriesByType?.('navigation') as PerformanceNavigationTiming[] | undefined
+    if (navEntries && navEntries.length > 0) {
+      return navEntries[0].type === 'reload'
+    }
+    const legacyNav = (performance as unknown as { navigation?: { type?: number } }).navigation
+    return legacyNav?.type === 1
+  } catch {
+    return false
+  }
+}
+
+function clearNoteFromUrl(): void {
+  if (typeof window === 'undefined') return
+  try {
+    const url = new URL(window.location.href)
+    let changed = false
+    if (url.hash.startsWith('#note=')) {
+      url.hash = ''
+      changed = true
+    }
+    if (url.searchParams.has('note')) {
+      url.searchParams.delete('note')
+      changed = true
+    }
+    if (changed) {
+      const cleanUrl = `${url.pathname}${url.search}${url.hash}` || '/'
+      window.history.replaceState(null, '', cleanUrl)
+    }
+  } catch {
+    // ignore malformed URLs
+  }
+}
+
 function extractNoteIdFromLocation(): string | null {
   if (typeof window === 'undefined') return null
   const hash = window.location.hash || ''
@@ -344,10 +380,16 @@ function MainApp() {
     toast.info('Sesión cerrada correctamente')
   }
 
-  const [pendingNoteId, setPendingNoteId] = useState<string | null>(() => extractNoteIdFromLocation())
+  const [pendingNoteId, setPendingNoteId] = useState<string | null>(() => {
+    if (isPageReload()) {
+      clearNoteFromUrl()
+      return null
+    }
+    return extractNoteIdFromLocation()
+  })
   const remoteNoteFetchRef = useRef<{ id: string; promise: Promise<WorkspaceItem | null> } | null>(null)
   const [currentWorkspaceId, setCurrentWorkspaceId] = useState<string>(
-    () => extractNoteIdFromLocation() || 'ws-feature-priorities'
+    () => pendingNoteId || 'ws-feature-priorities'
   )
   const [sidebarOpen, setSidebarOpen] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -472,12 +514,6 @@ function MainApp() {
   })
 
   const [activeTabId, setActiveTabId] = useState<string>(() => {
-    if (extractNoteIdFromLocation()) {
-      try {
-        const saved = localStorage.getItem('seven_note_workbench_active_tab')
-        if (saved) return saved
-      } catch (e) {}
-    }
     const homeTab = tabs.find((t) => t.viewType === 'home')
     return homeTab?.id || 'tab-home'
   })
@@ -1574,6 +1610,7 @@ function MainApp() {
     if (currentWorkspace?.id === pendingNoteId && isDocTab) {
       remoteNoteFetchRef.current = null
       setPendingNoteId(null)
+      clearNoteFromUrl()
       return
     }
 
@@ -1601,6 +1638,7 @@ function MainApp() {
         if (isDbHydrating) return
         remoteNoteFetchRef.current = null
         setPendingNoteId(null)
+        clearNoteFromUrl()
         toast.error('No se encontró la nota del enlace o no tienes acceso a ella.')
         return
       }
@@ -1608,6 +1646,7 @@ function MainApp() {
       if (target.isDeleted) {
         remoteNoteFetchRef.current = null
         setPendingNoteId(null)
+        clearNoteFromUrl()
         toast.error('Esta nota fue eliminada o movida a la papelera.')
         return
       }
@@ -1615,6 +1654,7 @@ function MainApp() {
       if (!isWorkspaceVisible(target, currentMember, authUser?.id)) {
         remoteNoteFetchRef.current = null
         setPendingNoteId(null)
+        clearNoteFromUrl()
         toast.error('No tienes permiso para acceder a esta nota privada.')
         return
       }
@@ -1624,11 +1664,13 @@ function MainApp() {
       if (targetSpace && (targetSpace.isDeleted || !isSpaceVisible(targetSpace, currentMember, authUser?.id))) {
         remoteNoteFetchRef.current = null
         setPendingNoteId(null)
+        clearNoteFromUrl()
         toast.error('No tienes permiso para acceder al espacio de esta nota.')
         return
       }
 
       await selectWorkspaceWithTab(target.id, targetSpaceId, target)
+      clearNoteFromUrl()
     }
 
     void resolvePendingNote()
@@ -1637,21 +1679,6 @@ function MainApp() {
       cancelled = true
     }
   }, [authUser, pendingNoteId, currentWorkspace?.id, activeTab?.viewType, effectiveWorkspaces, spaces, currentMember, isDbHydrating])
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !authUser || pendingNoteId) return
-    const hash = window.location.hash || ''
-    if (hash.includes('type=recovery') || hash.includes('access_token=') || hash.includes('error=')) {
-      return
-    }
-    const isSpecialView = Boolean(activeTab?.viewType && activeTab.viewType !== 'doc')
-    if (!isSpecialView && currentWorkspace?.id) {
-      const targetHash = `#note=${encodeURIComponent(currentWorkspace.id)}`
-      if (window.location.hash !== targetHash) {
-        window.history.replaceState(null, '', targetHash)
-      }
-    }
-  }, [authUser, pendingNoteId, currentWorkspace?.id, activeTab?.viewType])
 
   useEffect(() => {
     if (typeof window === 'undefined') return
