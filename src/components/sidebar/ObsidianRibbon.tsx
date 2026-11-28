@@ -8,11 +8,6 @@ import {
   Trash,
   Books,
   SidebarSimple,
-  Sun,
-  Moon,
-  CloudCheck,
-  CloudSlash,
-  ArrowsClockwise,
   Bell,
   BellSlash,
   CalendarBlank
@@ -79,8 +74,8 @@ export function ObsidianRibbon({
   activeView,
   syncStatus,
   onForceSync,
-  darkMode,
-  onToggleDarkMode,
+  darkMode: _darkMode,
+  onToggleDarkMode: _onToggleDarkMode,
   currentMember,
   onSelectMember,
   privateNotesCount = 0,
@@ -303,58 +298,7 @@ export function ObsidianRibbon({
           </button>
         )}
 
-        {/* Sync Status Icon (Tappable to force full sync) */}
-        {syncStatus && (
-          <button
-            type="button"
-            onClick={onForceSync}
-            aria-label={
-              syncStatus.state === 'syncing'
-                ? 'Sincronizando notas'
-                : syncStatus.state === 'error'
-                ? 'Error de sincronización, pulsar para reintentar'
-                : syncStatus.state === 'offline'
-                ? 'Modo sin conexión'
-                : 'Sincronizado, pulsar para resincronizar'
-            }
-            className="relative w-9 h-9 rounded-md flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)] cursor-pointer transition active:scale-95"
-            title={
-              syncStatus.state === 'syncing'
-                ? 'Sincronizando notas...'
-                : syncStatus.state === 'error'
-                ? 'Error de sincronización (pulsa para reintentar)'
-                : syncStatus.state === 'offline'
-                ? 'Modo sin conexión'
-                : 'Sincronizado (pulsa para resincronizar)'
-            }
-          >
-            {syncStatus.state === 'syncing' ? (
-              <ArrowsClockwise size={19} className="animate-spin text-[var(--app-accent)]" />
-            ) : syncStatus.state === 'error' || syncStatus.state === 'offline' ? (
-              <CloudSlash size={19} className="text-amber-500" />
-            ) : (
-              <CloudCheck size={19} />
-            )}
-            {syncStatus.pendingCount > 0 && (
-              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-amber-400" />
-            )}
-          </button>
-        )}
-
-        {/* Dark / Light Mode Toggle */}
-        {onToggleDarkMode && (
-          <button
-            type="button"
-            onClick={onToggleDarkMode}
-            aria-label={darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-            className="w-9 h-9 rounded-md flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)] transition cursor-pointer"
-            title={darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-          >
-            {darkMode ? <Sun size={19} /> : <Moon size={19} />}
-          </button>
-        )}
-
-        {/* Team Member / User Profile Switcher */}
+        {/* Team Member / User Profile Switcher (with animated sync glow ring & corner status dot) */}
         {currentMember && (
           <div className="w-9 h-9 flex items-center justify-center">
             <TeamMemberSwitcher
@@ -364,6 +308,8 @@ export function ObsidianRibbon({
               onSelectMember={(id) => onSelectMember && onSelectMember(id)}
               privateNotesCount={privateNotesCount}
               authUser={authUser}
+              syncStatus={syncStatus}
+              onForceSync={onForceSync}
               onOpenAuthModal={onOpenAuthModal}
               onOpenProfileModal={onOpenProfileModal}
               onOpenUserManagementModal={onOpenUserManagementModal}

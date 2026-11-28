@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronDown, ChevronRight, Shield, LogOut, Key, User, Users, Lock } from 'lucide-react'
+import { ChevronDown, ChevronRight, Shield, LogOut, Key, User, Users, Lock, RefreshCw } from 'lucide-react'
 import { type TeamMember, isUserAdmin } from '../../lib/teamAuth'
+import { type SyncEngineStatus } from '../../lib/syncEngine'
 import { UserAvatar } from '../ui/UserAvatar'
 
 interface TeamMemberSwitcherProps {
@@ -9,6 +10,8 @@ interface TeamMemberSwitcherProps {
   onSelectMember?: (memberId: string) => void
   privateNotesCount: number
   authUser?: any
+  syncStatus?: SyncEngineStatus
+  onForceSync?: () => void
   onOpenAuthModal?: () => void
   onOpenProfileModal?: () => void
   onOpenUserManagementModal?: () => void
@@ -21,6 +24,8 @@ export const TeamMemberSwitcher: React.FC<TeamMemberSwitcherProps> = ({
   currentMember,
   privateNotesCount,
   authUser,
+  syncStatus,
+  onForceSync,
   onOpenAuthModal,
   onOpenProfileModal,
   onOpenUserManagementModal,
@@ -68,6 +73,29 @@ export const TeamMemberSwitcher: React.FC<TeamMemberSwitcherProps> = ({
       ? 'Lector'
       : 'Miembro'
 
+  const isSyncing = syncStatus?.state === 'syncing'
+  const isSyncError = syncStatus?.state === 'error'
+  const isSyncOffline = syncStatus?.state === 'offline'
+  const hasPendingSync = (syncStatus?.pendingCount || 0) > 0
+
+  const syncDotClass = isSyncing
+    ? 'bg-[var(--app-accent)]'
+    : isSyncError
+    ? 'bg-rose-500'
+    : isSyncOffline || hasPendingSync
+    ? 'bg-amber-400'
+    : 'bg-emerald-500'
+
+  const syncStatusLabel = isSyncing
+    ? 'Sincronizando notas…'
+    : isSyncError
+    ? 'Error de sincronización'
+    : isSyncOffline
+    ? 'Modo sin conexión'
+    : hasPendingSync
+    ? `${syncStatus?.pendingCount} cambios pendientes`
+    : 'Sincronizado'
+
   return (
     <div className="relative">
       {variant === 'circular' ? (
@@ -76,15 +104,62 @@ export const TeamMemberSwitcher: React.FC<TeamMemberSwitcherProps> = ({
           type="button"
           onClick={handleToggle}
           className="relative rounded-full flex items-center justify-center transition-transform hover:scale-105 cursor-pointer"
-          title={`Mi Cuenta: ${displayName} (${roleLabel})`}
+          title={`Mi Cuenta: ${displayName} (${roleLabel})${syncStatus ? ` · ${syncStatusLabel}` : ''}`}
         >
-          <UserAvatar
-            name={displayName}
-            avatarUrl={effectiveAvatar}
-            color={currentMember.color}
-            size="md"
-            shape="circle"
-          />
+          {/* Animated rotating glow border around profile photo when syncing */}
+          {isSyncing && (
+            <>
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -inset-[4px] rounded-full blur-[5px] opacity-80 animate-spin"
+                style={{
+                  animationDuration: '1.8s',
+                  background:
+                    'conic-gradient(from 0deg, var(--prism-1), var(--prism-2), var(--prism-3), var(--prism-4), var(--prism-1))'
+                }}
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -inset-[2.5px] rounded-full animate-spin"
+                style={{
+                  animationDuration: '1.5s',
+                  background:
+                    'conic-gradient(from 0deg, var(--prism-1), var(--prism-2), var(--prism-3), var(--prism-4), var(--prism-1))'
+                }}
+              />
+            </>
+          )}
+
+          {/* Subtle error / offline halo */}
+          {!isSyncing && (isSyncError || isSyncOffline) && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-[2px] rounded-full"
+              style={{
+                boxShadow: isSyncError
+                  ? '0 0 10px rgba(244, 63, 94, 0.55), inset 0 0 0 1.5px rgba(244, 63, 94, 0.85)'
+                  : '0 0 8px rgba(245, 158, 11, 0.45), inset 0 0 0 1.5px rgba(245, 158, 11, 0.75)'
+              }}
+            />
+          )}
+
+          <span className="relative z-10 rounded-full p-[1.5px] bg-[var(--obsidian-ribbon-bg)] flex items-center justify-center">
+            <UserAvatar
+              name={displayName}
+              avatarUrl={effectiveAvatar}
+              color={currentMember.color}
+              size="md"
+              shape="circle"
+            />
+          </span>
+
+          {/* Bottom-right color status dot */}
+          {syncStatus && (
+            <span
+              aria-hidden="true"
+              className={`absolute -bottom-0.5 -right-0.5 z-20 w-2.5 h-2.5 rounded-full ring-2 ring-[var(--obsidian-ribbon-bg)] ${syncDotClass}`}
+            />
+          )}
         </button>
       ) : (
         <button
@@ -233,6 +308,30 @@ export const TeamMemberSwitcher: React.FC<TeamMemberSwitcherProps> = ({
                         </div>
                       </div>
                       <ChevronRight className="w-3.5 h-3.5 text-[var(--app-text-muted)] group-hover:text-[var(--app-text-primary)] shrink-0 transition-colors" />
+                    </button>
+                  )}
+
+                  {onForceSync && syncStatus && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        onForceSync()
+                      }}
+                      className="group w-full px-2 py-2 rounded-lg hover:bg-[var(--app-hover)] text-left transition-colors flex items-center gap-2.5 cursor-pointer"
+                    >
+                      <span className="w-8 h-8 rounded-md bg-[var(--app-bg-secondary)] border border-[var(--app-border)] flex items-center justify-center text-[var(--app-text-secondary)] group-hover:text-[var(--app-text-primary)] shrink-0 transition-colors">
+                        <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-[var(--app-accent)]' : ''}`} />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-semibold text-[var(--app-text-primary)] truncate">
+                          Sincronización
+                        </div>
+                        <div className="text-[11px] text-[var(--app-text-muted)] truncate flex items-center gap-1.5">
+                          <span className={`w-1.5 h-1.5 rounded-full ${syncDotClass}`} />
+                          <span>{syncStatusLabel}</span>
+                        </div>
+                      </div>
                     </button>
                   )}
 
