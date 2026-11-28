@@ -1,10 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
   <rect width="100" height="100" rx="22" fill="#7c3aed" />
-  <path
-    d="M 36.01 28.81 A 9.6 9.6 0 1 1 50 15.67 A 9.6 9.6 0 1 1 63.99 28.81 L 28.81 63.99 A 9.6 9.6 0 1 1 15.67 50 A 9.6 9.6 0 1 1 28.81 36.01 L 63.99 71.19 A 9.6 9.6 0 1 1 50 84.33 A 9.6 9.6 0 1 1 36.01 71.19 L 71.19 36.01 A 9.6 9.6 0 1 1 84.33 50 A 9.6 9.6 0 1 1 71.19 63.99 Z"
-    stroke="#ffffff"
-    stroke-width="5.6"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-  />
+  <g transform="translate(50 50) scale(0.86) translate(-50 -50)">
+    <path
+      d="M 36.01 28.81 A 9.6 9.6 0 1 1 50 15.67 A 9.6 9.6 0 1 1 63.99 28.81 L 28.81 63.99 A 9.6 9.6 0 1 1 15.67 50 A 9.6 9.6 0 1 1 28.81 36.01 L 63.99 71.19 A 9.6 9.6 0 1 1 50 84.33 A 9.6 9.6 0 1 1 36.01 71.19 L 71.19 36.01 A 9.6 9.6 0 1 1 84.33 50 A 9.6 9.6 0 1 1 71.19 63.99 Z"
+      stroke="#ffffff"
+      stroke-width="6.2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+  </g>
 </svg>

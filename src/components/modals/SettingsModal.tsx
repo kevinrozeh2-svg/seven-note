@@ -66,6 +66,13 @@ import {
   updateEditorPreferences,
   subscribeEditorPreferences
 } from '../../lib/editorPreferences'
+import {
+  APP_ICON_PRESETS,
+  CLOVER_ICON_PATH,
+  getStoredAppIconConfig,
+  resolveAppIconColors,
+  saveAndApplyAppIcon
+} from '../../lib/appIcon'
 
 interface SettingsModalProps {
   isOpen: boolean
@@ -114,6 +121,12 @@ export function SettingsModal({
     getThemeEffectsEnabled()
   )
   const [customAccentId, setCustomAccentIdState] = useState<string | null>(() => getCustomAccentId())
+  const [appIconPresetId, setAppIconPresetId] = useState<string>(
+    () => getStoredAppIconConfig().presetId
+  )
+  const [appIconCustomHex, setAppIconCustomHex] = useState<string>(
+    () => getStoredAppIconConfig().customHex
+  )
   const [editorPrefs, setEditorPrefs] = useState<EditorPreferences>(() => getEditorPreferences())
   const [storageStats, setStorageStats] = useState<{
     activeNotes: number
@@ -1026,6 +1039,110 @@ export function SettingsModal({
                     </div>
                   </div>
                 </div>
+
+                {/* App Icon & Favicon Color Picker */}
+                {(() => {
+                  const activeIconColors = resolveAppIconColors(appIconPresetId, appIconCustomHex)
+                  return (
+                    <div className="space-y-3 p-4 rounded-lg border border-[var(--app-border)] bg-[var(--app-bg-secondary)]">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <h4 className="text-[13px] font-semibold text-[var(--app-text-primary)]">
+                            Color del ícono y favicon
+                          </h4>
+                          <p className="text-xs mt-0.5 text-[var(--app-text-muted)]">
+                            Cada miembro del equipo puede elegir su fondo favorito para la pestaña y la PWA.
+                          </p>
+                        </div>
+                        {/* Live Squircle Preview */}
+                        <div className="flex items-center gap-2 shrink-0">
+                          <div
+                            className="w-11 h-11 rounded-[12px] overflow-hidden border border-[var(--app-border-strong)] shadow-sm flex items-center justify-center"
+                            style={{ backgroundColor: activeIconColors.bg }}
+                            title="Vista previa del ícono móvil"
+                          >
+                            <svg viewBox="0 0 100 100" className="w-full h-full" fill="none">
+                              <g transform="translate(50 50) scale(0.72) translate(-50 -50)">
+                                <path
+                                  d={CLOVER_ICON_PATH}
+                                  stroke={activeIconColors.fg}
+                                  strokeWidth="6.4"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                />
+                              </g>
+                            </svg>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                        {APP_ICON_PRESETS.map((preset) => {
+                          const isSelected = appIconPresetId === preset.id
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              aria-label={`Color de ícono ${preset.name}`}
+                              aria-pressed={isSelected}
+                              title={preset.name}
+                              onClick={() => {
+                                setAppIconPresetId(preset.id)
+                                saveAndApplyAppIcon(preset.id)
+                                toast.success(`Ícono cambiado a ${preset.name}`)
+                              }}
+                              className={`w-7 h-7 rounded-full flex items-center justify-center border transition cursor-pointer ${
+                                isSelected
+                                  ? 'scale-110 ring-2 ring-offset-2 ring-offset-[var(--app-bg-secondary)] ring-[var(--app-text-primary)] border-white/60'
+                                  : 'border-[var(--app-border-strong)] hover:scale-105'
+                              }`}
+                              style={{ backgroundColor: preset.bg }}
+                            >
+                              {isSelected && (
+                                <Check
+                                  size={13}
+                                  weight="bold"
+                                  style={{ color: preset.fg }}
+                                />
+                              )}
+                            </button>
+                          )
+                        })}
+
+                        <label
+                          className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full border text-[11px] font-medium transition cursor-pointer ${
+                            appIconPresetId === 'custom'
+                              ? 'border-[var(--app-accent)] bg-[var(--app-bg-primary)] text-[var(--app-text-primary)] ring-1 ring-[var(--app-accent)]/40'
+                              : 'border-[var(--app-border)] bg-[var(--app-bg-primary)]/70 text-[var(--app-text-secondary)] hover:bg-[var(--app-hover)]'
+                          }`}
+                          title="Elegir cualquier color hexadecimal"
+                        >
+                          <span
+                            className="w-3.5 h-3.5 rounded-full border border-white/25 shrink-0"
+                            style={{ backgroundColor: appIconCustomHex }}
+                          />
+                          <span>Personalizado</span>
+                          <input
+                            type="color"
+                            value={appIconCustomHex}
+                            aria-label="Elegir color personalizado para el ícono"
+                            onChange={(e) => {
+                              const hex = e.target.value
+                              setAppIconCustomHex(hex)
+                              setAppIconPresetId('custom')
+                              saveAndApplyAppIcon('custom', hex)
+                            }}
+                            className="sr-only"
+                          />
+                        </label>
+                      </div>
+
+                      <p className="text-[11px] text-[var(--app-text-muted)] leading-relaxed">
+                        El favicon y la barra del navegador se actualizan al instante. Si ya instalaste la PWA en el móvil, vuelve a añadirla a la pantalla de inicio para que el sistema tome el nuevo color.
+                      </p>
+                    </div>
+                  )
+                })()}
 
                 {/* UI Scale / Zoom Section */}
                 <div className="space-y-3 p-4 rounded-lg border border-[var(--app-border)] bg-[var(--app-bg-secondary)]">
