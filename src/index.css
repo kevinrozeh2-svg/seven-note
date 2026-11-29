@@ -1042,6 +1042,7 @@ html[data-reduce-motion="true"] *::after {
   color: var(--app-accent, #3b82f6);
   text-decoration: underline;
   text-underline-offset: 2px;
+  cursor: pointer;
 }
 
 .ProseMirror mark {

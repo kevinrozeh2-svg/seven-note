@@ -391,12 +391,7 @@ function MainApp() {
   const [currentWorkspaceId, setCurrentWorkspaceId] = useState<string>(
     () => pendingNoteId || 'ws-feature-priorities'
   )
-  const [sidebarOpen, setSidebarOpen] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return window.innerWidth >= 768
-    }
-    return true
-  })
+  const [sidebarOpen, setSidebarOpen] = useState(false)
   const [rightSidebarOpen, setRightSidebarOpen] = useState(false)
   const [rightSidebarTab, setRightSidebarTab] = useState<'properties' | 'outline' | 'history'>('properties')
   const [isPresentationMode, setIsPresentationMode] = useState(false)
@@ -532,6 +527,13 @@ function MainApp() {
   useEffect(() => {
     localStorage.setItem('seven_note_workbench_active_tab', activeTabId)
   }, [activeTabId])
+
+  // Hide folder sidebar by default when on Home ("Inicio")
+  useEffect(() => {
+    if (activeTab?.viewType === 'home') {
+      setSidebarOpen(false)
+    }
+  }, [activeTab?.viewType])
 
   // Mark currently open note and space as read for the active member
   useEffect(() => {

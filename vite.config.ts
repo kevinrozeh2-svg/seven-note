@@ -255,8 +255,24 @@ export default defineConfig({
         importScripts: ['sw-push.js'],
         cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,avif,webp}'],
+        globIgnores: ['wallpapers/roma/roma-*.webp'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         runtimeCaching: [
+          {
+            // Home wallpapers (Antigua Roma) - Cache-First on demand to keep initial PWA install light
+            urlPattern: /\/wallpapers\/.*\.webp$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'home-wallpapers-cache',
+              expiration: {
+                maxEntries: 40,
+                maxAgeSeconds: 365 * 24 * 60 * 60 // 1 year
+              },
+              cacheableResponse: {
+                statuses: [0, 200]
+              }
+            }
+          },
           {
             // Apple Emoji CDN - Cache-First so loaded emojis stay available offline
             urlPattern: /^https:\/\/cdn\.jsdelivr\.net\/npm\/emoji-datasource-apple@.+/i,

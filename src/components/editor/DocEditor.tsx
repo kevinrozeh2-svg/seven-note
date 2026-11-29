@@ -48,6 +48,7 @@ import { TableSpreadsheetToolbar } from './TableSpreadsheetToolbar'
 import { CodeBlockLowlight } from '@tiptap/extension-code-block-lowlight'
 import { common, createLowlight } from 'lowlight'
 import { toast } from '../../lib/toast'
+import { toSafeExternalUrl } from '../../lib/securityUtils'
 import confetti from 'canvas-confetti'
 import {
   Lock,
@@ -852,6 +853,14 @@ export function DocEditor({
               event.preventDefault()
               setHoverPopoverData(null)
               onSelectWorkspace(noteId)
+              return true
+            }
+          }
+          if (event.button === 0) {
+            const safeUrl = toSafeExternalUrl(href, { allowMailto: true, defaultHttps: true })
+            if (safeUrl) {
+              event.preventDefault()
+              window.open(safeUrl, '_blank', 'noopener,noreferrer')
               return true
             }
           }

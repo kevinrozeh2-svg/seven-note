@@ -30,7 +30,16 @@ import {
   type DocumentReadSummary
 } from '../../lib/documentReads'
 import { toast } from '../../lib/toast'
+import {
+  getHomeWallpaperById,
+  loadHomeWallpaperPrefs,
+  pickRandomHomeWallpaper,
+  subscribeHomeWallpaperPrefs,
+  type HomeWallpaperItem,
+  type HomeWallpaperPrefs
+} from '../../lib/homeWallpapers'
 import { AmbientGlowBackdrop } from '../ui/AmbientGlowBackdrop'
+import { HomeWallpaperBackdrop } from '../ui/HomeWallpaperBackdrop'
 import { AppleEmoji, renderWithAppleEmoji } from '../ui/AppleEmoji'
 import {
   HomeReadHub,
@@ -61,6 +70,17 @@ export interface HomePageProps {
 type HomeMode = 'create' | 'read'
 type HomeTab = 'overview' | 'spaces' | 'recent'
 type TimeRange = 'all' | '30d' | '7d'
+
+const HOME_SUMMARY_COLLAPSED_KEY = 'seven_note_home_summary_collapsed'
+
+function loadSummaryCollapsed(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    return localStorage.getItem(HOME_SUMMARY_COLLAPSED_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
 
 function getPrivateNotesStorageKey(memberId: string): string {
   return `seven_note_private_reading_notes_v1:${memberId || 'default'}`
@@ -293,10 +313,38 @@ export const HomePage: React.FC<HomePageProps> = ({
   // Primary mode switcher: Crear vs Leer
   const [homeMode, setHomeMode] = useState<HomeMode>('create')
 
+  // Theme-adaptive Antigua Roma home wallpaper state (configured from Settings -> Apariencia)
+  const [wallpaperPrefs, setWallpaperPrefs] = useState<HomeWallpaperPrefs>(() =>
+    loadHomeWallpaperPrefs()
+  )
+  const [randomWallpaper] = useState<HomeWallpaperItem>(() => pickRandomHomeWallpaper())
+
+  useEffect(() => {
+    return subscribeHomeWallpaperPrefs((next) => {
+      setWallpaperPrefs(next)
+    })
+  }, [])
+
+  const activeWallpaper = useMemo<HomeWallpaperItem | null>(() => {
+    if (wallpaperPrefs.wallpaperId === 'none') return null
+    if (wallpaperPrefs.wallpaperId === 'random') return randomWallpaper
+    return getHomeWallpaperById(wallpaperPrefs.wallpaperId)
+  }, [wallpaperPrefs.wallpaperId, randomWallpaper])
+
   // Create mode state
   const [activeTab, setActiveTab] = useState<HomeTab>('overview')
   const [selectedSpaceFilter, setSelectedSpaceFilter] = useState<string>('all')
   const [timeRange, setTimeRange] = useState<TimeRange>('all')
+  const [isSummaryCollapsed, setIsSummaryCollapsed] = useState<boolean>(() => loadSummaryCollapsed())
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    try {
+      localStorage.setItem(HOME_SUMMARY_COLLAPSED_KEY, String(isSummaryCollapsed))
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [isSummaryCollapsed])
 
   // Bottom quick-capture composer state
   const [composerText, setComposerText] = useState('')
@@ -673,8 +721,11 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   return (
     <div className="relative flex-1 flex flex-col h-full w-full overflow-hidden bg-[var(--app-bg-primary)] text-[var(--app-text-primary)] select-none">
-      {/* Theme-adaptive Obsidian Prism optical horizon glow (anchored to viewport, never clips on scroll) */}
-      <AmbientGlowBackdrop variant="hero" />
+      {/* Theme-adaptive Antigua Roma halftone wallpaper backdrop */}
+      <HomeWallpaperBackdrop wallpaper={activeWallpaper} prefs={wallpaperPrefs} />
+
+      {/* Optional Theme-adaptive Obsidian Prism optical horizon glow */}
+      {wallpaperPrefs.showAmbientGlow && <AmbientGlowBackdrop variant="hero" />}
 
       {/* Scrollable Main Content Viewport */}
       <div className="relative z-10 flex-1 w-full overflow-y-auto overflow-x-hidden custom-scrollbar">
@@ -773,7 +824,9 @@ export const HomePage: React.FC<HomePageProps> = ({
              ============================================================== */}
           {homeMode === 'create' ? (
             <div
-              className="relative w-full max-w-[460px] rounded-2xl bg-[var(--app-bg-overlay)]/90 backdrop-blur-xl border border-[var(--app-border-strong)] p-4 sm:p-5 flex flex-col gap-3.5"
+              className={`relative w-full max-w-[460px] rounded-2xl bg-[var(--app-bg-overlay)]/90 backdrop-blur-xl border border-[var(--app-border-strong)] flex flex-col transition-all duration-200 ${
+                isSummaryCollapsed ? 'px-4 py-3 sm:px-5 sm:py-3.5' : 'p-4 sm:p-5 gap-3.5'
+              }`}
               style={{
                 backgroundImage: 'var(--prism-sheen)',
                 boxShadow:
@@ -807,7 +860,10 @@ export const HomePage: React.FC<HomePageProps> = ({
                         type="button"
                         role="tab"
                         aria-selected={active}
-                        onClick={() => setActiveTab(tab.id)}
+                        onClick={() => {
+                          setActiveTab(tab.id)
+                          if (isSummaryCollapsed) setIsSummaryCollapsed(false)
+                        }}
                         className={`px-2.5 py-1 rounded-full text-xs font-medium transition cursor-pointer ${
                           active
                             ? 'bg-black/[0.08] dark:bg-white/[0.11] text-[var(--app-text-primary)]'
@@ -820,17 +876,35 @@ export const HomePage: React.FC<HomePageProps> = ({
                   })}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={onOpenAllDocs}
-                  className="text-[11px] text-[var(--app-text-muted)] hover:text-[var(--app-accent)] transition flex items-center gap-1 cursor-pointer"
-                >
-                  <span>Ver todo</span>
-                  <ArrowRight size={11} />
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={onOpenAllDocs}
+                    className="text-[11px] text-[var(--app-text-muted)] hover:text-[var(--app-accent)] transition flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>Ver todo</span>
+                    <ArrowRight size={11} />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsSummaryCollapsed((prev) => !prev)}
+                    aria-expanded={!isSummaryCollapsed}
+                    aria-label={isSummaryCollapsed ? 'Expandir resumen' : 'Contraer resumen'}
+                    title={isSummaryCollapsed ? 'Expandir resumen' : 'Contraer resumen'}
+                    className="w-6 h-6 rounded-full inline-flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition cursor-pointer"
+                  >
+                    <CaretDown
+                      size={13}
+                      className={`transition-transform duration-200 ${
+                        isSummaryCollapsed ? '-rotate-90' : 'rotate-0'
+                      }`}
+                    />
+                  </button>
+                </div>
               </div>
 
-              {activeTab === 'overview' && (
+              {!isSummaryCollapsed && activeTab === 'overview' && (
                 <>
                   {/* Filter Row: Space Dropdown + Time Range Pills */}
                   <div className="flex items-center gap-2 flex-wrap">
@@ -1065,7 +1139,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 </>
               )}
 
-              {activeTab === 'spaces' && (
+              {!isSummaryCollapsed && activeTab === 'spaces' && (
                 <div className="flex flex-col gap-1.5 max-h-[260px] overflow-y-auto pr-0.5">
                   {spaceSummaries.map(({ space, noteCount, wordCount, folderCount }) => {
                     const isCurrent = space.id === currentSpaceId
@@ -1108,7 +1182,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 </div>
               )}
 
-              {activeTab === 'recent' && (
+              {!isSummaryCollapsed && activeTab === 'recent' && (
                 <div className="flex flex-col gap-1 max-h-[260px] overflow-y-auto pr-0.5">
                   {recentNotes.length === 0 ? (
                     <div className="py-8 text-center text-xs text-[var(--app-text-muted)]">

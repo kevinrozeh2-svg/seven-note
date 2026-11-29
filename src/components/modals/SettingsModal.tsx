@@ -73,6 +73,7 @@ import {
   resolveAppIconColors,
   saveAndApplyAppIcon
 } from '../../lib/appIcon'
+import { HomeWallpaperSettingsSection } from './HomeWallpaperSettingsSection'
 
 interface SettingsModalProps {
   isOpen: boolean
@@ -1039,6 +1040,9 @@ export function SettingsModal({
                     </div>
                   </div>
                 </div>
+
+                {/* Home Screen Wallpaper (Antigua Roma) Studio */}
+                <HomeWallpaperSettingsSection />
 
                 {/* App Icon & Favicon Color Picker */}
                 {(() => {
