@@ -528,13 +528,6 @@ function MainApp() {
     localStorage.setItem('seven_note_workbench_active_tab', activeTabId)
   }, [activeTabId])
 
-  // Hide folder sidebar by default when on Home ("Inicio")
-  useEffect(() => {
-    if (activeTab?.viewType === 'home') {
-      setSidebarOpen(false)
-    }
-  }, [activeTab?.viewType])
-
   // Mark currently open note and space as read for the active member
   useEffect(() => {
     const currentTab = tabsRef.current.find((t) => t.id === activeTabId)
@@ -1603,6 +1596,13 @@ function MainApp() {
 
   const stats = getStats()
   const activeTab = tabs.find((t) => t.id === activeTabId)
+
+  // Hide folder sidebar by default when on Home ("Inicio")
+  useEffect(() => {
+    if (activeTab?.viewType === 'home') {
+      setSidebarOpen(false)
+    }
+  }, [activeTab?.viewType])
   const activeViewMode: ViewMode = currentWorkspace?.viewMode || 'doc'
 
   useEffect(() => {
