@@ -608,7 +608,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       .slice(0, 7)
   }, [activeWorkspaces])
 
-  // Last note the current user was editing (prioritizing lastEditedBy match, fallback to most recently updated)
+  // Last note the current user was editing (strictly matching lastEditedBy)
   const lastEditedNote = useMemo(() => {
     const editedByMe = activeWorkspaces
       .filter((w) => {
@@ -616,8 +616,8 @@ export const HomePage: React.FC<HomePageProps> = ({
         return editor && memberIdentityKeys.has(editor)
       })
       .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0))
-    return editedByMe[0] || recentNotes[0] || null
-  }, [activeWorkspaces, memberIdentityKeys, recentNotes])
+    return editedByMe[0] || null
+  }, [activeWorkspaces, memberIdentityKeys])
 
   // Available folders in the selected composer target space
   const targetSpaceFolders = useMemo(() => {
