@@ -88,7 +88,7 @@ export function ObsidianRibbon({
   return (
     <nav
       aria-label="Navegación principal"
-      className="w-12 h-full bg-[var(--obsidian-ribbon-bg)] border-r border-[var(--app-border)] flex flex-col items-center justify-between gap-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] overflow-y-auto overflow-x-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden shrink-0 select-none z-30"
+      className="sn-ribbon relative w-12 h-full bg-[var(--obsidian-ribbon-bg)] border-r border-[var(--app-border)] flex flex-col items-center justify-between gap-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] overflow-y-auto overflow-x-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden shrink-0 select-none z-30 transition-colors duration-200"
     >
       {/* Top tools list */}
       <div className="flex flex-col items-center gap-1.5 w-full px-1">

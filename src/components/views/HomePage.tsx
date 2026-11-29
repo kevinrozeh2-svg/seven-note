@@ -65,6 +65,8 @@ export interface HomePageProps {
   onOpenSearch: () => void
   onOpenTemplates: () => void
   onOpenAllDocs: () => void
+  wallpaperHandledByShell?: boolean
+  resolvedWallpaper?: HomeWallpaperItem | null
 }
 
 type HomeMode = 'create' | 'read'
@@ -308,7 +310,9 @@ export const HomePage: React.FC<HomePageProps> = ({
   onQuickCreateNote,
   onOpenSearch,
   onOpenTemplates,
-  onOpenAllDocs
+  onOpenAllDocs,
+  wallpaperHandledByShell = false,
+  resolvedWallpaper
 }) => {
   // Primary mode switcher: Crear vs Leer
   const [homeMode, setHomeMode] = useState<HomeMode>('create')
@@ -326,10 +330,11 @@ export const HomePage: React.FC<HomePageProps> = ({
   }, [])
 
   const activeWallpaper = useMemo<HomeWallpaperItem | null>(() => {
+    if (resolvedWallpaper !== undefined) return resolvedWallpaper
     if (wallpaperPrefs.wallpaperId === 'none') return null
     if (wallpaperPrefs.wallpaperId === 'random') return randomWallpaper
     return getHomeWallpaperById(wallpaperPrefs.wallpaperId)
-  }, [wallpaperPrefs.wallpaperId, randomWallpaper])
+  }, [resolvedWallpaper, wallpaperPrefs.wallpaperId, randomWallpaper])
 
   // Create mode state
   const [activeTab, setActiveTab] = useState<HomeTab>('overview')
@@ -720,9 +725,15 @@ export const HomePage: React.FC<HomePageProps> = ({
   }, [stats.littlePrinceRatio, stats.totalWords])
 
   return (
-    <div className="relative flex-1 flex flex-col h-full w-full overflow-hidden bg-[var(--app-bg-primary)] text-[var(--app-text-primary)] select-none">
-      {/* Theme-adaptive Antigua Roma halftone wallpaper backdrop */}
-      <HomeWallpaperBackdrop wallpaper={activeWallpaper} prefs={wallpaperPrefs} />
+    <div
+      className={`relative flex-1 flex flex-col h-full w-full overflow-hidden ${
+        wallpaperHandledByShell ? 'bg-transparent' : 'bg-[var(--app-bg-primary)]'
+      } text-[var(--app-text-primary)] select-none`}
+    >
+      {/* Theme-adaptive Antigua Roma halftone wallpaper backdrop (when not handled by app shell) */}
+      {!wallpaperHandledByShell && (
+        <HomeWallpaperBackdrop wallpaper={activeWallpaper} prefs={wallpaperPrefs} />
+      )}
 
       {/* Optional Theme-adaptive Obsidian Prism optical horizon glow */}
       {wallpaperPrefs.showAmbientGlow && <AmbientGlowBackdrop variant="hero" />}

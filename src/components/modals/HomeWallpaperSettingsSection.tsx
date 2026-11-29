@@ -231,7 +231,7 @@ export const HomeWallpaperSettingsSection: React.FC = () => {
       </div>
 
       {/* Live Preview Banner */}
-      <div className="relative w-full h-36 sm:h-40 rounded-xl overflow-hidden border border-[var(--app-border-strong)] bg-[var(--app-bg-primary)]">
+      <div className="relative w-full h-36 sm:h-40 rounded-xl overflow-hidden border border-[var(--app-border-strong)] bg-[var(--app-bg-primary)] flex">
         <HomeWallpaperBackdrop
           wallpaper={previewWallpaper}
           prefs={prefs}
@@ -239,13 +239,45 @@ export const HomeWallpaperSettingsSection: React.FC = () => {
         />
         {prefs.showAmbientGlow && <AmbientGlowBackdrop variant="hero" />}
 
+        {/* Mini Ribbon + Sidebar mock on the left to preview translucent menus & full-app wallpaper */}
+        <div className="relative z-10 h-full flex shrink-0 pointer-events-none">
+          <div
+            className="w-5 h-full border-r border-[var(--app-border)] flex flex-col items-center py-2.5 gap-1.5 transition-all duration-200"
+            style={{
+              backgroundColor: prefs.translucentMenus
+                ? 'color-mix(in srgb, var(--obsidian-ribbon-bg) 62%, transparent)'
+                : 'var(--obsidian-ribbon-bg)',
+              backdropFilter: prefs.translucentMenus ? 'blur(14px)' : undefined
+            }}
+          >
+            <div className="w-2.5 h-2.5 rounded-sm bg-[var(--app-accent)]/85" />
+            <div className="w-2.5 h-2 rounded-xs bg-[var(--app-text-muted)]/35" />
+            <div className="w-2.5 h-2 rounded-xs bg-[var(--app-text-muted)]/25" />
+          </div>
+          <div
+            className="w-20 sm:w-24 h-full border-r border-[var(--app-border)] p-2 flex flex-col gap-1.5 transition-all duration-200"
+            style={{
+              backgroundColor: prefs.translucentMenus
+                ? 'color-mix(in srgb, var(--obsidian-sidebar-bg) 64%, transparent)'
+                : 'var(--obsidian-sidebar-bg)',
+              backdropFilter: prefs.translucentMenus ? 'blur(16px)' : undefined
+            }}
+          >
+            <div className="h-2 w-12 rounded-full bg-[var(--app-text-primary)]/40" />
+            <div className="h-3.5 w-full rounded bg-[var(--app-bg-overlay)]/65 border border-[var(--app-border)]" />
+            <div className="h-2 w-14 rounded-full bg-[var(--app-text-muted)]/35 mt-1" />
+            <div className="h-2 w-10 rounded-full bg-[var(--app-text-muted)]/25" />
+            <div className="h-2 w-12 rounded-full bg-[var(--app-text-muted)]/25" />
+          </div>
+        </div>
+
         {/* Mini Home UI mock inside preview to verify contrast & aesthetics */}
-        <div className="relative z-10 h-full p-3.5 flex flex-col justify-between pointer-events-none">
+        <div className="relative z-10 flex-1 min-w-0 h-full p-3 flex flex-col justify-between pointer-events-none">
           <div className="flex items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--app-bg-overlay)]/85 backdrop-blur-md border border-[var(--app-border-strong)] text-[10.5px] font-medium text-[var(--app-text-primary)]">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--app-bg-overlay)]/85 backdrop-blur-md border border-[var(--app-border-strong)] text-[10.5px] font-medium text-[var(--app-text-primary)] truncate">
               <span>Vista previa</span>
               <span className="text-[var(--app-text-muted)]">·</span>
-              <span className="text-[var(--app-accent)]">
+              <span className="text-[var(--app-accent)] truncate">
                 {prefs.wallpaperId === 'none'
                   ? 'Sin fondo'
                   : prefs.wallpaperId === 'random'
@@ -253,12 +285,12 @@ export const HomeWallpaperSettingsSection: React.FC = () => {
                   : previewWallpaper?.name || 'Antigua Roma'}
               </span>
             </div>
-            <span className="px-2 py-0.5 rounded-md bg-[var(--app-bg-overlay)]/80 border border-[var(--app-border)] text-[10px] font-mono text-[var(--app-text-secondary)] tabular-nums">
+            <span className="px-2 py-0.5 rounded-md bg-[var(--app-bg-overlay)]/80 border border-[var(--app-border)] text-[10px] font-mono text-[var(--app-text-secondary)] tabular-nums shrink-0">
               {prefs.wallpaperId === 'none' ? 'OFF' : `${prefs.opacity}%`}
             </span>
           </div>
 
-          <div className="w-44 rounded-lg bg-[var(--app-bg-overlay)]/88 backdrop-blur-md border border-[var(--app-border-strong)] p-2 space-y-1.5 shadow-sm">
+          <div className="w-40 sm:w-44 rounded-lg bg-[var(--app-bg-overlay)]/88 backdrop-blur-md border border-[var(--app-border-strong)] p-2 space-y-1.5 shadow-sm">
             <div className="h-2 w-20 rounded-full bg-[var(--app-text-primary)]/40" />
             <div className="grid grid-cols-3 gap-1">
               <div className="h-5 rounded bg-[var(--app-bg-secondary)]/85 border border-[var(--app-border)]" />
@@ -508,6 +540,18 @@ export const HomeWallpaperSettingsSection: React.FC = () => {
 
       {/* Gradients & Visual Effects Toggles */}
       <div className="border-t border-[var(--app-divider)] pt-3">
+        <ToggleRow
+          title="El fondo abarca toda la aplicación"
+          description="Extiende el fondo elegido detrás de los menús laterales y de todas las vistas (Inicio, notas, documentos, almanaque y plantillas)."
+          checked={prefs.fullAppBackground}
+          onChange={(fullAppBackground) => updatePrefs({ fullAppBackground })}
+        />
+        <ToggleRow
+          title="Menús laterales translúcidos"
+          description="Vuelve semitransparentes con efecto cristal la barra lateral, el menú de carpetas y la barra superior para dejar pasar el fondo."
+          checked={prefs.translucentMenus}
+          onChange={(translucentMenus) => updatePrefs({ translucentMenus })}
+        />
         <ToggleRow
           title="Degradado / viñeta sobre el fondo"
           description="Suaviza los bordes y oscurece o aclara ligeramente detrás de las tarjetas. Desactívalo para ver la obra limpia sin degradados."

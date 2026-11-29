@@ -1758,7 +1758,7 @@ export function DocEditor({
   if (!editor) return null
 
   return (
-    <div className="flex flex-col h-full bg-[var(--app-bg-primary)] overflow-y-auto text-[var(--app-text-primary)] select-text relative">
+    <div className="sn-editor-surface flex flex-col h-full bg-[var(--app-bg-primary)] overflow-y-auto text-[var(--app-text-primary)] select-text relative">
       {/* Top Floating Formatting Toolbar (hidden in readOnly or Focus Mode) */}
       {!hideEditControls && (
         <div className="sticky top-2 z-20 pointer-events-none w-full px-3 sm:px-6 flex items-center justify-between gap-2 select-none shrink-0 mb-1">

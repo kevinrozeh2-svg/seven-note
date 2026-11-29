@@ -242,7 +242,7 @@ export function WorkbenchTabs({
   })
 
   return (
-    <div className="h-9 border-b border-[var(--app-border)] bg-[var(--obsidian-sidebar-bg)] px-1.5 flex items-center justify-between shrink-0 select-none z-30 relative">
+    <div className="sn-workbench-tabs h-9 border-b border-[var(--app-border)] bg-[var(--obsidian-sidebar-bg)] px-1.5 flex items-center justify-between shrink-0 select-none z-30 relative">
       {/* Navigation history arrows */}
       <div className="hidden sm:flex items-center gap-0.5 mr-1 text-[var(--app-text-muted)]">
         <button

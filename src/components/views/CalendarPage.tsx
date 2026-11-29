@@ -731,7 +731,7 @@ export function CalendarPage() {
   const currentTimePillLabel = formatTimeShort(nowTick.toISOString(), preferences.timeFormat)
 
   return (
-    <div className="flex-1 h-full flex flex-col bg-[var(--app-bg-primary)] text-[var(--app-text-primary)] overflow-hidden select-none">
+    <div className="sn-view-surface flex-1 h-full flex flex-col bg-[var(--app-bg-primary)] text-[var(--app-text-primary)] overflow-hidden select-none">
       {/* Top Skejulio-inspired Header */}
       <header className="min-h-14 py-2 px-2.5 sm:px-4 border-b border-[var(--app-border)] flex flex-wrap items-center justify-between gap-2 shrink-0 bg-[var(--app-bg-primary)]">
         <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
@@ -993,7 +993,7 @@ export function CalendarPage() {
               className="fixed inset-0 z-30 bg-black/45 backdrop-blur-xs md:hidden"
               onClick={() => setDrawerOpen(false)}
             />
-            <aside className="fixed inset-y-0 left-0 z-40 w-72 max-w-[85vw] shadow-2xl md:static md:w-64 md:shadow-none shrink-0 border-r border-[var(--app-border)] bg-[var(--obsidian-sidebar-bg,#181818)] p-3 flex flex-col gap-4 overflow-y-auto custom-scrollbar">
+            <aside className="sn-calendar-sidebar fixed inset-y-0 left-0 z-40 w-72 max-w-[85vw] shadow-2xl md:static md:w-64 md:shadow-none shrink-0 border-r border-[var(--app-border)] bg-[var(--obsidian-sidebar-bg,#181818)] p-3 flex flex-col gap-4 overflow-y-auto custom-scrollbar">
             {/* Mini Month Picker Card */}
             <div className="space-y-2">
               <div className="flex items-center justify-between px-1">

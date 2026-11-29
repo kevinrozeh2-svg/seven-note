@@ -151,7 +151,7 @@ export const AllDocsPage: React.FC<AllDocsPageProps> = ({
   }
 
   return (
-    <div className="relative flex-1 flex flex-col h-full bg-[var(--app-bg-primary)] text-[var(--app-text-primary)] select-none overflow-hidden">
+    <div className="sn-view-surface relative flex-1 flex flex-col h-full bg-[var(--app-bg-primary)] text-[var(--app-text-primary)] select-none overflow-hidden">
       <AmbientGlowBackdrop variant="subtle" />
       {/* Top Header */}
       <header className="relative z-10 h-14 px-3 sm:px-8 border-b border-[var(--app-border)] flex items-center justify-between shrink-0 bg-[var(--app-bg-primary)]/85 backdrop-blur-sm gap-2 overflow-x-auto no-scrollbar">

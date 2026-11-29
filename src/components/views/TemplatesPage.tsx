@@ -260,7 +260,7 @@ export const TemplatesPage: React.FC<TemplatesPageProps> = ({
   ]
 
   return (
-    <div className="relative flex-1 flex flex-col h-full bg-[var(--app-bg-primary)] text-[var(--app-text-primary)] select-none overflow-hidden">
+    <div className="sn-view-surface relative flex-1 flex flex-col h-full bg-[var(--app-bg-primary)] text-[var(--app-text-primary)] select-none overflow-hidden">
       <AmbientGlowBackdrop variant="subtle" />
       {/* Top Bar */}
       <header className="relative z-10 min-h-14 py-2.5 px-4 sm:px-6 border-b border-[var(--app-border)] flex flex-wrap items-center justify-between gap-3 shrink-0 bg-[var(--app-bg-primary)]/85 backdrop-blur-sm">

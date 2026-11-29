@@ -2818,7 +2818,7 @@ export function Sidebar({
   return (
     <aside
       style={{ '--sidebar-width': `${sidebarWidth}px` } as React.CSSProperties}
-      className={`relative overflow-hidden h-full w-[calc(100vw-48px)] md:w-[var(--sidebar-width)] flex flex-col bg-[var(--obsidian-sidebar-bg)] border-r border-[var(--app-border)] text-[var(--app-text-primary)] select-none shrink-0 text-[13px] font-sans shadow-2xl md:shadow-none ${
+      className={`sn-sidebar relative overflow-hidden h-full w-[calc(100vw-48px)] md:w-[var(--sidebar-width)] flex flex-col bg-[var(--obsidian-sidebar-bg)] border-r border-[var(--app-border)] text-[var(--app-text-primary)] select-none shrink-0 text-[13px] font-sans shadow-2xl md:shadow-none ${
         isResizing ? '' : 'transition-[width] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]'
       }`}
     >

@@ -33,6 +33,10 @@ export interface HomeWallpaperPrefs {
   showGrain: boolean
   /** Manually invert shadows and highlights */
   invertColors: boolean
+  /** Extend the chosen wallpaper behind the entire app (menus + all views) */
+  fullAppBackground: boolean
+  /** Render the left ribbon, folder sidebar, and top bars as frosted translucent glass */
+  translucentMenus: boolean
 }
 
 export const HOME_WALLPAPERS: HomeWallpaperItem[] = [
@@ -219,7 +223,9 @@ export const DEFAULT_HOME_WALLPAPER_PREFS: HomeWallpaperPrefs = {
   showVignette: true,
   showAmbientGlow: true,
   showGrain: true,
-  invertColors: false
+  invertColors: false,
+  fullAppBackground: false,
+  translucentMenus: false
 }
 
 function normalizeHex(value: unknown, fallback: string): string {
@@ -308,7 +314,15 @@ export function loadHomeWallpaperPrefs(): HomeWallpaperPrefs {
       invertColors:
         typeof parsed.invertColors === 'boolean'
           ? parsed.invertColors
-          : DEFAULT_HOME_WALLPAPER_PREFS.invertColors
+          : DEFAULT_HOME_WALLPAPER_PREFS.invertColors,
+      fullAppBackground:
+        typeof parsed.fullAppBackground === 'boolean'
+          ? parsed.fullAppBackground
+          : DEFAULT_HOME_WALLPAPER_PREFS.fullAppBackground,
+      translucentMenus:
+        typeof parsed.translucentMenus === 'boolean'
+          ? parsed.translucentMenus
+          : DEFAULT_HOME_WALLPAPER_PREFS.translucentMenus
     }
   } catch {
     return DEFAULT_HOME_WALLPAPER_PREFS

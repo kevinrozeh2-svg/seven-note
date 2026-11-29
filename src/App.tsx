@@ -44,6 +44,15 @@ import { syncEngine, type SyncEngineStatus } from './lib/syncEngine'
 import { ObsidianRibbon } from './components/sidebar/ObsidianRibbon'
 import { Sidebar } from './components/sidebar/Sidebar'
 import { RightSidebar } from './components/sidebar/RightSidebar'
+import { HomeWallpaperBackdrop } from './components/ui/HomeWallpaperBackdrop'
+import {
+  getHomeWallpaperById,
+  loadHomeWallpaperPrefs,
+  pickRandomHomeWallpaper,
+  subscribeHomeWallpaperPrefs,
+  type HomeWallpaperItem,
+  type HomeWallpaperPrefs
+} from './lib/homeWallpapers'
 import { CommandPalette } from './components/modals/CommandPalette'
 import { initTauriUpdater } from './lib/tauriUpdater'
 import {
@@ -403,6 +412,23 @@ function MainApp() {
   }
 
   const [editorPrefs, setEditorPrefs] = useState<EditorPreferences>(() => getEditorPreferences())
+
+  const [wallpaperPrefs, setWallpaperPrefs] = useState<HomeWallpaperPrefs>(() =>
+    loadHomeWallpaperPrefs()
+  )
+  const [sessionRandomWallpaper] = useState<HomeWallpaperItem>(() => pickRandomHomeWallpaper())
+
+  useEffect(() => {
+    return subscribeHomeWallpaperPrefs((next) => {
+      setWallpaperPrefs(next)
+    })
+  }, [])
+
+  const activeWallpaper = useMemo<HomeWallpaperItem | null>(() => {
+    if (wallpaperPrefs.wallpaperId === 'none') return null
+    if (wallpaperPrefs.wallpaperId === 'random') return sessionRandomWallpaper
+    return getHomeWallpaperById(wallpaperPrefs.wallpaperId)
+  }, [wallpaperPrefs.wallpaperId, sessionRandomWallpaper])
 
   useEffect(() => {
     applyEditorPreferences(editorPrefs)
@@ -1733,9 +1759,28 @@ function MainApp() {
     )
   }
 
+  const showShellWallpaper = Boolean(
+    activeWallpaper &&
+      (wallpaperPrefs.fullAppBackground ||
+        (wallpaperPrefs.translucentMenus && activeTab?.viewType === 'home'))
+  )
+
   return (
     <MotionConfig reducedMotion={editorPrefs.reduceMotion ? 'always' : 'user'}>
-    <div className="relative flex h-dvh w-full overflow-hidden bg-[var(--obsidian-sidebar-bg,#181818)] text-[var(--app-text-primary)] font-sans select-none">
+    <div
+      data-translucent-menus={wallpaperPrefs.translucentMenus ? 'true' : undefined}
+      data-full-wallpaper={wallpaperPrefs.fullAppBackground && activeWallpaper ? 'true' : undefined}
+      className={`relative flex h-dvh w-full overflow-hidden ${
+        showShellWallpaper ? 'bg-[var(--app-bg-primary)]' : 'bg-[var(--obsidian-sidebar-bg,#181818)]'
+      } text-[var(--app-text-primary)] font-sans select-none`}
+    >
+      {showShellWallpaper && (
+        <HomeWallpaperBackdrop
+          wallpaper={activeWallpaper}
+          prefs={wallpaperPrefs}
+          filterIdPrefix="sn-app-roma"
+        />
+      )}
       <ThemeEffectsOverlay themeId={themeId} />
       {/* 0. Obsidian Left Ribbon (Compact 40px Tool strip) */}
       {!isPresentationMode && !focusMode && (
@@ -1809,7 +1854,7 @@ function MainApp() {
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -16 }}
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-              className="fixed inset-y-0 left-12 md:left-0 z-50 md:relative md:z-auto h-full w-[calc(100vw-48px)] md:w-auto flex shrink-0"
+              className="fixed inset-y-0 left-12 md:left-0 z-50 md:relative md:z-20 h-full w-[calc(100vw-48px)] md:w-auto flex shrink-0"
             >
               <Sidebar
                 spaces={visibleSpaces}
@@ -1852,7 +1897,7 @@ function MainApp() {
       </AnimatePresence>
 
       {/* 2. Main Content Center Column */}
-      <div className="flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-transparent">
+      <div className="relative z-10 flex-1 flex flex-col h-full min-w-0 overflow-hidden bg-transparent">
         {/* Main Document / Canvas / Full Page Views */}
         <main className="flex-1 relative flex flex-col overflow-hidden">
           <AppErrorBoundary
@@ -1860,7 +1905,7 @@ function MainApp() {
           >
           {/* Secondary Header for Document/Split Mode */}
           {!isPresentationMode && !focusMode && (!activeTab || !activeTab.viewType || activeTab.viewType === 'doc') && currentWorkspace && (
-            <header className={`h-12 px-2 sm:px-4 flex items-center justify-between gap-1 sm:gap-2 select-none text-xs transition-colors duration-150 overflow-x-auto sm:overflow-visible [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+            <header className={`sn-doc-header h-12 px-2 sm:px-4 flex items-center justify-between gap-1 sm:gap-2 select-none text-xs transition-colors duration-150 overflow-x-auto sm:overflow-visible [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
               activeViewMode === 'canvas'
                 ? 'absolute top-0 left-0 right-0 z-20 pointer-events-none bg-transparent border-none'
                 : 'relative border-b border-[var(--app-border)] bg-[var(--obsidian-editor-bg)] shrink-0 z-15'
@@ -2454,6 +2499,8 @@ function MainApp() {
                 spaces={visibleSpaces}
                 currentSpaceId={currentSpaceId}
                 currentMember={currentMember}
+                wallpaperHandledByShell={showShellWallpaper}
+                resolvedWallpaper={activeWallpaper}
                 onSelectWorkspace={(id, spaceId, wsItem) => selectWorkspaceWithTab(id, spaceId, wsItem)}
                 onSelectSpace={(spaceId) => setCurrentSpaceId(spaceId)}
                 onQuickCreateNote={async ({ title, spaceId, folder, viewMode, isPrivate, docContent }) => {
