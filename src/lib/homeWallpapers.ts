@@ -37,6 +37,8 @@ export interface HomeWallpaperPrefs {
   fullAppBackground: boolean
   /** Render the left ribbon, folder sidebar, and top bars as frosted translucent glass */
   translucentMenus: boolean
+  /** Surface opacity percentage for translucent menus (10..95; lower = more translucent) */
+  menuOpacity: number
 }
 
 export const HOME_WALLPAPERS: HomeWallpaperItem[] = [
@@ -225,7 +227,8 @@ export const DEFAULT_HOME_WALLPAPER_PREFS: HomeWallpaperPrefs = {
   showGrain: true,
   invertColors: false,
   fullAppBackground: false,
-  translucentMenus: false
+  translucentMenus: false,
+  menuOpacity: 60
 }
 
 function normalizeHex(value: unknown, fallback: string): string {
@@ -322,7 +325,11 @@ export function loadHomeWallpaperPrefs(): HomeWallpaperPrefs {
       translucentMenus:
         typeof parsed.translucentMenus === 'boolean'
           ? parsed.translucentMenus
-          : DEFAULT_HOME_WALLPAPER_PREFS.translucentMenus
+          : DEFAULT_HOME_WALLPAPER_PREFS.translucentMenus,
+      menuOpacity:
+        typeof parsed.menuOpacity === 'number' && Number.isFinite(parsed.menuOpacity)
+          ? Math.max(10, Math.min(95, Math.round(parsed.menuOpacity)))
+          : DEFAULT_HOME_WALLPAPER_PREFS.menuOpacity
     }
   } catch {
     return DEFAULT_HOME_WALLPAPER_PREFS

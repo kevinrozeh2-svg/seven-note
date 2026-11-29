@@ -1770,6 +1770,11 @@ function MainApp() {
     <div
       data-translucent-menus={wallpaperPrefs.translucentMenus ? 'true' : undefined}
       data-full-wallpaper={wallpaperPrefs.fullAppBackground && activeWallpaper ? 'true' : undefined}
+      style={
+        wallpaperPrefs.translucentMenus
+          ? ({ '--sn-menu-opacity': `${wallpaperPrefs.menuOpacity}%` } as React.CSSProperties)
+          : undefined
+      }
       className={`relative flex h-dvh w-full overflow-hidden ${
         showShellWallpaper ? 'bg-[var(--app-bg-primary)]' : 'bg-[var(--obsidian-sidebar-bg,#181818)]'
       } text-[var(--app-text-primary)] font-sans select-none`}

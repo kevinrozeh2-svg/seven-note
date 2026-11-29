@@ -3199,32 +3199,32 @@ html[data-reduce-motion="true"] .sn-fx-cyber-pulse {
    Configured via Settings -> Apariencia -> Fondo de pantalla
    ============================================================================ */
 [data-translucent-menus="true"] .sn-ribbon {
-  background-color: color-mix(in srgb, var(--obsidian-ribbon-bg) 58%, transparent) !important;
+  background-color: color-mix(in srgb, var(--obsidian-ribbon-bg) var(--sn-menu-opacity, 60%), transparent) !important;
   backdrop-filter: blur(18px) saturate(1.25);
   -webkit-backdrop-filter: blur(18px) saturate(1.25);
 }
 
 [data-translucent-menus="true"] .sn-sidebar,
 [data-translucent-menus="true"] .sn-calendar-sidebar {
-  background-color: color-mix(in srgb, var(--obsidian-sidebar-bg) 62%, transparent) !important;
+  background-color: color-mix(in srgb, var(--obsidian-sidebar-bg) var(--sn-menu-opacity, 60%), transparent) !important;
   backdrop-filter: blur(20px) saturate(1.25);
   -webkit-backdrop-filter: blur(20px) saturate(1.25);
 }
 
 [data-translucent-menus="true"] .sn-right-sidebar {
-  background-color: color-mix(in srgb, var(--app-bg-secondary) 64%, transparent) !important;
+  background-color: color-mix(in srgb, var(--app-bg-secondary) var(--sn-menu-opacity, 60%), transparent) !important;
   backdrop-filter: blur(20px) saturate(1.25);
   -webkit-backdrop-filter: blur(20px) saturate(1.25);
 }
 
 [data-translucent-menus="true"] .sn-workbench-tabs {
-  background-color: color-mix(in srgb, var(--obsidian-sidebar-bg) 60%, transparent) !important;
+  background-color: color-mix(in srgb, var(--obsidian-sidebar-bg) var(--sn-menu-opacity, 60%), transparent) !important;
   backdrop-filter: blur(18px) saturate(1.25);
   -webkit-backdrop-filter: blur(18px) saturate(1.25);
 }
 
 [data-translucent-menus="true"] .sn-doc-header {
-  background-color: color-mix(in srgb, var(--obsidian-editor-bg) 64%, transparent) !important;
+  background-color: color-mix(in srgb, var(--obsidian-editor-bg) var(--sn-menu-opacity, 60%), transparent) !important;
   backdrop-filter: blur(16px) saturate(1.2);
   -webkit-backdrop-filter: blur(16px) saturate(1.2);
 }

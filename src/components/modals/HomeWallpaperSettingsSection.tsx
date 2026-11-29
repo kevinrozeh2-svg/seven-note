@@ -245,7 +245,7 @@ export const HomeWallpaperSettingsSection: React.FC = () => {
             className="w-5 h-full border-r border-[var(--app-border)] flex flex-col items-center py-2.5 gap-1.5 transition-all duration-200"
             style={{
               backgroundColor: prefs.translucentMenus
-                ? 'color-mix(in srgb, var(--obsidian-ribbon-bg) 62%, transparent)'
+                ? `color-mix(in srgb, var(--obsidian-ribbon-bg) ${prefs.menuOpacity}%, transparent)`
                 : 'var(--obsidian-ribbon-bg)',
               backdropFilter: prefs.translucentMenus ? 'blur(14px)' : undefined
             }}
@@ -258,7 +258,7 @@ export const HomeWallpaperSettingsSection: React.FC = () => {
             className="w-20 sm:w-24 h-full border-r border-[var(--app-border)] p-2 flex flex-col gap-1.5 transition-all duration-200"
             style={{
               backgroundColor: prefs.translucentMenus
-                ? 'color-mix(in srgb, var(--obsidian-sidebar-bg) 64%, transparent)'
+                ? `color-mix(in srgb, var(--obsidian-sidebar-bg) ${prefs.menuOpacity}%, transparent)`
                 : 'var(--obsidian-sidebar-bg)',
               backdropFilter: prefs.translucentMenus ? 'blur(16px)' : undefined
             }}
@@ -552,6 +552,36 @@ export const HomeWallpaperSettingsSection: React.FC = () => {
           checked={prefs.translucentMenus}
           onChange={(translucentMenus) => updatePrefs({ translucentMenus })}
         />
+        {prefs.translucentMenus && (
+          <div className="pb-2.5 pt-1 pl-1 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="sn-menu-opacity"
+                className="text-[11.5px] font-medium text-[var(--app-text-secondary)]"
+              >
+                Opacidad de los menús
+              </label>
+              <span className="text-[11px] font-mono tabular-nums text-[var(--app-text-secondary)]">
+                {prefs.menuOpacity}%
+              </span>
+            </div>
+            <input
+              id="sn-menu-opacity"
+              type="range"
+              min={10}
+              max={95}
+              step={1}
+              value={prefs.menuOpacity}
+              onChange={(e) => updatePrefs({ menuOpacity: Number(e.target.value) })}
+              className="w-full accent-[var(--app-accent)] cursor-pointer"
+            />
+            <div className="flex justify-between text-[10px] text-[var(--app-text-muted)]">
+              <span>Muy cristal (10%)</span>
+              <span>Equilibrado (55%)</span>
+              <span>Casi sólido (95%)</span>
+            </div>
+          </div>
+        )}
         <ToggleRow
           title="Degradado / viñeta sobre el fondo"
           description="Suaviza los bordes y oscurece o aclara ligeramente detrás de las tarjetas. Desactívalo para ver la obra limpia sin degradados."
