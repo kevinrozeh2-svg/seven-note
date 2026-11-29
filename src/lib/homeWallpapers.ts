@@ -39,6 +39,8 @@ export interface HomeWallpaperPrefs {
   translucentMenus: boolean
   /** Surface opacity percentage for translucent menus (10..95; lower = more translucent) */
   menuOpacity: number
+  /** Photographic grain/noise intensity for cards, menus, and backgrounds (0..100) */
+  noiseIntensity: number
 }
 
 export const HOME_WALLPAPERS: HomeWallpaperItem[] = [
@@ -228,7 +230,8 @@ export const DEFAULT_HOME_WALLPAPER_PREFS: HomeWallpaperPrefs = {
   invertColors: false,
   fullAppBackground: false,
   translucentMenus: false,
-  menuOpacity: 60
+  menuOpacity: 60,
+  noiseIntensity: 0
 }
 
 function normalizeHex(value: unknown, fallback: string): string {
@@ -329,7 +332,11 @@ export function loadHomeWallpaperPrefs(): HomeWallpaperPrefs {
       menuOpacity:
         typeof parsed.menuOpacity === 'number' && Number.isFinite(parsed.menuOpacity)
           ? Math.max(10, Math.min(95, Math.round(parsed.menuOpacity)))
-          : DEFAULT_HOME_WALLPAPER_PREFS.menuOpacity
+          : DEFAULT_HOME_WALLPAPER_PREFS.menuOpacity,
+      noiseIntensity:
+        typeof parsed.noiseIntensity === 'number' && Number.isFinite(parsed.noiseIntensity)
+          ? Math.max(0, Math.min(100, Math.round(parsed.noiseIntensity)))
+          : DEFAULT_HOME_WALLPAPER_PREFS.noiseIntensity
     }
   } catch {
     return DEFAULT_HOME_WALLPAPER_PREFS

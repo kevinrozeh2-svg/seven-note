@@ -49,10 +49,10 @@ import {
 
 import {
   ACCENT_PRESETS,
-  APP_THEMES,
   type AppThemeCategory,
   type AppThemeId,
   applyAppTheme,
+  getAllThemes,
   getCustomAccentId,
   getRandomThemeId,
   getThemeById,
@@ -60,6 +60,7 @@ import {
   setCustomAccentId,
   setThemeEffectsEnabled
 } from '../../lib/themes'
+import { ThemeStudioSection } from './ThemeStudioSection'
 import {
   type EditorPreferences,
   getEditorPreferences,
@@ -118,6 +119,7 @@ export function SettingsModal({
   >('appearance')
   const [themeCategoryFilter, setThemeCategoryFilter] = useState<'all' | AppThemeCategory>('all')
   const [themeModeFilter, setThemeModeFilter] = useState<'all' | 'dark' | 'light'>('all')
+  const [, setCustomThemesVersion] = useState(0)
   const [themeEffectsEnabled, setThemeEffectsEnabledState] = useState<boolean>(() =>
     getThemeEffectsEnabled()
   )
@@ -651,21 +653,26 @@ export function SettingsModal({
           <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 text-xs custom-scrollbar">
             {/* TAB 1: APARIENCIA */}
             {activeSection === 'appearance' && (() => {
-              const filteredThemes = APP_THEMES.filter((t) => {
+              const allThemes = getAllThemes()
+              const filteredThemes = allThemes.filter((t) => {
                 if (themeCategoryFilter !== 'all' && t.category !== themeCategoryFilter) return false
                 if (themeModeFilter !== 'all' && t.mode !== themeModeFilter) return false
                 return true
               })
               const activeTheme = getThemeById(themeId)
               const categoryCounts = {
-                all: APP_THEMES.length,
-                classic: APP_THEMES.filter((t) => t.category === 'classic').length,
-                colorful: APP_THEMES.filter((t) => t.category === 'colorful').length,
-                exotic: APP_THEMES.filter((t) => t.category === 'exotic').length
+                all: allThemes.length,
+                classic: allThemes.filter((t) => t.category === 'classic').length,
+                colorful: allThemes.filter((t) => t.category === 'colorful').length,
+                exotic: allThemes.filter((t) => t.category === 'exotic').length,
+                custom: allThemes.filter((t) => t.category === 'custom').length
               }
 
               return (
               <>
+                {/* Home Screen Wallpaper (Antigua Roma) Studio */}
+                <HomeWallpaperSettingsSection />
+
                 {/* Theme Selector Section */}
                 <div className="space-y-3 p-4 rounded-lg border border-[var(--app-border)] bg-[var(--app-bg-secondary)]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -705,7 +712,8 @@ export function SettingsModal({
                           { id: 'all', label: 'Todos', count: categoryCounts.all },
                           { id: 'classic', label: 'Clásicos', count: categoryCounts.classic },
                           { id: 'colorful', label: 'Colores', count: categoryCounts.colorful },
-                          { id: 'exotic', label: 'Exóticos', count: categoryCounts.exotic, icon: true }
+                          { id: 'exotic', label: 'Exóticos', count: categoryCounts.exotic, icon: true },
+                          { id: 'custom', label: 'Mis temas', count: categoryCounts.custom }
                         ] as const
                       ).map((cat) => {
                         const active = themeCategoryFilter === cat.id
@@ -1041,8 +1049,12 @@ export function SettingsModal({
                   </div>
                 </div>
 
-                {/* Home Screen Wallpaper (Antigua Roma) Studio */}
-                <HomeWallpaperSettingsSection />
+                {/* Custom Theme Builder & Full Color Customizer */}
+                <ThemeStudioSection
+                  themeId={themeId}
+                  onThemeChange={(nextId) => onThemeChange?.(nextId)}
+                  onThemesMutated={() => setCustomThemesVersion((v) => v + 1)}
+                />
 
                 {/* App Icon & Favicon Color Picker */}
                 {(() => {

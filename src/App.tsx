@@ -1770,9 +1770,17 @@ function MainApp() {
     <div
       data-translucent-menus={wallpaperPrefs.translucentMenus ? 'true' : undefined}
       data-full-wallpaper={wallpaperPrefs.fullAppBackground && activeWallpaper ? 'true' : undefined}
+      data-grain-overlay={wallpaperPrefs.noiseIntensity > 0 ? 'true' : undefined}
       style={
-        wallpaperPrefs.translucentMenus
-          ? ({ '--sn-menu-opacity': `${wallpaperPrefs.menuOpacity}%` } as React.CSSProperties)
+        wallpaperPrefs.translucentMenus || wallpaperPrefs.noiseIntensity > 0
+          ? ({
+              ...(wallpaperPrefs.translucentMenus
+                ? { '--sn-menu-opacity': `${wallpaperPrefs.menuOpacity}%` }
+                : {}),
+              ...(wallpaperPrefs.noiseIntensity > 0
+                ? { '--sn-grain-opacity': `${((wallpaperPrefs.noiseIntensity / 100) * 0.22).toFixed(3)}` }
+                : {})
+            } as React.CSSProperties)
           : undefined
       }
       className={`relative flex h-dvh w-full overflow-hidden ${
@@ -1784,6 +1792,18 @@ function MainApp() {
           wallpaper={activeWallpaper}
           prefs={wallpaperPrefs}
           filterIdPrefix="sn-app-roma"
+        />
+      )}
+      {wallpaperPrefs.noiseIntensity > 0 && !showShellWallpaper && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-[1] mix-blend-overlay"
+          style={{
+            opacity: Number(((wallpaperPrefs.noiseIntensity / 100) * 0.22).toFixed(3)),
+            backgroundImage: 'url(/noise.avif)',
+            backgroundRepeat: 'repeat',
+            backgroundSize: '180px 180px'
+          }}
         />
       )}
       <ThemeEffectsOverlay themeId={themeId} />

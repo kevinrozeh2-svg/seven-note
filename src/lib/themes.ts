@@ -1,4 +1,4 @@
-export type AppThemeId =
+export type BuiltinThemeId =
   | 'obsidian'
   | 'midnight'
   | 'nord'
@@ -20,8 +20,11 @@ export type AppThemeId =
   | 'sakura-zen'
   | 'blueprint'
   | 'golden-noir'
+  | 'roma'
 
-export type AppThemeCategory = 'classic' | 'colorful' | 'exotic'
+export type AppThemeId = BuiltinThemeId | (string & {})
+
+export type AppThemeCategory = 'classic' | 'colorful' | 'exotic' | 'custom'
 
 export type AppThemeFx =
   | 'none'
@@ -32,6 +35,27 @@ export type AppThemeFx =
   | 'zen-petals'
   | 'blueprint'
   | 'art-deco'
+  | 'roma-grain'
+
+export interface ThemeColorSlots {
+  ribbon: string
+  sidebar: string
+  editor: string
+  card: string
+  accent: string
+  text: string
+  textMuted: string
+  border: string
+}
+
+export interface CustomThemeRecord {
+  id: string
+  name: string
+  description?: string
+  mode: 'dark' | 'light'
+  fx: 'none' | 'roma-grain'
+  colors: ThemeColorSlots
+}
 
 export interface AppThemeDefinition {
   id: AppThemeId
@@ -42,6 +66,8 @@ export interface AppThemeDefinition {
   fx: AppThemeFx
   badge?: string
   features?: string[]
+  isCustom?: boolean
+  customColors?: ThemeColorSlots
   swatches: {
     ribbon: string
     sidebar: string
@@ -474,6 +500,24 @@ export const APP_THEMES: AppThemeDefinition[] = [
       text: '#f5eee2',
       secondary: '#f59e0b'
     }
+  },
+  {
+    id: 'roma',
+    name: 'Roma',
+    description: 'Piedra travertino oscura, bronce antiguo y textura de ruido en paneles y cards',
+    mode: 'dark',
+    category: 'exotic',
+    fx: 'roma-grain',
+    badge: 'Grano',
+    features: ['Ruido en paneles', 'Textura en cards', 'Mármol & Bronce'],
+    swatches: {
+      ribbon: '#100e0c',
+      sidebar: '#181512',
+      editor: '#171412',
+      accent: '#c89b54',
+      text: '#f2ebe1',
+      secondary: '#b85c38'
+    }
   }
 ]
 
@@ -483,6 +527,8 @@ const LAST_DARK_KEY = 'seven_note_last_dark_theme'
 const LAST_LIGHT_KEY = 'seven_note_last_light_theme'
 const THEME_EFFECTS_KEY = 'seven_note_theme_effects'
 const CUSTOM_ACCENT_KEY = 'seven_note_custom_accent'
+const CUSTOM_THEMES_KEY = 'seven_note_custom_themes_v1'
+const THEME_OVERRIDES_KEY = 'seven_note_theme_color_overrides_v1'
 
 export const THEME_CHANGED_EVENT = 'seven-note:theme-changed'
 
@@ -492,14 +538,238 @@ export interface ThemeChangeDetail {
   customAccentId: string | null
 }
 
+function normalizeHexColor(value: unknown, fallback: string): string {
+  if (typeof value !== 'string') return fallback
+  const trimmed = value.trim()
+  if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) return trimmed.toLowerCase()
+  if (/^#[0-9a-fA-F]{3}$/.test(trimmed)) {
+    const h = trimmed.slice(1)
+    return `#${h[0]}${h[0]}${h[1]}${h[1]}${h[2]}${h[2]}`.toLowerCase()
+  }
+  return fallback
+}
+
+function hexToRgba(hex: string, alpha: number): string {
+  const clean = normalizeHexColor(hex, '#7c3aed').slice(1)
+  const r = parseInt(clean.slice(0, 2), 16)
+  const g = parseInt(clean.slice(2, 4), 16)
+  const b = parseInt(clean.slice(4, 6), 16)
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`
+}
+
+function cssColorToHex(raw: string | null | undefined, fallback: string): string {
+  if (!raw) return fallback
+  const s = raw.trim()
+  if (s.startsWith('#')) return normalizeHexColor(s, fallback)
+  const m = s.match(/rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)/i)
+  if (m) {
+    const toHex = (n: number) =>
+      Math.max(0, Math.min(255, Math.round(n)))
+        .toString(16)
+        .padStart(2, '0')
+    return `#${toHex(parseFloat(m[1]))}${toHex(parseFloat(m[2]))}${toHex(parseFloat(m[3]))}`
+  }
+  return fallback
+}
+
+export function loadCustomThemes(): CustomThemeRecord[] {
+  if (typeof localStorage === 'undefined') return []
+  try {
+    const raw = localStorage.getItem(CUSTOM_THEMES_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .filter((item): item is CustomThemeRecord => Boolean(item && typeof item.id === 'string' && typeof item.name === 'string' && item.colors))
+      .map((item) => ({
+        id: item.id,
+        name: item.name.trim() || 'Tema personalizado',
+        description: item.description?.trim() || 'Tema creado por ti',
+        mode: item.mode === 'light' ? 'light' : 'dark',
+        fx: item.fx === 'roma-grain' ? 'roma-grain' : 'none',
+        colors: {
+          ribbon: normalizeHexColor(item.colors.ribbon, '#141414'),
+          sidebar: normalizeHexColor(item.colors.sidebar, '#1b1b1b'),
+          editor: normalizeHexColor(item.colors.editor, '#1e1e1e'),
+          card: normalizeHexColor(item.colors.card, '#262626'),
+          accent: normalizeHexColor(item.colors.accent, '#7c3aed'),
+          text: normalizeHexColor(item.colors.text, '#ececec'),
+          textMuted: normalizeHexColor(item.colors.textMuted, '#9a9a9a'),
+          border: normalizeHexColor(item.colors.border, '#333333')
+        }
+      }))
+  } catch {
+    return []
+  }
+}
+
+function persistCustomThemes(list: CustomThemeRecord[]): void {
+  if (typeof localStorage === 'undefined') return
+  try {
+    localStorage.setItem(CUSTOM_THEMES_KEY, JSON.stringify(list))
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function saveCustomTheme(record: CustomThemeRecord): CustomThemeRecord {
+  const list = loadCustomThemes()
+  const idx = list.findIndex((t) => t.id === record.id)
+  if (idx >= 0) {
+    list[idx] = record
+  } else {
+    list.push(record)
+  }
+  persistCustomThemes(list)
+  return record
+}
+
+export function deleteCustomTheme(id: string): void {
+  const list = loadCustomThemes().filter((t) => t.id !== id)
+  persistCustomThemes(list)
+  clearThemeColorOverrides(id)
+}
+
+function customRecordToDefinition(rec: CustomThemeRecord): AppThemeDefinition {
+  return {
+    id: rec.id,
+    name: rec.name,
+    description: rec.description || 'Tema personalizado creado por ti',
+    mode: rec.mode,
+    category: 'custom',
+    fx: rec.fx,
+    badge: rec.fx === 'roma-grain' ? 'Grano' : 'Propio',
+    features: rec.fx === 'roma-grain' ? ['Ruido en paneles', 'Colores propios'] : ['Colores propios'],
+    isCustom: true,
+    customColors: rec.colors,
+    swatches: {
+      ribbon: rec.colors.ribbon,
+      sidebar: rec.colors.sidebar,
+      editor: rec.colors.editor,
+      accent: rec.colors.accent,
+      text: rec.colors.text
+    }
+  }
+}
+
+export function getAllThemes(): AppThemeDefinition[] {
+  const customDefs = loadCustomThemes().map(customRecordToDefinition)
+  return [...APP_THEMES, ...customDefs]
+}
+
+function loadAllThemeOverrides(): Record<string, Partial<ThemeColorSlots>> {
+  if (typeof localStorage === 'undefined') return {}
+  try {
+    const raw = localStorage.getItem(THEME_OVERRIDES_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+export function getThemeColorOverrides(themeId: string): Partial<ThemeColorSlots> {
+  return loadAllThemeOverrides()[themeId] || {}
+}
+
+export function setThemeColorOverrides(
+  themeId: string,
+  patch: Partial<ThemeColorSlots>
+): Partial<ThemeColorSlots> {
+  const all = loadAllThemeOverrides()
+  const next: Partial<ThemeColorSlots> = { ...(all[themeId] || {}), ...patch }
+  all[themeId] = next
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(THEME_OVERRIDES_KEY, JSON.stringify(all))
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return next
+}
+
+export function clearThemeColorOverrides(themeId: string): void {
+  const all = loadAllThemeOverrides()
+  if (themeId in all) {
+    delete all[themeId]
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(THEME_OVERRIDES_KEY, JSON.stringify(all))
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }
+}
+
+export function readLiveThemeColorSlots(themeId: AppThemeId): ThemeColorSlots {
+  const theme = getThemeById(themeId)
+  const fallback: ThemeColorSlots = theme.customColors
+    ? { ...theme.customColors }
+    : {
+        ribbon: theme.swatches.ribbon,
+        sidebar: theme.swatches.sidebar,
+        editor: theme.swatches.editor,
+        card: theme.mode === 'dark' ? '#242426' : '#ffffff',
+        accent: theme.swatches.accent,
+        text: theme.swatches.text,
+        textMuted: theme.mode === 'dark' ? '#9a9a9a' : '#707070',
+        border: theme.mode === 'dark' ? '#323236' : '#dcdcdc'
+      }
+
+  if (typeof document !== 'undefined') {
+    const cs = getComputedStyle(document.documentElement)
+    fallback.ribbon = cssColorToHex(cs.getPropertyValue('--obsidian-ribbon-bg'), fallback.ribbon)
+    fallback.sidebar = cssColorToHex(cs.getPropertyValue('--obsidian-sidebar-bg'), fallback.sidebar)
+    fallback.editor = cssColorToHex(cs.getPropertyValue('--app-bg-primary'), fallback.editor)
+    fallback.card = cssColorToHex(cs.getPropertyValue('--app-bg-overlay'), fallback.card)
+    fallback.accent = cssColorToHex(cs.getPropertyValue('--app-accent'), fallback.accent)
+    fallback.text = cssColorToHex(cs.getPropertyValue('--app-text-primary'), fallback.text)
+    fallback.textMuted = cssColorToHex(cs.getPropertyValue('--app-text-muted'), fallback.textMuted)
+    fallback.border = cssColorToHex(cs.getPropertyValue('--app-border-strong'), fallback.border)
+  }
+
+  const overrides = getThemeColorOverrides(themeId)
+  return { ...fallback, ...overrides }
+}
+
+const OVERRIDABLE_CSS_VARS = [
+  '--obsidian-ribbon-bg',
+  '--obsidian-sidebar-bg',
+  '--obsidian-editor-bg',
+  '--app-bg-primary',
+  '--app-bg-secondary',
+  '--app-bg-tertiary',
+  '--app-bg-overlay',
+  '--app-bg-canvas',
+  '--affine-background-code-block',
+  '--app-text-primary',
+  '--app-text-secondary',
+  '--app-text-muted',
+  '--app-border',
+  '--app-border-strong',
+  '--app-divider',
+  '--app-hover',
+  '--app-hover-filled',
+  '--app-active',
+  '--app-accent',
+  '--app-accent-hover',
+  '--app-accent-soft',
+  '--prism-1',
+  '--prism-2'
+] as const
+
 export function getThemeById(id: string | null | undefined): AppThemeDefinition {
-  return APP_THEMES.find((t) => t.id === id) || APP_THEMES[0]
+  const all = getAllThemes()
+  return all.find((t) => t.id === id) || APP_THEMES[0]
 }
 
 export function getInitialThemeId(): AppThemeId {
   if (typeof window === 'undefined') return 'obsidian'
   const saved = localStorage.getItem(COLOR_THEME_KEY)
-  if (saved && APP_THEMES.some((t) => t.id === saved)) {
+  if (saved && getAllThemes().some((t) => t.id === saved)) {
     return saved as AppThemeId
   }
   const legacy = localStorage.getItem(LEGACY_THEME_KEY)
@@ -548,7 +818,7 @@ export function setCustomAccentId(accentId: string | null): void {
 }
 
 export function getRandomThemeId(currentId: AppThemeId): AppThemeId {
-  const candidates = APP_THEMES.filter((t) => t.id !== currentId)
+  const candidates = getAllThemes().filter((t) => t.id !== currentId)
   if (candidates.length === 0) return currentId
   const pick = candidates[Math.floor(Math.random() * candidates.length)]
   return pick.id
@@ -559,10 +829,14 @@ export function applyAppTheme(themeId: AppThemeId): AppThemeDefinition {
   const effectsEnabled = getThemeEffectsEnabled()
   const customAccentId = getCustomAccentId()
   const customAccent = customAccentId ? ACCENT_PRESETS.find((p) => p.id === customAccentId) || null : null
+  const overrides = getThemeColorOverrides(theme.id)
+  const mergedSlots: Partial<ThemeColorSlots> = theme.customColors
+    ? { ...theme.customColors, ...overrides }
+    : overrides
 
   if (typeof document !== 'undefined') {
     const root = document.documentElement
-    root.setAttribute('data-color-theme', theme.id)
+    root.setAttribute('data-color-theme', theme.isCustom ? (theme.mode === 'dark' ? 'obsidian' : 'obsidian-light') : theme.id)
     root.setAttribute('data-theme-fx', theme.fx)
     root.setAttribute('data-theme-effects', effectsEnabled ? 'on' : 'off')
 
@@ -574,19 +848,62 @@ export function applyAppTheme(themeId: AppThemeId): AppThemeDefinition {
       root.setAttribute('data-theme', 'light')
     }
 
-    if (customAccent) {
-      root.style.setProperty('--app-accent', customAccent.color)
-      root.style.setProperty('--app-accent-hover', customAccent.hover)
-      root.style.setProperty('--app-accent-soft', customAccent.soft)
-    } else {
-      root.style.removeProperty('--app-accent')
-      root.style.removeProperty('--app-accent-hover')
-      root.style.removeProperty('--app-accent-soft')
+    // Clear previous inline overrides before applying new theme's slots
+    for (const v of OVERRIDABLE_CSS_VARS) {
+      root.style.removeProperty(v)
+    }
+
+    if (mergedSlots.ribbon) {
+      root.style.setProperty('--obsidian-ribbon-bg', mergedSlots.ribbon)
+      root.style.setProperty('--app-bg-tertiary', mergedSlots.ribbon)
+    }
+    if (mergedSlots.sidebar) {
+      root.style.setProperty('--obsidian-sidebar-bg', mergedSlots.sidebar)
+      root.style.setProperty('--app-bg-secondary', mergedSlots.sidebar)
+    }
+    if (mergedSlots.editor) {
+      root.style.setProperty('--app-bg-primary', mergedSlots.editor)
+      root.style.setProperty('--obsidian-editor-bg', mergedSlots.editor)
+      root.style.setProperty('--app-bg-canvas', mergedSlots.editor)
+      root.style.setProperty('--affine-background-code-block', mergedSlots.sidebar || mergedSlots.editor)
+    }
+    if (mergedSlots.card) {
+      root.style.setProperty('--app-bg-overlay', mergedSlots.card)
+      root.style.setProperty('--app-hover-filled', mergedSlots.card)
+    }
+    if (mergedSlots.text) {
+      root.style.setProperty('--app-text-primary', mergedSlots.text)
+    }
+    if (mergedSlots.textMuted) {
+      root.style.setProperty('--app-text-muted', mergedSlots.textMuted)
+      root.style.setProperty('--app-text-secondary', mergedSlots.textMuted)
+    }
+    if (mergedSlots.border) {
+      root.style.setProperty('--app-border', hexToRgba(mergedSlots.border, theme.mode === 'dark' ? 0.35 : 0.45))
+      root.style.setProperty('--app-border-strong', hexToRgba(mergedSlots.border, theme.mode === 'dark' ? 0.65 : 0.75))
+      root.style.setProperty('--app-divider', hexToRgba(mergedSlots.border, theme.mode === 'dark' ? 0.25 : 0.35))
+      root.style.setProperty('--app-hover', hexToRgba(mergedSlots.border, theme.mode === 'dark' ? 0.2 : 0.25))
+    }
+
+    // Accent: explicit slot override takes priority, then custom accent preset
+    const effectiveAccent = mergedSlots.accent || customAccent?.color || null
+    if (effectiveAccent) {
+      root.style.setProperty('--app-accent', effectiveAccent)
+      root.style.setProperty(
+        '--app-accent-hover',
+        mergedSlots.accent ? effectiveAccent : customAccent?.hover || effectiveAccent
+      )
+      root.style.setProperty(
+        '--app-accent-soft',
+        mergedSlots.accent ? hexToRgba(effectiveAccent, 0.18) : customAccent?.soft || hexToRgba(effectiveAccent, 0.18)
+      )
+      root.style.setProperty('--app-active', hexToRgba(effectiveAccent, 0.18))
+      root.style.setProperty('--prism-1', effectiveAccent)
     }
 
     const metaTheme = document.querySelector('meta[name="theme-color"]')
     if (metaTheme) {
-      metaTheme.setAttribute('content', theme.swatches.ribbon)
+      metaTheme.setAttribute('content', mergedSlots.ribbon || theme.swatches.ribbon)
     }
   }
 

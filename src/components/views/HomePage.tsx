@@ -835,7 +835,7 @@ export const HomePage: React.FC<HomePageProps> = ({
              ============================================================== */}
           {homeMode === 'create' ? (
             <div
-              className={`relative w-full max-w-[460px] rounded-2xl bg-[var(--app-bg-overlay)]/90 backdrop-blur-xl border border-[var(--app-border-strong)] flex flex-col transition-all duration-200 ${
+              className={`sn-card relative w-full max-w-[460px] rounded-2xl bg-[var(--app-bg-overlay)]/90 backdrop-blur-xl border border-[var(--app-border-strong)] flex flex-col transition-all duration-200 ${
                 isSummaryCollapsed ? 'px-4 py-3 sm:px-5 sm:py-3.5' : 'p-4 sm:p-5 gap-3.5'
               }`}
               style={{
@@ -1341,7 +1341,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               {/* Elevated Quick-Capture Box */}
               <form
                 onSubmit={handleComposerSubmit}
-                className="relative overflow-hidden w-full rounded-2xl bg-[var(--app-bg-overlay)]/96 backdrop-blur-xl border border-[var(--app-border-strong)] focus-within:border-[var(--app-accent)]/60 transition-colors px-4 pt-3.5 pb-2.5 flex flex-col gap-3"
+                className="sn-card relative overflow-hidden w-full rounded-2xl bg-[var(--app-bg-overlay)]/96 backdrop-blur-xl border border-[var(--app-border-strong)] focus-within:border-[var(--app-accent)]/60 transition-colors px-4 pt-3.5 pb-2.5 flex flex-col gap-3"
                 style={{
                   backgroundImage: 'var(--prism-sheen)',
                   boxShadow:

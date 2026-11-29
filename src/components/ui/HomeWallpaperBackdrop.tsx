@@ -330,10 +330,16 @@ export const HomeWallpaperBackdrop: React.FC<HomeWallpaperBackdropProps> = ({
           )}
 
           {/* Optional Micro-grain texture overlay */}
-          {prefs.showGrain && (
+          {(prefs.showGrain || prefs.noiseIntensity > 0) && (
             <div
-              className="absolute inset-0 opacity-[0.045] dark:opacity-[0.06] mix-blend-overlay"
+              className="absolute inset-0 mix-blend-overlay pointer-events-none"
               style={{
+                opacity:
+                  prefs.noiseIntensity > 0
+                    ? Math.max(prefs.showGrain ? 0.05 : 0, (prefs.noiseIntensity / 100) * 0.22)
+                    : palette.isDark
+                      ? 0.06
+                      : 0.045,
                 backgroundImage: 'url(/noise.avif)',
                 backgroundRepeat: 'repeat',
                 backgroundSize: '180px 180px'

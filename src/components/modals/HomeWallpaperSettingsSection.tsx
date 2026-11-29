@@ -238,6 +238,18 @@ export const HomeWallpaperSettingsSection: React.FC = () => {
           filterIdPrefix={`${SETTINGS_FILTER_PREFIX}-preview`}
         />
         {prefs.showAmbientGlow && <AmbientGlowBackdrop variant="hero" />}
+        {prefs.noiseIntensity > 0 && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-20 mix-blend-overlay"
+            style={{
+              opacity: Number(((prefs.noiseIntensity / 100) * 0.22).toFixed(3)),
+              backgroundImage: 'url(/noise.avif)',
+              backgroundRepeat: 'repeat',
+              backgroundSize: '165px 165px'
+            }}
+          />
+        )}
 
         {/* Mini Ribbon + Sidebar mock on the left to preview translucent menus & full-app wallpaper */}
         <div className="relative z-10 h-full flex shrink-0 pointer-events-none">
@@ -600,6 +612,39 @@ export const HomeWallpaperSettingsSection: React.FC = () => {
           checked={prefs.showGrain}
           onChange={(showGrain) => updatePrefs({ showGrain })}
         />
+        <div className="py-2.5 border-t border-[var(--app-divider)] space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <label
+                htmlFor="sn-noise-intensity"
+                className="text-xs font-medium text-[var(--app-text-primary)] block"
+              >
+                Ruido fotográfico (cards, menús y fondos)
+              </label>
+              <span className="text-[11px] text-[var(--app-text-muted)] block">
+                Añade grano analógico regulable a las tarjetas, barras laterales y fondos de toda la app.
+              </span>
+            </div>
+            <span className="text-[11px] font-mono tabular-nums text-[var(--app-text-secondary)] shrink-0">
+              {prefs.noiseIntensity === 0 ? 'OFF' : `${prefs.noiseIntensity}%`}
+            </span>
+          </div>
+          <input
+            id="sn-noise-intensity"
+            type="range"
+            min={0}
+            max={100}
+            step={2}
+            value={prefs.noiseIntensity}
+            onChange={(e) => updatePrefs({ noiseIntensity: Number(e.target.value) })}
+            className="w-full accent-[var(--app-accent)] cursor-pointer"
+          />
+          <div className="flex justify-between text-[10px] text-[var(--app-text-muted)]">
+            <span>Sin ruido (0%)</span>
+            <span>Sutil (40%)</span>
+            <span>Intenso (100%)</span>
+          </div>
+        </div>
         <ToggleRow
           title="Invertir luces y sombras"
           description="Invierte el contraste tonal del fondo (útil para alternar fondos claros y oscuros)."

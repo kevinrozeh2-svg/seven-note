@@ -946,6 +946,41 @@
     --prism-aura-opacity: 0.36;
     --prism-subtle-opacity: 0.24;
   }
+
+  /* 22. Roma — Travertino oscuro, bronce antiguo y ruido táctil en paneles y cards */
+  html[data-color-theme="roma"] {
+    color-scheme: dark;
+    --app-bg-primary: #171412;
+    --app-bg-secondary: #1e1a17;
+    --app-bg-tertiary: #110f0d;
+    --app-bg-overlay: #241f1b;
+    --app-bg-canvas: #14110f;
+    --obsidian-ribbon-bg: #100e0c;
+    --obsidian-sidebar-bg: #181512;
+    --obsidian-editor-bg: #171412;
+    --app-text-primary: #f2ebe1;
+    --app-text-secondary: #c2b5a3;
+    --app-text-muted: #8a7d6c;
+    --app-border: rgba(212, 181, 132, 0.16);
+    --app-border-strong: rgba(212, 181, 132, 0.32);
+    --app-divider: rgba(212, 181, 132, 0.12);
+    --app-hover: rgba(212, 181, 132, 0.09);
+    --app-hover-filled: #2a241f;
+    --app-active: rgba(200, 155, 84, 0.2);
+    --app-accent: #c89b54;
+    --app-accent-hover: #ddb169;
+    --app-accent-soft: rgba(200, 155, 84, 0.18);
+    --app-canvas-dot: #332b23;
+    --affine-background-code-block: #13100e;
+    --prism-1: #c89b54;
+    --prism-2: #b85c38;
+    --prism-3: #e5cba0;
+    --prism-4: #8c6a3e;
+    --prism-specular: rgba(229, 203, 160, 0.14);
+    --prism-sheen: linear-gradient(172deg, rgba(229, 203, 160, 0.06), rgba(200, 155, 84, 0.025) 38%, rgba(16, 14, 12, 0.3));
+    --prism-aura-opacity: 0.32;
+    --prism-subtle-opacity: 0.22;
+  }
 }
 
 /* Notion Custom Scrollbars */
@@ -3235,4 +3270,100 @@ html[data-reduce-motion="true"] .sn-fx-cyber-pulse {
 
 [data-full-wallpaper="true"] .sn-editor-surface {
   background-color: color-mix(in srgb, var(--app-bg-primary) 72%, transparent) !important;
+}
+
+/* ============================================================================
+   Roma Grain FX & Configurable Photographic Noise — Cards, Menus & Backgrounds
+   ============================================================================ */
+html[data-theme-fx="roma-grain"] .sn-ribbon,
+html[data-theme-fx="roma-grain"] .sn-sidebar,
+html[data-theme-fx="roma-grain"] .sn-right-sidebar,
+html[data-theme-fx="roma-grain"] .sn-calendar-sidebar,
+html[data-theme-fx="roma-grain"] .sn-workbench-tabs,
+html[data-theme-fx="roma-grain"] .sn-card,
+html[data-theme-fx="roma-grain"] .affine-panel,
+html[data-theme-fx="roma-grain"] .affine-modal-card,
+html[data-theme-fx="roma-grain"] .affine-toolbar-dock,
+html[data-theme-fx="roma-grain"] .pill-capsule-bar,
+html[data-theme-fx="roma-grain"] [role="dialog"],
+[data-grain-overlay="true"] .sn-ribbon,
+[data-grain-overlay="true"] .sn-sidebar,
+[data-grain-overlay="true"] .sn-right-sidebar,
+[data-grain-overlay="true"] .sn-calendar-sidebar,
+[data-grain-overlay="true"] .sn-workbench-tabs,
+[data-grain-overlay="true"] .sn-card,
+[data-grain-overlay="true"] .affine-panel,
+[data-grain-overlay="true"] .affine-modal-card,
+[data-grain-overlay="true"] .affine-toolbar-dock,
+[data-grain-overlay="true"] .pill-capsule-bar,
+[data-grain-overlay="true"] [role="dialog"] {
+  position: relative;
+}
+
+html[data-theme-fx="roma-grain"] .sn-ribbon::after,
+html[data-theme-fx="roma-grain"] .sn-sidebar::after,
+html[data-theme-fx="roma-grain"] .sn-right-sidebar::after,
+html[data-theme-fx="roma-grain"] .sn-calendar-sidebar::after,
+html[data-theme-fx="roma-grain"] .sn-workbench-tabs::after,
+html[data-theme-fx="roma-grain"] .sn-card::after,
+html[data-theme-fx="roma-grain"] .affine-panel::after,
+html[data-theme-fx="roma-grain"] .affine-modal-card::after,
+html[data-theme-fx="roma-grain"] .affine-toolbar-dock::after,
+html[data-theme-fx="roma-grain"] .pill-capsule-bar::after,
+html[data-theme-fx="roma-grain"] [role="dialog"]::after,
+[data-grain-overlay="true"] .sn-ribbon::after,
+[data-grain-overlay="true"] .sn-sidebar::after,
+[data-grain-overlay="true"] .sn-right-sidebar::after,
+[data-grain-overlay="true"] .sn-calendar-sidebar::after,
+[data-grain-overlay="true"] .sn-workbench-tabs::after,
+[data-grain-overlay="true"] .sn-card::after,
+[data-grain-overlay="true"] .affine-panel::after,
+[data-grain-overlay="true"] .affine-modal-card::after,
+[data-grain-overlay="true"] .affine-toolbar-dock::after,
+[data-grain-overlay="true"] .pill-capsule-bar::after,
+[data-grain-overlay="true"] [role="dialog"]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 1;
+  background-image: url('/noise.avif');
+  background-repeat: repeat;
+  background-size: 165px 165px;
+  opacity: var(--sn-grain-opacity, 0.085);
+  mix-blend-mode: overlay;
+}
+
+html[data-theme-fx="roma-grain"]:not(.dark) .sn-ribbon::after,
+html[data-theme-fx="roma-grain"]:not(.dark) .sn-sidebar::after,
+html[data-theme-fx="roma-grain"]:not(.dark) .sn-right-sidebar::after,
+html[data-theme-fx="roma-grain"]:not(.dark) .sn-calendar-sidebar::after,
+html[data-theme-fx="roma-grain"]:not(.dark) .sn-workbench-tabs::after,
+html[data-theme-fx="roma-grain"]:not(.dark) .sn-card::after,
+html[data-theme-fx="roma-grain"]:not(.dark) .affine-panel::after,
+html[data-theme-fx="roma-grain"]:not(.dark) .affine-modal-card::after,
+html[data-theme-fx="roma-grain"]:not(.dark) .affine-toolbar-dock::after,
+html[data-theme-fx="roma-grain"]:not(.dark) .pill-capsule-bar::after,
+html[data-theme-fx="roma-grain"]:not(.dark) [role="dialog"]::after,
+html:not(.dark) [data-grain-overlay="true"] .sn-ribbon::after,
+html:not(.dark) [data-grain-overlay="true"] .sn-sidebar::after,
+html:not(.dark) [data-grain-overlay="true"] .sn-right-sidebar::after,
+html:not(.dark) [data-grain-overlay="true"] .sn-calendar-sidebar::after,
+html:not(.dark) [data-grain-overlay="true"] .sn-workbench-tabs::after,
+html:not(.dark) [data-grain-overlay="true"] .sn-card::after,
+html:not(.dark) [data-grain-overlay="true"] .affine-panel::after,
+html:not(.dark) [data-grain-overlay="true"] .affine-modal-card::after,
+html:not(.dark) [data-grain-overlay="true"] .affine-toolbar-dock::after,
+html:not(.dark) [data-grain-overlay="true"] .pill-capsule-bar::after,
+html:not(.dark) [data-grain-overlay="true"] [role="dialog"]::after {
+  opacity: var(--sn-grain-opacity, 0.06);
+  mix-blend-mode: multiply;
+}
+
+html[data-theme-fx="roma-grain"] .sn-card,
+html[data-theme-fx="roma-grain"] .affine-panel,
+html[data-theme-fx="roma-grain"] .affine-modal-card,
+html[data-theme-fx="roma-grain"] [role="dialog"] {
+  box-shadow: inset 0 1px 0 rgba(229, 203, 160, 0.12), 0 14px 36px -12px rgba(0, 0, 0, 0.35);
 }
