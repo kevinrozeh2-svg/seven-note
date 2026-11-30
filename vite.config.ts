@@ -3,13 +3,45 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { lookup } from 'node:dns/promises'
+import { execSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import net from 'node:net'
 
-const APP_BUILD_ID = Date.now().toString(36)
+function runGitSafe(cmd: string): string {
+  try {
+    return execSync(cmd, {
+      cwd: process.cwd(),
+      encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'ignore']
+    }).trim()
+  } catch {
+    return ''
+  }
+}
+
+function formatCommitSubjectToNote(subject: string): string {
+  const cleaned = subject.trim()
+  if (!cleaned) return ''
+  const match = cleaned.match(/^(feat|fix|refactor|perf|style|chore|docs)(?:\([^)]+\))?:\s*(.+)$/i)
+  if (match) {
+    const kind = match[1].toLowerCase()
+    const body = match[2].trim()
+    const cap = body.charAt(0).toUpperCase() + body.slice(1)
+    if (kind === 'fix') return `Corrección: ${cap}`
+    if (kind === 'perf') return `Rendimiento: ${cap}`
+    if (kind === 'style') return `Diseño: ${cap}`
+    if (kind === 'refactor') return `Mejora: ${cap}`
+    return cap
+  }
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1)
+}
 
 function readReleaseNotesPayload() {
+  let baseMajorMinor = '1.6'
+  let fallbackNotes: string[] = []
+  let title = 'Nueva actualización disponible'
+
   try {
     const filePath = path.resolve(process.cwd(), 'src/release-notes.json')
     const raw = fs.readFileSync(filePath, 'utf-8')
@@ -18,21 +50,41 @@ function readReleaseNotesPayload() {
       title?: string
       notes?: string[]
     }
-    return {
-      version: parsed.version || '1.0.0',
-      buildId: APP_BUILD_ID,
-      title: parsed.title || 'Nueva actualización disponible',
-      notes: Array.isArray(parsed.notes) ? parsed.notes : []
+    if (parsed.version) {
+      const parts = parsed.version.split('.')
+      if (parts.length >= 2) baseMajorMinor = `${parts[0]}.${parts[1]}`
     }
+    if (parsed.title) title = parsed.title
+    if (Array.isArray(parsed.notes)) fallbackNotes = parsed.notes
   } catch {
-    return {
-      version: '1.0.0',
-      buildId: APP_BUILD_ID,
-      title: 'Nueva actualización disponible',
-      notes: []
-    }
+    // ignore fallback file errors
+  }
+
+  const commitCount = runGitSafe('git rev-list --count HEAD')
+  const shortSha = runGitSafe('git rev-parse --short HEAD')
+  const rawLog = runGitSafe('git log -n 4 --no-merges --pretty=format:%s')
+
+  const commitNotes = rawLog
+    ? rawLog
+        .split(/\r?\n/)
+        .map(formatCommitSubjectToNote)
+        .filter(Boolean)
+    : []
+
+  const version = commitCount ? `${baseMajorMinor}.${commitCount}` : `${baseMajorMinor}.0`
+  const buildId = shortSha ? `${shortSha}-${Date.now().toString(36)}` : Date.now().toString(36)
+
+  return {
+    version,
+    buildId,
+    title,
+    notes: commitNotes.length > 0 ? commitNotes : fallbackNotes
   }
 }
+
+const RELEASE_MANIFEST = readReleaseNotesPayload()
+const APP_BUILD_ID = RELEASE_MANIFEST.buildId
+const APP_VERSION = RELEASE_MANIFEST.version
 
 function versionManifestPlugin(): Plugin {
   return {
@@ -48,7 +100,7 @@ function versionManifestPlugin(): Plugin {
       this.emitFile({
         type: 'asset',
         fileName: 'version.json',
-        source: JSON.stringify(readReleaseNotesPayload(), null, 2)
+        source: JSON.stringify(RELEASE_MANIFEST, null, 2)
       })
     }
   }
@@ -259,7 +311,8 @@ function icalProxyPlugin(): Plugin {
 export default defineConfig({
   base: process.env.GITHUB_PAGES === 'true' ? '/seven-note/' : '/',
   define: {
-    __APP_BUILD_ID__: JSON.stringify(APP_BUILD_ID)
+    __APP_BUILD_ID__: JSON.stringify(APP_BUILD_ID),
+    __APP_VERSION__: JSON.stringify(APP_VERSION)
   },
   plugins: [
     versionManifestPlugin(),

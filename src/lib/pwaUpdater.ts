@@ -16,6 +16,10 @@ export interface ReleaseManifest {
 }
 
 const CURRENT_BUILD_ID = typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_ID__ : '';
+const CURRENT_VERSION =
+  typeof __APP_VERSION__ !== 'undefined' && __APP_VERSION__
+    ? __APP_VERSION__
+    : localReleaseNotes.version || '1.6.0';
 
 let swRegistration: ServiceWorkerRegistration | undefined;
 let updateSWFn: ((reloadPage?: boolean) => Promise<void>) | undefined;
@@ -23,7 +27,7 @@ let updateAvailable = false;
 let isApplyingUpdate = false;
 let isReloading = false;
 let latestReleaseInfo: ReleaseManifest = {
-  version: localReleaseNotes.version || '1.6.0',
+  version: CURRENT_VERSION,
   buildId: CURRENT_BUILD_ID,
   title: localReleaseNotes.title || 'Nueva actualización disponible',
   notes: Array.isArray(localReleaseNotes.notes) ? localReleaseNotes.notes : [],
