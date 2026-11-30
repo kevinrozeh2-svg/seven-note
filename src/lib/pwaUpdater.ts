@@ -1,6 +1,5 @@
 import React from 'react';
 import { registerSW } from 'virtual:pwa-register';
-import { Sparkle } from '@phosphor-icons/react';
 import { toast } from './toast';
 import { isTauri } from './tauriUpdater';
 import localReleaseNotes from '../release-notes.json';
@@ -202,11 +201,7 @@ export function showUpdateAvailableToast(): void {
 
   toast.info(heading, {
     id: UPDATE_TOAST_ID,
-    icon: React.createElement(Sparkle, {
-      size: 15,
-      weight: 'fill',
-      className: 'text-[var(--app-accent)]',
-    }),
+    icon: null,
     description: buildWhatsNewDescription(release),
     duration: Infinity,
     action: {
