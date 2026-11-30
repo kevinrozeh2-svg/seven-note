@@ -104,16 +104,40 @@ export async function applyWebUpdate(): Promise<void> {
   try {
     if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
       const reg = swRegistration || (await navigator.serviceWorker.getRegistration());
-      const waitingWorker = reg?.waiting;
+      if (reg) {
+        if (!reg.waiting) {
+          await reg.update().catch(() => {});
+        }
+        const waitingWorker = reg.waiting;
 
-      if (waitingWorker) {
-        waitingWorker.postMessage({ type: 'SKIP_WAITING' });
-        void updateSWFn?.(true);
+        if (waitingWorker) {
+          waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+          void updateSWFn?.(true);
 
-        window.setTimeout(() => {
-          triggerReloadOnce();
-        }, 1500);
-        return;
+          window.setTimeout(() => {
+            triggerReloadOnce();
+          }, 1500);
+          return;
+        }
+
+        // If a new SW is currently installing, wait briefly for it to reach 'installed'
+        const installingWorker = reg.installing;
+        if (installingWorker) {
+          await new Promise<void>((resolve) => {
+            const timeout = window.setTimeout(resolve, 2500);
+            installingWorker.addEventListener('statechange', () => {
+              if (installingWorker.state === 'installed') {
+                window.clearTimeout(timeout);
+                installingWorker.postMessage({ type: 'SKIP_WAITING' });
+                resolve();
+              }
+            });
+          });
+          window.setTimeout(() => {
+            triggerReloadOnce();
+          }, 800);
+          return;
+        }
       }
     }
   } catch {

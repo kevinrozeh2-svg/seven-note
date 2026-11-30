@@ -485,8 +485,10 @@ export function NotificationCenter({
               ) : (
                 groupedSections.map(({ bucket, rows }) => (
                   <div key={bucket} className="space-y-2">
-                    <div className="pointer-events-none px-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--app-text-muted)] drop-shadow-xs">
-                      {bucket}
+                    <div className="pointer-events-none px-0.5">
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-[var(--app-bg-overlay)]/88 backdrop-blur-2xl border border-[var(--app-border-strong)] text-[var(--app-text-primary)] shadow-[0_4px_14px_-4px_rgba(0,0,0,0.35)]">
+                        {bucket}
+                      </span>
                     </div>
 
                     <div className="space-y-2.5">
