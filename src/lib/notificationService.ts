@@ -16,6 +16,7 @@ import {
 } from './teamAuth'
 import { triggerRemoteWebPush } from './webPush'
 import { resolveTeamProfile, sanitizeAvatarUrl } from './teamProfiles'
+import { getSupabaseClient, isSupabaseConfigured } from './supabase'
 
 export type NotificationCategory = 'collaboration' | 'activity' | 'reminders' | 'sync' | 'system'
 
@@ -67,7 +68,7 @@ export const NOTIFICATION_CHANGED_EVENT = 'seven_note_notification_changed'
 const PREFS_STORAGE_KEY = 'seven_note_notification_prefs_v1'
 const DEFAULT_DEDUPE_WINDOW_MS = 5 * 60 * 1000
 const MAX_STORED_NOTIFICATIONS = 250
-export const UNREAD_NOTIFICATION_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000
+export const NOTIFICATION_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000
 
 const GENERIC_ACTOR_PLACEHOLDERS = new Set([
   'un miembro',
@@ -283,8 +284,8 @@ export function partitionMemberNotifications(
   for (const item of sorted) {
     if (!isNotificationForMember(item, member, authUserId)) continue
 
-    // Auto-expire unread notifications older than 3 days so they don't accumulate
-    if (!item.isRead && now - item.createdAt >= UNREAD_NOTIFICATION_MAX_AGE_MS) {
+    // Auto-expire notifications older than 3 days for all users so they don't accumulate
+    if (now - item.createdAt >= NOTIFICATION_MAX_AGE_MS) {
       continue
     }
 
@@ -1071,20 +1072,30 @@ class NotificationService {
   }
 
   public async runScheduledChecks() {
-    await this.expireOldUnreadNotifications()
+    await this.expireOldNotifications()
     await this.checkSnoozedNotifications()
     await this.checkDueDateReminders()
   }
 
-  private async expireOldUnreadNotifications() {
+  private async expireOldNotifications() {
     try {
-      const cutoff = Date.now() - UNREAD_NOTIFICATION_MAX_AGE_MS
+      const cutoff = Date.now() - NOTIFICATION_MAX_AGE_MS
       const expiredIds = await db.notifications
-        .filter((n) => !n.isRead && n.createdAt <= cutoff)
+        .filter((n) => n.createdAt <= cutoff)
         .primaryKeys()
       if (expiredIds.length > 0) {
         await db.notifications.bulkDelete(expiredIds)
         this.emitChange()
+      }
+
+      if (isSupabaseConfigured()) {
+        const supabase = getSupabaseClient()
+        if (supabase) {
+          await supabase
+            .from('seven_notifications')
+            .delete()
+            .lte('created_at', cutoff)
+        }
       }
     } catch {
       // ignore cleanup error

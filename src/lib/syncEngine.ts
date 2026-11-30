@@ -30,11 +30,23 @@ import {
 import { computeImageHash, uploadToSupabaseStorage } from './imageOptimizer'
 import {
   notificationService,
+  NOTIFICATION_MAX_AGE_MS,
   isSyncableNotificationType,
   isNotificationForMember,
   getMemberIdentifiers,
   resolveActorProfile
 } from './notificationService'
+
+function isUntitledNoteTitle(title?: string | null): boolean {
+  const normalized = (title || '').trim().toLowerCase()
+  return (
+    !normalized ||
+    normalized === 'sin título' ||
+    normalized === 'sin titulo' ||
+    normalized === 'nota sin título' ||
+    normalized === 'nota sin titulo'
+  )
+}
 
 export type NetworkStatus = 'online' | 'offline'
 export type SyncEngineState = 'idle' | 'syncing' | 'synced' | 'error' | 'offline' | 'unconfigured'
@@ -1451,10 +1463,12 @@ class SyncEngine {
             const maxRecentAgeMs = 7 * 24 * 60 * 60 * 1000
             const newSharedWorkspaces = wsToPut.filter((ws) => {
               const prev = localWsMap.get(ws.id)
-              if (prev || ws.isDeleted || ws.isPrivate) return false
+              if (ws.isDeleted || ws.isPrivate) return false
               if (isWorkspaceOwner(ws, currentMember, authUserId)) return false
               if (nowServer - ws.createdAt > maxRecentAgeMs) return false
-              return true
+              if (isUntitledNoteTitle(ws.title)) return false
+              if (!prev) return true
+              return isUntitledNoteTitle(prev.title)
             })
 
             if (newSharedWorkspaces.length > 0) {
@@ -1908,6 +1922,10 @@ class SyncEngine {
             const newlyPulledAlerts: NotificationItem[] = []
 
             for (const rn of syncableRemote) {
+              const remoteCreated = this.clampTimestamp(Number(rn.created_at) || Date.now(), nowServer)
+              if (nowServer - remoteCreated >= NOTIFICATION_MAX_AGE_MS) {
+                continue
+              }
               const local = localNotifMap.get(rn.id)
               const remoteUpdated = this.clampTimestamp(Number(rn.updated_at) || 0, nowServer)
               if (this.shouldApplyRemote(local, remoteUpdated, nowServer)) {

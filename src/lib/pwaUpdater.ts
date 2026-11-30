@@ -155,21 +155,21 @@ function buildWhatsNewDescription(release: ReleaseManifest): React.ReactNode {
 
   return React.createElement(
     'div',
-    { className: 'space-y-1 mt-1' },
+    { className: 'space-y-1.5' },
     React.createElement(
       'div',
-      { className: 'text-[10.5px] font-semibold uppercase tracking-wider text-[var(--app-text-muted)]' },
-      'Qué trae nuevo'
+      { className: 'text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--app-text-muted)]' },
+      'Novedades'
     ),
     React.createElement(
       'ul',
-      { className: 'space-y-0.5 text-[11.5px] text-[var(--app-text-secondary)] leading-snug' },
+      { className: 'space-y-1.5 text-[11.5px] text-[var(--app-text-secondary)] leading-snug' },
       notes.map((note, idx) =>
         React.createElement(
           'li',
-          { key: idx, className: 'flex items-start gap-1.5' },
+          { key: idx, className: 'flex items-start gap-2' },
           React.createElement('span', {
-            className: 'mt-[5px] w-1 h-1 rounded-full bg-[var(--app-accent)] shrink-0',
+            className: 'mt-[5px] w-1.5 h-1.5 rounded-full bg-[var(--app-accent)] shrink-0 opacity-85',
           }),
           React.createElement('span', null, note)
         )
@@ -181,13 +181,25 @@ function buildWhatsNewDescription(release: ReleaseManifest): React.ReactNode {
 export function showUpdateAvailableToast(): void {
   const release = latestReleaseInfo;
   const heading = release.version
-    ? `Nueva actualización · v${release.version}`
+    ? React.createElement(
+        'span',
+        { className: 'inline-flex items-center gap-2 flex-wrap' },
+        React.createElement('span', null, 'Nueva actualización'),
+        React.createElement(
+          'span',
+          {
+            className:
+              'px-1.5 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-[var(--app-accent-soft)] text-[var(--app-accent)] border border-[var(--app-accent)]/25',
+          },
+          `v${release.version}`
+        )
+      )
     : release.title || 'Nueva actualización disponible';
 
   toast.info(heading, {
     id: UPDATE_TOAST_ID,
     icon: React.createElement(Sparkle, {
-      size: 16,
+      size: 15,
       weight: 'fill',
       className: 'text-[var(--app-accent)]',
     }),
