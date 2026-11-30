@@ -246,7 +246,7 @@ export function NotificationCenter({
           if (run.length >= 2) {
             const seenActors = new Map<string, ResolvedActorProfile>()
             for (const e of run) {
-              const key = e.actor.id || e.actor.name || 'team'
+              const key = e.item.actorId || e.actor.name || 'team'
               if (!seenActors.has(key)) seenActors.set(key, e.actor)
             }
             rows.push({
@@ -572,7 +572,7 @@ export function NotificationCenter({
                                   <div className="flex items-center -space-x-2 shrink-0 mt-0.5">
                                     {row.actors.slice(0, 2).map((actor, actorIdx) => (
                                       <div
-                                        key={`${actor.id || actor.name}-${actorIdx}`}
+                                        key={`${actor.name}-${actorIdx}`}
                                         className="rounded-full ring-2 ring-[var(--app-bg-overlay)]"
                                       >
                                         <UserAvatar

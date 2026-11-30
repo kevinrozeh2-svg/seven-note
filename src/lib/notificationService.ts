@@ -1084,7 +1084,7 @@ class NotificationService {
         .primaryKeys()
       if (expiredIds.length > 0) {
         await db.notifications.bulkDelete(expiredIds)
-        this.emitChanged()
+        this.emitChange()
       }
     } catch {
       // ignore cleanup error
