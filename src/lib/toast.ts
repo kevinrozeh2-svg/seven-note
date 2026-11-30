@@ -1,26 +1,13 @@
 import React from 'react'
-import { sileo, type SileoOptions, type SileoPosition, type SileoState } from 'sileo'
-import {
-  ArrowRight,
-  CheckCircle,
-  Info,
-  SpinnerGap,
-  WarningCircle,
-  XCircle,
-} from '@phosphor-icons/react'
 
-export { sileo }
-export type { SileoOptions, SileoPosition, SileoState }
-
-const PERSISTENT_TIMEOUT_MS = 2_147_483_647
-const MAX_PILL_TITLE_LENGTH = 40
-
-let toastSeq = 0
-
-function nextToastId(prefix: string): string {
-  toastSeq += 1
-  return `${prefix}-${toastSeq}-${Date.now().toString(36)}`
-}
+export type ToastState = 'success' | 'error' | 'warning' | 'info' | 'action' | 'loading'
+export type ToastPosition =
+  | 'top-right'
+  | 'top-left'
+  | 'top-center'
+  | 'bottom-right'
+  | 'bottom-left'
+  | 'bottom-center'
 
 export interface ToastAction {
   label: string
@@ -31,157 +18,163 @@ export interface ToastOptions {
   id?: string | number
   description?: React.ReactNode
   duration?: number | null
-  position?: SileoPosition
+  position?: ToastPosition
   icon?: React.ReactNode | null
   action?: ToastAction
   cancel?: ToastAction
   fill?: string
   roundness?: number
-  autopilot?: SileoOptions['autopilot']
 }
 
-type SileoInternalOptions = SileoOptions & { id?: string }
-
-const DEFAULT_TITLES: Record<SileoState, string> = {
-  success: 'Completado',
-  error: 'Error',
-  warning: 'Aviso',
-  info: 'Información',
-  action: 'Acción',
-  loading: 'Cargando...',
+export interface ToastRecord {
+  id: string
+  state: ToastState
+  title: React.ReactNode
+  description?: React.ReactNode
+  duration: number | null
+  icon?: React.ReactNode | null
+  action?: ToastAction
+  cancel?: ToastAction
+  createdAt: number
 }
 
-function getStateIcon(state: SileoState): React.ReactNode {
-  switch (state) {
-    case 'success':
-      return React.createElement(CheckCircle, { size: 15, weight: 'fill' })
-    case 'error':
-      return React.createElement(XCircle, { size: 15, weight: 'fill' })
-    case 'warning':
-      return React.createElement(WarningCircle, { size: 15, weight: 'fill' })
-    case 'loading':
-      return React.createElement(SpinnerGap, {
-        size: 15,
-        weight: 'bold',
-        className: 'animate-spin',
-      })
-    case 'action':
-      return React.createElement(ArrowRight, { size: 14, weight: 'bold' })
-    case 'info':
-    default:
-      return React.createElement(Info, { size: 15, weight: 'fill' })
-  }
+type Listener = (toasts: ToastRecord[]) => void
+
+let toastSeq = 0
+let toasts: ToastRecord[] = []
+const listeners = new Set<Listener>()
+const timers = new Map<string, number>()
+
+const MAX_VISIBLE_TOASTS = 5
+
+function nextToastId(prefix: string): string {
+  toastSeq += 1
+  return `${prefix}-${toastSeq}-${Date.now().toString(36)}`
 }
 
-function splitLongMessage(
-  rawMessage: React.ReactNode,
-  state: SileoState,
-  existingDescription?: React.ReactNode
-): { title: string; description?: React.ReactNode } {
-  if (typeof rawMessage !== 'string') {
-    return {
-      title: DEFAULT_TITLES[state],
-      description: existingDescription ?? rawMessage,
-    }
-  }
+function emit(): void {
+  const snapshot = [...toasts]
+  listeners.forEach((fn) => fn(snapshot))
+}
 
-  const trimmed = rawMessage.trim()
-  if (existingDescription !== undefined || trimmed.length <= MAX_PILL_TITLE_LENGTH) {
-    return { title: trimmed, description: existingDescription }
-  }
-
-  // If the sentence has a concise leading label before ":", split cleanly there
-  const colonIdx = trimmed.indexOf(':')
-  if (colonIdx > 2 && colonIdx <= 34) {
-    const head = trimmed.slice(0, colonIdx).trim()
-    const tail = trimmed.slice(colonIdx + 1).trim()
-    if (tail) {
-      return { title: head, description: tail }
-    }
-  }
-
-  // Otherwise use a clean pill title and place the full text in Sileo's expandable body
-  return {
-    title: DEFAULT_TITLES[state],
-    description: trimmed,
+function clearTimer(id: string): void {
+  const handle = timers.get(id)
+  if (handle !== undefined) {
+    window.clearTimeout(handle)
+    timers.delete(id)
   }
 }
 
-function dispatchSileo(
-  state: SileoState,
+export function pauseToastTimer(id: string): void {
+  clearTimer(id)
+}
+
+export function resumeToastTimer(id: string, remainingMs = 2400): void {
+  const item = toasts.find((t) => t.id === id)
+  if (!item || item.duration === null) return
+  clearTimer(id)
+  const handle = window.setTimeout(() => {
+    dismissToast(id)
+  }, remainingMs)
+  timers.set(id, handle)
+}
+
+function scheduleDismiss(id: string, duration: number | null): void {
+  clearTimer(id)
+  if (duration === null || !Number.isFinite(duration) || typeof window === 'undefined') return
+  const handle = window.setTimeout(() => {
+    dismissToast(id)
+  }, duration)
+  timers.set(id, handle)
+}
+
+export function dismissToast(id?: string | number): void {
+  if (id === undefined) {
+    for (const key of Array.from(timers.keys())) clearTimer(key)
+    toasts = []
+    emit()
+    return
+  }
+  const strId = String(id)
+  clearTimer(strId)
+  const next = toasts.filter((t) => t.id !== strId)
+  if (next.length !== toasts.length) {
+    toasts = next
+    emit()
+  }
+}
+
+export function subscribeToasts(listener: Listener): () => void {
+  listeners.add(listener)
+  listener([...toasts])
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+function pushToast(
+  state: ToastState,
   message: React.ReactNode,
   options?: ToastOptions
 ): string {
-  const resolvedId =
-    options?.id !== undefined ? String(options.id) : nextToastId(`sn-${state}`)
-
-  const { title, description } = splitLongMessage(
-    message,
-    state,
-    options?.description
-  )
-
-  const hasExpandableBody = Boolean(description) || Boolean(options?.action)
-  const isInfinite =
+  const id = options?.id !== undefined ? String(options.id) : nextToastId(`sn-${state}`)
+  const isPersistent =
+    state === 'loading' ||
     options?.duration === Infinity ||
-    (options?.duration === null && state !== 'loading')
+    options?.duration === null
 
-  let resolvedDuration: number | null | undefined = options?.duration
-  let resolvedAutopilot: SileoOptions['autopilot'] = options?.autopilot
+  const duration = isPersistent
+    ? null
+    : typeof options?.duration === 'number' && options.duration > 0
+      ? options.duration
+      : options?.action || options?.description
+        ? 5200
+        : 3400
 
-  if (state === 'loading') {
-    resolvedDuration = null
-    resolvedAutopilot = false
-  } else if (isInfinite) {
-    if (hasExpandableBody) {
-      // Sileo skips auto-expand when duration is null; use max 32-bit timeout so
-      // persistent alerts (like app updates) smoothly spring open and remain expanded.
-      resolvedDuration = PERSISTENT_TIMEOUT_MS
-      resolvedAutopilot = resolvedAutopilot ?? {
-        expand: 150,
-        collapse: PERSISTENT_TIMEOUT_MS,
-      }
-    } else {
-      resolvedDuration = null
-    }
-  } else if (hasExpandableBody) {
-    const dur = typeof resolvedDuration === 'number' && resolvedDuration > 0 ? resolvedDuration : 5500
-    resolvedDuration = dur
-    if (resolvedAutopilot === undefined) {
-      resolvedAutopilot = {
-        expand: 140,
-        collapse: Math.max(1200, dur - 700),
-      }
-    }
-  } else if (resolvedDuration === undefined) {
-    resolvedDuration = 3600
+  const record: ToastRecord = {
+    id,
+    state,
+    title: message,
+    description: options?.description,
+    duration,
+    icon: options?.icon,
+    action: options?.action,
+    cancel: options?.cancel,
+    createdAt: Date.now()
   }
 
-  const sileoOpts: SileoInternalOptions = {
-    id: resolvedId,
-    type: state,
-    title,
-    icon: options?.icon !== undefined ? options.icon : getStateIcon(state),
-    ...(description !== undefined ? { description } : {}),
-    ...(resolvedDuration !== undefined ? { duration: resolvedDuration } : {}),
-    ...(options?.position !== undefined ? { position: options.position } : {}),
-    ...(options?.fill !== undefined ? { fill: options.fill } : {}),
-    ...(options?.roundness !== undefined ? { roundness: options.roundness } : {}),
-    ...(resolvedAutopilot !== undefined ? { autopilot: resolvedAutopilot } : {}),
-    ...(options?.action
-      ? {
-          button: {
-            title: options.action.label,
-            onClick: () => {
-              options.action!.onClick()
-              sileo.dismiss(resolvedId)
-            },
-          },
-        }
-      : {}),
+  const existingIdx = toasts.findIndex((t) => t.id === id)
+  if (existingIdx >= 0) {
+    toasts = toasts.map((t) => (t.id === id ? record : t))
+  } else {
+    toasts = [record, ...toasts].slice(0, MAX_VISIBLE_TOASTS)
   }
 
-  return sileo.show(sileoOpts)
+  scheduleDismiss(id, duration)
+  emit()
+  return id
+}
+
+interface ToastPromiseMessages<T> {
+  loading: React.ReactNode
+  success: React.ReactNode | ((data: T) => React.ReactNode)
+  error: React.ReactNode | ((err: unknown) => React.ReactNode)
+}
+
+function toastPromise<T>(
+  promise: Promise<T> | (() => Promise<T>),
+  messages: ToastPromiseMessages<T>
+): Promise<T> {
+  const id = pushToast('loading', messages.loading)
+  const p = typeof promise === 'function' ? promise() : promise
+  p.then((data) => {
+    const msg = typeof messages.success === 'function' ? messages.success(data) : messages.success
+    pushToast('success', msg, { id })
+  }).catch((err) => {
+    const msg = typeof messages.error === 'function' ? messages.error(err) : messages.error
+    pushToast('error', msg, { id })
+  })
+  return p
 }
 
 interface ToastFunction {
@@ -193,33 +186,27 @@ interface ToastFunction {
   action: (message: React.ReactNode, options?: ToastOptions) => string
   loading: (message: React.ReactNode, options?: ToastOptions) => string
   dismiss: (id?: string | number) => void
-  clear: (position?: SileoPosition) => void
-  promise: typeof sileo.promise
+  clear: (_position?: ToastPosition) => void
+  promise: typeof toastPromise
 }
 
 const baseToast = (message: React.ReactNode, options?: ToastOptions): string =>
-  dispatchSileo(options?.action ? 'action' : 'info', message, options)
+  pushToast(options?.action ? 'action' : 'info', message, options)
 
 export const toast: ToastFunction = Object.assign(baseToast, {
   success: (message: React.ReactNode, options?: ToastOptions) =>
-    dispatchSileo('success', message, options),
+    pushToast('success', message, options),
   error: (message: React.ReactNode, options?: ToastOptions) =>
-    dispatchSileo('error', message, options),
+    pushToast('error', message, options),
   warning: (message: React.ReactNode, options?: ToastOptions) =>
-    dispatchSileo('warning', message, options),
+    pushToast('warning', message, options),
   info: (message: React.ReactNode, options?: ToastOptions) =>
-    dispatchSileo('info', message, options),
+    pushToast('info', message, options),
   action: (message: React.ReactNode, options?: ToastOptions) =>
-    dispatchSileo('action', message, options),
+    pushToast('action', message, options),
   loading: (message: React.ReactNode, options?: ToastOptions) =>
-    dispatchSileo('loading', message, options),
-  dismiss: (id?: string | number) => {
-    if (id === undefined) {
-      sileo.clear()
-    } else {
-      sileo.dismiss(String(id))
-    }
-  },
-  clear: (position?: SileoPosition) => sileo.clear(position),
-  promise: sileo.promise,
+    pushToast('loading', message, options),
+  dismiss: (id?: string | number) => dismissToast(id),
+  clear: () => dismissToast(),
+  promise: toastPromise
 })

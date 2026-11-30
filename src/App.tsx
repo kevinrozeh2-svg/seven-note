@@ -3014,7 +3014,7 @@ function MainApp() {
       />
 
       {/* 7. Sileo Physics-Based Notification Toaster */}
-      <AppToaster position="bottom-right" theme={darkMode ? 'dark' : 'light'} />
+      <AppToaster position="top-right" theme={darkMode ? 'dark' : 'light'} />
     </div>
     </MotionConfig>
   )

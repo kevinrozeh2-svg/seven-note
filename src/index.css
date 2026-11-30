@@ -2085,7 +2085,6 @@ html:not(.dark) .ProseMirror th[data-error] {
   .react-flow__controls,
   .react-flow__minimap,
   .react-flow__panel,
-  [data-sileo-viewport],
   .no-print,
   button,
   .custom-dropdown {
@@ -2708,94 +2707,6 @@ html:not(.dark) .ProseMirror th[data-error] {
   .btn-pill-circle:active {
     transform: none;
   }
-}
-
-/* ==========================================================================
-   Sileo Physics-Based Toast Notifications (Seven Note Dynamic Island Style)
-   ========================================================================== */
-html [data-sileo-viewport] {
-  z-index: 10000;
-  font-family: var(--app-font-sans);
-  --sileo-state-success: #34d399;
-  --sileo-state-info: #60a5fa;
-  --sileo-state-warning: #fbbf24;
-  --sileo-state-error: #f87171;
-  --sileo-state-action: #a78bfa;
-  --sileo-state-loading: #a1a1aa;
-}
-
-html [data-sileo-viewport] [data-sileo-svg] {
-  filter: drop-shadow(0 12px 28px rgba(15, 15, 20, 0.28))
-          drop-shadow(0 0 1px rgba(255, 255, 255, 0.12));
-}
-
-html.dark [data-sileo-viewport] [data-sileo-svg],
-html[data-theme="dark"] [data-sileo-viewport] [data-sileo-svg] {
-  filter: drop-shadow(0 14px 34px rgba(0, 0, 0, 0.62))
-          drop-shadow(0 0 1px rgba(255, 255, 255, 0.22));
-}
-
-html [data-sileo-viewport] [data-sileo-title].sn-sileo-title {
-  text-transform: none;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: -0.01em;
-  max-width: calc(var(--sileo-width, 350px) - 56px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-html [data-sileo-viewport] [data-sileo-badge].sn-sileo-badge {
-  width: 24px;
-  height: 24px;
-  padding: 0;
-}
-
-html [data-sileo-viewport] [data-sileo-description].sn-sileo-description {
-  color: rgba(244, 244, 248, 0.78);
-  font-size: 12.5px;
-  font-weight: 400;
-  line-height: 1.48;
-  padding: 10px 16px 15px;
-}
-
-html [data-sileo-viewport] [data-sileo-button].sn-sileo-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 30px;
-  padding: 0 13px;
-  margin-top: 11px;
-  border-radius: 9999px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: -0.005em;
-  text-decoration: none;
-  transition:
-    background-color 150ms var(--ease-out-quart),
-    transform 140ms var(--ease-out-expo),
-    box-shadow 150ms ease;
-}
-
-html [data-sileo-viewport] [data-sileo-button].sn-sileo-button:active {
-  transform: scale(0.96);
-}
-
-html [data-sileo-viewport] [data-sileo-button].sn-sileo-button:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px #131317, 0 0 0 4px var(--app-accent);
-}
-
-html [data-sileo-viewport] [data-sileo-button][data-state="info"].sn-sileo-button,
-html [data-sileo-viewport] [data-sileo-button][data-state="action"].sn-sileo-button {
-  color: #ffffff;
-  background-color: var(--app-accent);
-}
-
-html [data-sileo-viewport] [data-sileo-button][data-state="info"].sn-sileo-button:hover,
-html [data-sileo-viewport] [data-sileo-button][data-state="action"].sn-sileo-button:hover {
-  background-color: var(--app-accent-hover);
 }
 
 /* ==========================================================================
