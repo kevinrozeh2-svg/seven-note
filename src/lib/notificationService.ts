@@ -67,6 +67,7 @@ export const NOTIFICATION_CHANGED_EVENT = 'seven_note_notification_changed'
 const PREFS_STORAGE_KEY = 'seven_note_notification_prefs_v1'
 const DEFAULT_DEDUPE_WINDOW_MS = 5 * 60 * 1000
 const MAX_STORED_NOTIFICATIONS = 250
+export const UNREAD_NOTIFICATION_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000
 
 const GENERIC_ACTOR_PLACEHOLDERS = new Set([
   'un miembro',
@@ -281,6 +282,11 @@ export function partitionMemberNotifications(
 
   for (const item of sorted) {
     if (!isNotificationForMember(item, member, authUserId)) continue
+
+    // Auto-expire unread notifications older than 3 days so they don't accumulate
+    if (!item.isRead && now - item.createdAt >= UNREAD_NOTIFICATION_MAX_AGE_MS) {
+      continue
+    }
 
     if (item.type === 'workspace_update' && item.workspaceId) {
       const ws = workspaceMap.get(item.workspaceId)
@@ -1065,8 +1071,24 @@ class NotificationService {
   }
 
   public async runScheduledChecks() {
+    await this.expireOldUnreadNotifications()
     await this.checkSnoozedNotifications()
     await this.checkDueDateReminders()
+  }
+
+  private async expireOldUnreadNotifications() {
+    try {
+      const cutoff = Date.now() - UNREAD_NOTIFICATION_MAX_AGE_MS
+      const expiredIds = await db.notifications
+        .filter((n) => !n.isRead && n.createdAt <= cutoff)
+        .primaryKeys()
+      if (expiredIds.length > 0) {
+        await db.notifications.bulkDelete(expiredIds)
+        this.emitChanged()
+      }
+    } catch {
+      // ignore cleanup error
+    }
   }
 
   private async checkSnoozedNotifications() {
