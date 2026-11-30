@@ -90,7 +90,7 @@ export function AppToaster({ position = 'top-right' }: AppToasterProps) {
               )}
 
               <div className="min-w-0 flex-1">
-                <div className="text-[12.5px] font-medium text-[var(--app-text-primary)] leading-snug break-words">
+                <div className="text-[12.5px] font-semibold text-[var(--app-text-primary)] leading-snug break-words">
                   {item.title}
                 </div>
                 {item.description && (
@@ -98,9 +98,24 @@ export function AppToaster({ position = 'top-right' }: AppToasterProps) {
                     {item.description}
                   </div>
                 )}
+
+                {item.action && item.description && (
+                  <div className="mt-2.5 flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        item.action!.onClick()
+                        dismissToast(item.id)
+                      }}
+                      className="px-3 py-1 rounded-full text-[11px] font-medium bg-[var(--app-accent)] text-white hover:opacity-90 transition cursor-pointer"
+                    >
+                      {item.action.label}
+                    </button>
+                  </div>
+                )}
               </div>
 
-              {item.action && (
+              {item.action && !item.description && (
                 <button
                   type="button"
                   onClick={() => {

@@ -3,7 +3,56 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { lookup } from 'node:dns/promises'
+import fs from 'node:fs'
+import path from 'node:path'
 import net from 'node:net'
+
+const APP_BUILD_ID = Date.now().toString(36)
+
+function readReleaseNotesPayload() {
+  try {
+    const filePath = path.resolve(process.cwd(), 'src/release-notes.json')
+    const raw = fs.readFileSync(filePath, 'utf-8')
+    const parsed = JSON.parse(raw) as {
+      version?: string
+      title?: string
+      notes?: string[]
+    }
+    return {
+      version: parsed.version || '1.0.0',
+      buildId: APP_BUILD_ID,
+      title: parsed.title || 'Nueva actualización disponible',
+      notes: Array.isArray(parsed.notes) ? parsed.notes : []
+    }
+  } catch {
+    return {
+      version: '1.0.0',
+      buildId: APP_BUILD_ID,
+      title: 'Nueva actualización disponible',
+      notes: []
+    }
+  }
+}
+
+function versionManifestPlugin(): Plugin {
+  return {
+    name: 'seven-note-version-manifest',
+    configureServer(server) {
+      server.middlewares.use('/version.json', (_req, res) => {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8')
+        res.setHeader('Cache-Control', 'no-store')
+        res.end(JSON.stringify(readReleaseNotesPayload(), null, 2))
+      })
+    },
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify(readReleaseNotesPayload(), null, 2)
+      })
+    }
+  }
+}
 
 function isPrivateIp(ip: string): boolean {
   const cleaned = ip.trim().toLowerCase()
@@ -209,7 +258,11 @@ function icalProxyPlugin(): Plugin {
 
 export default defineConfig({
   base: process.env.GITHUB_PAGES === 'true' ? '/seven-note/' : '/',
+  define: {
+    __APP_BUILD_ID__: JSON.stringify(APP_BUILD_ID)
+  },
   plugins: [
+    versionManifestPlugin(),
     icalProxyPlugin(),
     react(),
     tailwindcss(),
@@ -255,7 +308,7 @@ export default defineConfig({
         importScripts: ['sw-push.js'],
         cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,avif,webp}'],
-        globIgnores: ['wallpapers/roma/roma-*.webp'],
+        globIgnores: ['wallpapers/roma/roma-*.webp', 'version.json'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         runtimeCaching: [
           {
