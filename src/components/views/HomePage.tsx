@@ -5,7 +5,6 @@ import {
   FileText,
   Kanban,
   FolderSimple,
-  Sparkle,
   Star,
   Clock,
   ArrowRight,
@@ -1376,20 +1375,6 @@ export const HomePage: React.FC<HomePageProps> = ({
 
               <div className="flex items-center justify-between gap-2 pt-0.5">
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="h-7 px-2.5 rounded-full border text-[var(--app-accent)] text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer hover:brightness-110 disabled:opacity-50"
-                    style={{
-                      background:
-                        'linear-gradient(90deg, color-mix(in srgb, var(--prism-1) 16%, transparent), color-mix(in srgb, var(--prism-2) 14%, transparent), color-mix(in srgb, var(--prism-3) 14%, transparent))',
-                      borderColor: 'color-mix(in srgb, var(--prism-1) 36%, transparent)'
-                    }}
-                  >
-                    <Sparkle size={13} weight="fill" />
-                    <span>Crear {targetViewMode === 'canvas' ? 'canvas' : 'nota'}</span>
-                  </button>
-
                   <button
                     type="button"
                     onClick={onOpenTemplates}

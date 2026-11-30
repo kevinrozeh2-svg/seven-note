@@ -67,9 +67,9 @@ export function AppToaster({ position = 'top-right' }: AppToasterProps) {
             <motion.div
               key={item.id}
               layout
-              initial={{ opacity: 0, x: 32, y: isBottom ? 8 : -10, scale: 0.96 }}
-              animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
-              exit={{ opacity: 0, x: 28, scale: 0.95 }}
+              initial={{ opacity: 0, y: isBottom ? 14 : -18, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: isBottom ? 10 : -14, scale: 0.95 }}
               transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
               onMouseEnter={() => pauseToastTimer(item.id)}
               onMouseLeave={() => resumeToastTimer(item.id)}

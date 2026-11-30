@@ -316,9 +316,9 @@ export function NotificationCenter({
       <motion.div
         key={entry.item.id}
         layout
-        initial={{ opacity: 0, x: 34, y: -10, scale: 0.96 }}
-        animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
-        exit={{ opacity: 0, x: 28, scale: 0.95 }}
+        initial={{ opacity: 0, y: -16, scale: 0.96 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: -12, scale: 0.95 }}
         transition={{
           duration: 0.22,
           delay: Math.min(animIndex * 0.035, 0.2),
@@ -407,18 +407,17 @@ export function NotificationCenter({
             className="fixed inset-0 z-50 bg-transparent"
           />
 
-          {/* Pure macOS floating column on the right — ONLY floating buttons & cards */}
-          <aside
-            role="dialog"
+          {/* Pure macOS floating column on the right — ONLY floating buttons & cards, no panel box */}
+          <div
             aria-label="Notificaciones"
-            className="pointer-events-none fixed top-3.5 right-3.5 bottom-3.5 z-50 w-[344px] max-w-[calc(100vw-28px)] flex flex-col gap-2.5 select-none"
+            className="pointer-events-none fixed top-3.5 right-3.5 max-h-[calc(100vh-28px)] z-50 w-[344px] max-w-[calc(100vw-28px)] flex flex-col gap-2.5 select-none bg-transparent border-0 shadow-none"
           >
             {/* Floating macOS pill controls */}
             <motion.div
-              initial={{ opacity: 0, x: 28, y: -10 }}
-              animate={{ opacity: 1, x: 0, y: 0 }}
-              exit={{ opacity: 0, x: 24, y: -8 }}
-              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              initial={{ opacity: 0, y: -14 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
               className="pointer-events-auto flex items-center justify-between gap-2 px-0.5 shrink-0"
             >
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--app-bg-overlay)]/82 backdrop-blur-2xl border border-[var(--app-border-strong)] shadow-[0_8px_22px_-6px_rgba(0,0,0,0.4)]">
@@ -463,12 +462,12 @@ export function NotificationCenter({
             </motion.div>
 
             {/* Floating Cards Stack */}
-            <div className="flex-1 overflow-y-auto overflow-x-visible px-1.5 pt-1 pb-4 space-y-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="overflow-y-auto overflow-x-visible px-1.5 pt-1 pb-4 space-y-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {groupedSections.length === 0 ? (
                 <motion.div
-                  initial={{ opacity: 0, x: 30, y: -8, scale: 0.96 }}
-                  animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, x: 24, scale: 0.95 }}
+                  initial={{ opacity: 0, y: -16, scale: 0.96 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -12, scale: 0.95 }}
                   transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
                   className="sn-card pointer-events-auto rounded-2xl border border-[var(--app-border-strong)] bg-[var(--app-bg-overlay)]/82 backdrop-blur-2xl shadow-[0_12px_32px_-8px_rgba(0,0,0,0.42)] px-5 py-6 flex flex-col items-center text-center gap-1.5"
                 >
@@ -510,9 +509,9 @@ export function NotificationCenter({
                           <motion.div
                             key={row.id}
                             layout
-                            initial={{ opacity: 0, x: 34, y: -10, scale: 0.96 }}
-                            animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
-                            exit={{ opacity: 0, x: 28, scale: 0.95 }}
+                            initial={{ opacity: 0, y: -16, scale: 0.96 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, y: -12, scale: 0.95 }}
                             transition={{
                               duration: 0.22,
                               delay: Math.min(idx * 0.035, 0.2),
@@ -632,7 +631,7 @@ export function NotificationCenter({
                 ))
               )}
             </div>
-          </aside>
+          </div>
         </>
       )}
     </AnimatePresence>
