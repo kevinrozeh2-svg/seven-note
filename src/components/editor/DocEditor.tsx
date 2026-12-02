@@ -4,6 +4,7 @@ import { getEditorPreferences, subscribeEditorPreferences } from '../../lib/edit
 import { useTeamProfiles, resolveTeamProfile } from '../../lib/teamProfiles'
 import { getCurrentMember, isUserAdmin } from '../../lib/teamAuth'
 import { UserAvatar } from '../ui/UserAvatar'
+import { BotOrbAvatar } from '../ui/BotOrbAvatar'
 import { useEditor, EditorContent } from '@tiptap/react'
 import { Extension, Mark, mergeAttributes } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
@@ -64,8 +65,7 @@ import {
   Palette,
   Edit3,
   Trash2,
-  Smile,
-  Bot
+  Smile
 } from 'lucide-react'
 import { CoverPickerPopover, type CoverConfig } from './CoverPickerPopover'
 import { NoteIconPickerModal, renderNoteIcon } from './NoteIconPickerModal'
@@ -2865,16 +2865,30 @@ export function DocEditor({
             if (!botName) return null
             const botTimestamp = workspace.lastBotEditedAt || workspace.updatedAt
             const botDate = botTimestamp ? new Date(botTimestamp) : null
-            const sameYear = botDate ? botDate.getFullYear() === new Date().getFullYear() : true
-            const shortDate = botDate
-              ? botDate.toLocaleString('es-ES', {
-                  day: 'numeric',
-                  month: 'short',
-                  ...(sameYear ? {} : { year: 'numeric' }),
-                  hour: '2-digit',
-                  minute: '2-digit'
-                })
-              : null
+            const formatBotTime = (date: Date): string => {
+              const now = new Date()
+              const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+              const startOfDate = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
+              const diffDays = Math.round((startOfToday - startOfDate) / 86_400_000)
+
+              if (diffDays <= 0) {
+                const h24 = date.getHours()
+                const mins = String(date.getMinutes()).padStart(2, '0')
+                const suffix = h24 >= 12 ? 'pm' : 'am'
+                const h12 = h24 % 12 || 12
+                return `${h12}:${mins}${suffix}`
+              }
+              if (diffDays === 1) return 'ayer'
+              if (diffDays === 2) return 'antier'
+              if (diffDays < 30) return `hace ${diffDays} días`
+              if (diffDays < 365) {
+                const months = Math.floor(diffDays / 30)
+                return months === 1 ? 'hace 1 mes' : `hace ${months} meses`
+              }
+              const years = Math.floor(diffDays / 365)
+              return years === 1 ? 'hace 1 año' : `hace ${years} años`
+            }
+            const relativeTime = botDate ? formatBotTime(botDate) : null
             const fullDate = botDate
               ? botDate.toLocaleString('es-ES', {
                   dateStyle: 'medium',
@@ -2885,13 +2899,15 @@ export function DocEditor({
               <button
                 type="button"
                 onClick={() => onOpenVersionHistory?.()}
-                title={`Solo visible para admins · Modificado por bot (${botName})${fullDate ? ` el ${fullDate}` : ''} · Clic para ver historial de versiones`}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border border-indigo-500/20 transition cursor-pointer"
+                title={`Solo visible para admins · Modificado por ${botName}${fullDate ? ` el ${fullDate}` : ''} · Clic para ver historial de versiones`}
+                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] bg-[var(--app-accent-soft)] hover:bg-[var(--app-accent)]/20 text-[var(--app-text-secondary)] border border-[var(--app-accent)]/20 transition cursor-pointer"
               >
-                <Bot className="w-3 h-3 shrink-0" />
-                <span>
-                  Modificado por {botName}
-                  {shortDate ? ` · ${shortDate}` : ''}
+                <BotOrbAvatar size={15} />
+                <span className="inline-flex items-center gap-1">
+                  <span className="font-medium text-[var(--app-text-primary)]">{botName}</span>
+                  {relativeTime && (
+                    <span className="text-[var(--app-text-muted)] tabular-nums">{relativeTime}</span>
+                  )}
                 </span>
               </button>
             )
