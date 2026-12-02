@@ -2175,39 +2175,6 @@ function MainApp() {
                 </button>
               )}
 
-              {(activeViewMode === 'doc' || activeViewMode === 'split') && currentWorkspace && (
-                <button
-                  type="button"
-                  onClick={() => setIsVersionHistoryOpen(true)}
-                  aria-label="Historial de versiones"
-                  className={`w-7 h-7 sm:w-8 sm:h-8 shrink-0 rounded-md flex items-center justify-center transition cursor-pointer ${
-                    isVersionHistoryOpen
-                      ? 'bg-[var(--app-active)] text-[var(--app-text-primary)]'
-                      : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
-                  }`}
-                  title="Historial de versiones (cambios de agentes y respaldos)"
-                >
-                  <ClockCounterClockwise size={17} weight={isVersionHistoryOpen ? 'fill' : 'regular'} />
-                </button>
-              )}
-
-              {(activeViewMode === 'doc' || activeViewMode === 'split') && (
-                <button
-                  type="button"
-                  onClick={() => setRightSidebarOpen((prev) => !prev)}
-                  aria-label={rightSidebarOpen ? 'Ocultar esquema y actividad' : 'Mostrar esquema y actividad'}
-                  aria-pressed={rightSidebarOpen}
-                  className={`w-7 h-7 sm:w-8 sm:h-8 shrink-0 rounded-md flex items-center justify-center transition cursor-pointer ${
-                    rightSidebarOpen
-                      ? 'bg-[var(--app-active)] text-[var(--app-text-primary)]'
-                      : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
-                  }`}
-                  title="Esquema y Actividad (Ctrl+Shift+\)"
-                >
-                  <SidebarSimple size={17} weight={rightSidebarOpen ? 'fill' : 'regular'} />
-                </button>
-              )}
-
               {/* Exportar Dropdown (Single canonical export entry) */}
               <div className="relative shrink-0">
                 <button
