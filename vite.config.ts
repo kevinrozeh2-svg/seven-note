@@ -62,14 +62,20 @@ function readReleaseNotesPayload() {
 
   const commitCount = runGitSafe('git rev-list --count HEAD')
   const shortSha = runGitSafe('git rev-parse --short HEAD')
-  const rawLog = runGitSafe('git log -n 1 --no-merges --pretty=format:%s')
+  const rawLog = runGitSafe('git log -n 20 --no-merges --pretty=format:%h%x1f%s')
 
-  const commitNotes = rawLog
+  const commits = rawLog
     ? rawLog
         .split(/\r?\n/)
-        .map(formatCommitSubjectToNote)
-        .filter(Boolean)
+        .map((line) => {
+          const [sha = '', ...subjectParts] = line.split('\x1f')
+          const note = formatCommitSubjectToNote(subjectParts.join('\x1f'))
+          return sha.trim() && note ? { sha: sha.trim(), note } : null
+        })
+        .filter((entry): entry is { sha: string; note: string } => entry !== null)
     : []
+
+  const commitNotes = commits.length > 0 ? [commits[0].note] : []
 
   const version = commitCount ? `${baseMajorMinor}.${commitCount}` : `${baseMajorMinor}.0`
   const buildId = shortSha ? `${shortSha}-${Date.now().toString(36)}` : Date.now().toString(36)
@@ -77,8 +83,10 @@ function readReleaseNotesPayload() {
   return {
     version,
     buildId,
+    commitSha: shortSha || '',
     title,
-    notes: commitNotes.length > 0 ? commitNotes : fallbackNotes
+    notes: commitNotes.length > 0 ? commitNotes : fallbackNotes,
+    commits
   }
 }
 
