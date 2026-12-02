@@ -406,10 +406,358 @@ function normalizeTags(metadata: any): string[] {
     : []
 }
 
+function normalizeText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+}
+
+const LEGACY_AUTHOR_EMAIL_ALIASES: Record<string, string[]> = {
+  kevin: ['kevin.rozeh@gmail.com', 'kevin.rozeh2@gmail.com'],
+  maikol: ['badmaik60@gmail.com'],
+  marcos: ['lolmark432@gmail.com', 'marcos@sevennote.local', 'marcos.sevennote@gmail.com'],
+  mel: ['melgilez@gmail.com'],
+  melissa: ['melgilez@gmail.com'],
+}
+
+interface ResolvedAuthorProfile {
+  id: string
+  fullName: string
+  email: string
+}
+
+async function resolveAuthorProfile(
+  supabase: SupabaseClient,
+  rawAuthor?: string | null
+): Promise<ResolvedAuthorProfile | null> {
+  const cleaned = rawAuthor?.trim()
+  if (!cleaned) return null
+
+  const target = normalizeText(cleaned)
+  if (!target || target === 'ai bot' || target === 'bot') return null
+
+  const { data: profiles, error } = await supabase
+    .from('user_profiles')
+    .select('id, email, full_name, status')
+
+  if (error || !profiles || profiles.length === 0) return null
+
+  const mapRow = (row: any): ResolvedAuthorProfile => ({
+    id: row.id,
+    fullName: (row.full_name || '').trim() || row.email,
+    email: (row.email || '').trim(),
+  })
+
+  // 1. Exact match on UUID, email, or normalized full_name
+  const exact = profiles.find((p: any) => {
+    const pId = normalizeText(String(p.id || ''))
+    const pEmail = normalizeText(String(p.email || ''))
+    const pName = normalizeText(String(p.full_name || ''))
+    return pId === target || pEmail === target || (pName && pName === target)
+  })
+  if (exact) return mapRow(exact)
+
+  // 2. Legacy alias match (e.g. "mel" -> melgilez@gmail.com)
+  const aliasEmails = LEGACY_AUTHOR_EMAIL_ALIASES[target]
+  if (aliasEmails) {
+    const byAlias = profiles.find((p: any) =>
+      aliasEmails.includes(normalizeText(String(p.email || '')))
+    )
+    if (byAlias) return mapRow(byAlias)
+  }
+
+  // 3. Exact match on email local part (before @)
+  const byEmailPrefix = profiles.find((p: any) => {
+    const email = normalizeText(String(p.email || ''))
+    const localPart = email.split('@')[0]
+    return localPart && localPart === target
+  })
+  if (byEmailPrefix) return mapRow(byEmailPrefix)
+
+  // 4. Unique first-name match (min 3 chars to avoid ambiguous matches)
+  const targetFirst = target.split(/\s+/)[0]
+  if (targetFirst.length >= 3) {
+    const firstNameMatches = profiles.filter((p: any) => {
+      const pFirst = normalizeText(String(p.full_name || '')).split(/\s+/)[0]
+      return pFirst === targetFirst
+    })
+    if (firstNameMatches.length === 1) {
+      return mapRow(firstNameMatches[0])
+    }
+  }
+
+  return null
+}
+
 function jsonText(data: unknown): { content: [{ type: 'text'; text: string }] } {
   return {
     content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
   }
+}
+
+// ============================================================================
+// Version History Helpers (Snapshots, Hashing & Simple Line Diff)
+// ============================================================================
+
+type VersionAuthorType = 'user' | 'agent' | 'system'
+type VersionChangeSource =
+  | 'mcp_create'
+  | 'mcp_update'
+  | 'mcp_pre_update'
+  | 'mcp_restore'
+  | 'manual'
+  | 'autosave'
+  | 'restore'
+
+interface DocumentVersionRow {
+  id: string
+  workspace_id: string
+  version_number: number
+  title: string
+  icon: string | null
+  folder: string | null
+  doc_content: string
+  metadata: Record<string, any>
+  author_type: VersionAuthorType
+  author_name: string
+  change_source: VersionChangeSource
+  change_summary: string | null
+  content_hash: string | null
+  created_at: number
+}
+
+function computeVersionHash(input: {
+  title?: string | null
+  doc_content?: string | null
+  folder?: string | null
+  icon?: string | null
+  tags?: string[]
+}): string {
+  const canonical = JSON.stringify({
+    title: (input.title || '').trim(),
+    doc_content: (input.doc_content || '').trim(),
+    folder: input.folder || null,
+    icon: input.icon || null,
+    tags: Array.isArray(input.tags) ? [...input.tags].sort() : [],
+  })
+  return crypto.createHash('sha256').update(canonical).digest('hex').slice(0, 24)
+}
+
+function isMissingVersionsTableError(error: any): boolean {
+  if (!error) return false
+  const code = String(error.code || '')
+  const msg = String(error.message || '').toLowerCase()
+  return (
+    code === '42P01' ||
+    code === '42883' ||
+    code === 'PGRST202' ||
+    code === 'PGRST205' ||
+    msg.includes('seven_document_versions') ||
+    msg.includes('create_document_version')
+  )
+}
+
+function computeSimpleLineDiff(oldText: string, newText: string): {
+  added_lines: number
+  removed_lines: number
+  preview_diff: string
+} {
+  const oldLines = (oldText || '').split('\n')
+  const newLines = (newText || '').split('\n')
+  const oldSet = new Set(oldLines)
+  const newSet = new Set(newLines)
+  const diffLines: string[] = []
+  let added = 0
+  let removed = 0
+
+  const maxLen = Math.max(oldLines.length, newLines.length)
+  for (let i = 0; i < maxLen; i++) {
+    const o = oldLines[i]
+    const n = newLines[i]
+    if (o === n) continue
+    if (o !== undefined && !newSet.has(o)) {
+      removed++
+      if (diffLines.length < 80) diffLines.push(`- ${o}`)
+    }
+    if (n !== undefined && !oldSet.has(n)) {
+      added++
+      if (diffLines.length < 80) diffLines.push(`+ ${n}`)
+    }
+  }
+
+  return {
+    added_lines: added,
+    removed_lines: removed,
+    preview_diff: diffLines.join('\n'),
+  }
+}
+
+async function recordDocumentVersion(
+  supabase: SupabaseClient,
+  params: {
+    workspace_id: string
+    title: string
+    icon?: string | null
+    folder?: string | null
+    doc_content: string
+    metadata?: Record<string, any>
+    author_type: VersionAuthorType
+    author_name: string
+    change_source: VersionChangeSource
+    change_summary?: string | null
+    created_at?: number
+  }
+): Promise<{ version: DocumentVersionRow | null; warning?: string }> {
+  const id = crypto.randomUUID()
+  const metadata = params.metadata || {}
+  const hash = computeVersionHash({
+    title: params.title,
+    doc_content: params.doc_content,
+    folder: params.folder,
+    icon: params.icon,
+    tags: normalizeTags(metadata),
+  })
+  const createdAt = params.created_at ?? Date.now()
+
+  try {
+    const { data, error } = await supabase.rpc('create_document_version', {
+      p_id: id,
+      p_workspace_id: params.workspace_id,
+      p_title: params.title || 'Sin título',
+      p_icon: params.icon || '📄',
+      p_folder: params.folder ?? null,
+      p_doc_content: params.doc_content || '',
+      p_metadata: metadata,
+      p_author_type: params.author_type,
+      p_author_name: params.author_name || 'AI Bot',
+      p_change_source: params.change_source,
+      p_change_summary: params.change_summary || null,
+      p_content_hash: hash,
+      p_created_at: createdAt,
+    })
+
+    if (!error && data) {
+      return { version: data as DocumentVersionRow }
+    }
+
+    if (error && !isMissingVersionsTableError(error)) {
+      // Fallback to direct insert in case RPC signature differs
+      const { data: latest } = await supabase
+        .from('seven_document_versions')
+        .select('version_number')
+        .eq('workspace_id', params.workspace_id)
+        .order('version_number', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+
+      const nextNum = (latest?.version_number || 0) + 1
+      const { data: inserted, error: insErr } = await supabase
+        .from('seven_document_versions')
+        .insert({
+          id,
+          workspace_id: params.workspace_id,
+          version_number: nextNum,
+          title: params.title || 'Sin título',
+          icon: params.icon || '📄',
+          folder: params.folder ?? null,
+          doc_content: params.doc_content || '',
+          metadata,
+          author_type: params.author_type,
+          author_name: params.author_name || 'AI Bot',
+          change_source: params.change_source,
+          change_summary: params.change_summary || null,
+          content_hash: hash,
+          created_at: createdAt,
+        })
+        .select('*')
+        .single()
+
+      if (!insErr && inserted) {
+        return { version: inserted as DocumentVersionRow }
+      }
+      return {
+        version: null,
+        warning: `Version snapshot skipped: ${insErr?.message || error.message}`,
+      }
+    }
+
+    return {
+      version: null,
+      warning:
+        'Version history table (seven_document_versions) is not yet created in Supabase. Run src/supabase_schema.sql.',
+    }
+  } catch (err: any) {
+    return {
+      version: null,
+      warning: `Version snapshot failed: ${err?.message || String(err)}`,
+    }
+  }
+}
+
+async function ensurePreChangeSnapshot(
+  supabase: SupabaseClient,
+  existing: any,
+  reason: string
+): Promise<{ version: DocumentVersionRow | null; warning?: string }> {
+  const existingMetadata = existing.metadata || {}
+  const existingHash = computeVersionHash({
+    title: existing.title,
+    doc_content: existing.doc_content,
+    folder: existing.folder,
+    icon: existing.icon,
+    tags: normalizeTags(existingMetadata),
+  })
+
+  try {
+    const { data: latest, error } = await supabase
+      .from('seven_document_versions')
+      .select('id, version_number, content_hash')
+      .eq('workspace_id', existing.id)
+      .order('version_number', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+
+    if (error) {
+      if (isMissingVersionsTableError(error)) {
+        return {
+          version: null,
+          warning:
+            'Version history table (seven_document_versions) is not yet created in Supabase.',
+        }
+      }
+    } else if (latest && latest.content_hash === existingHash) {
+      // Latest snapshot already matches current state — no duplicate needed
+      return { version: latest as DocumentVersionRow }
+    }
+  } catch {
+    // continue and attempt snapshot
+  }
+
+  const prevEditor =
+    existingMetadata.lastEditedBy ||
+    existingMetadata.createdBy ||
+    'Usuario'
+  const prevWasBot =
+    Boolean(existingMetadata.lastBotEditedBy) &&
+    existingMetadata.lastBotEditedBy === prevEditor &&
+    existingMetadata.lastBotEditedAt &&
+    Math.abs((existing.updated_at || 0) - existingMetadata.lastBotEditedAt) < 5000
+
+  return recordDocumentVersion(supabase, {
+    workspace_id: existing.id,
+    title: existing.title || 'Sin título',
+    icon: existing.icon || '📄',
+    folder: existing.folder ?? null,
+    doc_content: existing.doc_content || '',
+    metadata: existingMetadata,
+    author_type: prevWasBot ? 'agent' : 'user',
+    author_name: prevEditor,
+    change_source: 'mcp_pre_update',
+    change_summary: reason,
+    created_at: existing.updated_at || Date.now(),
+  })
 }
 
 // ============================================================================
@@ -792,7 +1140,12 @@ function createSevenNoteMcpServer(supabase: SupabaseClient): McpServer {
         parent_id: z.string().optional().describe('Optional parent document ID for nested pages.'),
         icon: z.string().optional().describe('Emoji icon (default 📄).'),
         tags: z.array(z.string()).optional().describe('Optional list of tag names.'),
-        created_by: z.string().optional().describe('Bot or author name (default "AI Bot").'),
+        created_by: z
+          .string()
+          .optional()
+          .describe(
+            'Full name, first name, email, or user ID of the team member who requested creating this note (e.g. "Maikol", "Marcos", "Melissa"). Always pass the requesting team member so the note is attributed to them (with their avatar and edit permissions). Only omit or pass the bot name for autonomous bot notes.'
+          ),
       },
     },
     async ({ title, content, space_id, folder, parent_id, icon, tags, created_by }) => {
@@ -804,7 +1157,9 @@ function createSevenNoteMcpServer(supabase: SupabaseClient): McpServer {
 
       const now = Date.now()
       const id = crypto.randomUUID()
-      const author = created_by?.trim() || 'AI Bot'
+      const rawAuthor = created_by?.trim() || 'AI Bot'
+      const matchedProfile = await resolveAuthorProfile(supabase, created_by)
+      const authorName = matchedProfile?.fullName || rawAuthor
       const htmlContent = markdownToHtml(content || '')
 
       const row = {
@@ -822,15 +1177,36 @@ function createSevenNoteMcpServer(supabase: SupabaseClient): McpServer {
         is_favorite: false,
         is_deleted: false,
         is_private: false,
+        // Explicitly set user_id and owner_member (null if unmatched) so Postgres never applies a hardcoded default owner
+        user_id: matchedProfile?.id || null,
+        owner_member: matchedProfile?.id || null,
         metadata: {
           tags: tags || [],
-          createdBy: author,
-          lastEditedBy: author,
+          ownerName: authorName,
+          createdBy: authorName,
+          lastEditedBy: authorName,
         },
       }
 
       const { error } = await supabase.from('seven_workspaces').insert(row)
       if (error) throw new Error(`Supabase error creating document: ${error.message}`)
+
+      const { version: initialVersion, warning: versionWarning } = await recordDocumentVersion(
+        supabase,
+        {
+          workspace_id: id,
+          title: row.title,
+          icon: row.icon,
+          folder: row.folder,
+          doc_content: htmlContent,
+          metadata: row.metadata,
+          author_type: 'agent',
+          author_name: authorName,
+          change_source: 'mcp_create',
+          change_summary: 'Documento creado por agente',
+          created_at: now,
+        }
+      )
 
       return jsonText({
         created: true,
@@ -838,7 +1214,13 @@ function createSevenNoteMcpServer(supabase: SupabaseClient): McpServer {
         title: row.title,
         space_id: row.space_id,
         folder: row.folder,
+        created_by: authorName,
+        author_user_id: matchedProfile?.id || null,
+        author_matched: Boolean(matchedProfile),
         updated_at: now,
+        version_id: initialVersion?.id || null,
+        version_number: initialVersion?.version_number || null,
+        ...(versionWarning ? { versioning_warning: versionWarning } : {}),
       })
     }
   )
@@ -851,7 +1233,7 @@ function createSevenNoteMcpServer(supabase: SupabaseClient): McpServer {
     {
       title: 'Update Document',
       description:
-        'Update an existing shared document in Seven Note. Supports replacing the full content or appending new Markdown/HTML to the end (ideal for logs, meeting notes, and bot memory).',
+        'Update an existing shared document in Seven Note. Automatically saves a pre-change rollback snapshot and records a new version in the document version history. Supports replacing the full content or appending new Markdown/HTML.',
       inputSchema: {
         id: z.string().min(1).describe('ID of the document to update.'),
         title: z.string().optional().describe('New title (omit to keep existing).'),
@@ -863,10 +1245,19 @@ function createSevenNoteMcpServer(supabase: SupabaseClient): McpServer {
         folder: z.string().nullable().optional().describe('New folder name, or null to remove from folder.'),
         icon: z.string().optional().describe('New emoji icon.'),
         tags: z.array(z.string()).optional().describe('Replace document tags.'),
-        edited_by: z.string().optional().describe('Bot or author name (default "AI Bot").'),
+        edited_by: z
+          .string()
+          .optional()
+          .describe(
+            'Name or email of the team member who requested this edit, or the bot name (default "AI Bot").'
+          ),
+        change_summary: z
+          .string()
+          .optional()
+          .describe('Short description of what changed and why (saved in version history).'),
       },
     },
-    async ({ id, title, content, mode, folder, icon, tags, edited_by }) => {
+    async ({ id, title, content, mode, folder, icon, tags, edited_by, change_summary }) => {
       const [privateSpaceIds, { data: existing, error: fetchError }] = await Promise.all([
         getPrivateSpaceIds(),
         supabase
@@ -885,29 +1276,45 @@ function createSevenNoteMcpServer(supabase: SupabaseClient): McpServer {
         return jsonText({ updated: false, error: 'Access denied: document or its space is private.' })
       }
 
+      const rawEditor = edited_by?.trim() || 'AI Bot'
+      const matchedEditor = await resolveAuthorProfile(supabase, edited_by)
+      const editor = matchedEditor?.fullName || rawEditor
+
+      // 1. Save a rollback point of the pre-change state before applying agent edits
+      const { version: prevVersion, warning: preWarning } = await ensurePreChangeSnapshot(
+        supabase,
+        existing,
+        `Respaldo automático antes de edición de ${editor}`
+      )
+
       const now = Math.max(Date.now(), (existing.updated_at || 0) + 1)
       const updates: Record<string, unknown> = {
         updated_at: now,
       }
 
-      if (title !== undefined) updates.title = title.trim()
-      if (folder !== undefined) updates.folder = folder
-      if (icon !== undefined) updates.icon = icon.trim()
+      const nextTitle = title !== undefined ? title.trim() : existing.title
+      const nextFolder = folder !== undefined ? folder : existing.folder
+      const nextIcon = icon !== undefined ? icon.trim() : existing.icon
+      let nextDocContent = existing.doc_content || ''
+
+      if (title !== undefined) updates.title = nextTitle
+      if (folder !== undefined) updates.folder = nextFolder
+      if (icon !== undefined) updates.icon = nextIcon
 
       if (content !== undefined) {
         const rendered = markdownToHtml(content)
         if (mode === 'append' && existing.doc_content) {
-          updates.doc_content = `${existing.doc_content}${rendered}`
+          nextDocContent = `${existing.doc_content}${rendered}`
         } else {
-          updates.doc_content = rendered
+          nextDocContent = rendered
         }
+        updates.doc_content = nextDocContent
       }
 
-      const editor = edited_by?.trim() || 'AI Bot'
       const nextMetadata = {
         ...(existing.metadata || {}),
         lastEditedBy: editor,
-        lastBotEditedBy: editor,
+        lastBotEditedBy: rawEditor,
         lastBotEditedAt: now,
       }
       if (tags !== undefined) {
@@ -922,11 +1329,356 @@ function createSevenNoteMcpServer(supabase: SupabaseClient): McpServer {
 
       if (updateError) throw new Error(`Supabase error updating document: ${updateError.message}`)
 
+      // 2. Record the new version after the edit
+      const autoSummary =
+        change_summary?.trim() ||
+        (content !== undefined
+          ? mode === 'append'
+            ? `Contenido añadido por ${editor}`
+            : `Contenido actualizado por ${editor}`
+          : `Metadatos actualizados por ${editor}`)
+
+      const { version: newVersion, warning: postWarning } = await recordDocumentVersion(supabase, {
+        workspace_id: id,
+        title: nextTitle,
+        icon: nextIcon,
+        folder: nextFolder,
+        doc_content: nextDocContent,
+        metadata: nextMetadata,
+        author_type: 'agent',
+        author_name: editor,
+        change_source: 'mcp_update',
+        change_summary: autoSummary,
+        created_at: now,
+      })
+
+      const warning = postWarning || preWarning
+
       return jsonText({
         updated: true,
         id,
-        title: updates.title ?? existing.title,
+        title: nextTitle,
         mode: content !== undefined ? mode || 'replace' : 'metadata_only',
+        updated_at: now,
+        version_id: newVersion?.id || null,
+        version_number: newVersion?.version_number || null,
+        previous_version_id: prevVersion?.id || null,
+        previous_version_number: prevVersion?.version_number || null,
+        change_summary: autoSummary,
+        ...(warning ? { versioning_warning: warning } : {}),
+      })
+    }
+  )
+
+  // --------------------------------------------------------------------------
+  // Tool 6b: list_document_versions
+  // --------------------------------------------------------------------------
+  server.registerTool(
+    'list_document_versions',
+    {
+      title: 'List Document Versions',
+      description:
+        'List the version history of a Seven Note document (newest first), including snapshots created by AI agents and users. Use this before rolling back or auditing changes.',
+      inputSchema: {
+        workspace_id: z.string().min(1).describe('Document ID.'),
+        author_type: z
+          .enum(['all', 'agent', 'user'])
+          .optional()
+          .describe('Filter versions by author type (default "all").'),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(100)
+          .optional()
+          .describe('Max number of versions to return (default 25).'),
+      },
+    },
+    async ({ workspace_id, author_type, limit }) => {
+      const [privateSpaceIds, { data: doc, error: docErr }] = await Promise.all([
+        getPrivateSpaceIds(),
+        supabase
+          .from('seven_workspaces')
+          .select('id, title, space_id, is_private, is_deleted, updated_at')
+          .eq('id', workspace_id)
+          .maybeSingle(),
+      ])
+
+      if (docErr) throw new Error(`Supabase error fetching document: ${docErr.message}`)
+      if (!doc || doc.is_deleted) {
+        return jsonText({ found: false, error: `Document '${workspace_id}' not found.` })
+      }
+      if (!allowPrivate && (doc.is_private || privateSpaceIds.has(doc.space_id || DEFAULT_SPACE_ID))) {
+        return jsonText({ found: false, error: 'Access denied: document or its space is private.' })
+      }
+
+      let query = supabase
+        .from('seven_document_versions')
+        .select(
+          'id, workspace_id, version_number, title, icon, folder, doc_content, author_type, author_name, change_source, change_summary, content_hash, created_at'
+        )
+        .eq('workspace_id', workspace_id)
+        .order('version_number', { ascending: false })
+        .limit(limit ?? 25)
+
+      if (author_type && author_type !== 'all') {
+        query = query.eq('author_type', author_type)
+      }
+
+      const { data: rows, error } = await query
+      if (error) {
+        if (isMissingVersionsTableError(error)) {
+          return jsonText({
+            found: true,
+            workspace_id,
+            title: doc.title,
+            count: 0,
+            versions: [],
+            error:
+              'Version history table (seven_document_versions) is not yet created in Supabase. Run src/supabase_schema.sql.',
+          })
+        }
+        throw new Error(`Supabase error listing document versions: ${error.message}`)
+      }
+
+      const versions = (rows || []).map((v: any) => {
+        const plain = htmlToPlainText(v.doc_content || '')
+        return {
+          id: v.id,
+          version_number: v.version_number,
+          title: v.title,
+          folder: v.folder || null,
+          author_type: v.author_type,
+          author_name: v.author_name,
+          change_source: v.change_source,
+          change_summary: v.change_summary || null,
+          created_at: v.created_at,
+          char_count: plain.length,
+          preview: plain.length > 180 ? `${plain.slice(0, 180)}…` : plain,
+        }
+      })
+
+      return jsonText({
+        found: true,
+        workspace_id,
+        current_title: doc.title,
+        count: versions.length,
+        versions,
+      })
+    }
+  )
+
+  // --------------------------------------------------------------------------
+  // Tool 6c: get_document_version
+  // --------------------------------------------------------------------------
+  server.registerTool(
+    'get_document_version',
+    {
+      title: 'Get Document Version',
+      description:
+        'Read the full Markdown content and metadata of a specific historical version of a document, optionally comparing it against the current document.',
+      inputSchema: {
+        workspace_id: z.string().min(1).describe('Document ID.'),
+        version_id: z.string().optional().describe('Specific version UUID (provide either version_id or version_number).'),
+        version_number: z.number().int().min(1).optional().describe('Version number (e.g. 1, 2, 3).'),
+        compare_with_current: z
+          .boolean()
+          .optional()
+          .describe('If true, include a line diff comparing this version to the current live document.'),
+      },
+    },
+    async ({ workspace_id, version_id, version_number, compare_with_current }) => {
+      if (!version_id && !version_number) {
+        return jsonText({
+          found: false,
+          error: 'Provide either version_id or version_number.',
+        })
+      }
+
+      const [privateSpaceIds, { data: doc, error: docErr }] = await Promise.all([
+        getPrivateSpaceIds(),
+        supabase
+          .from('seven_workspaces')
+          .select('id, title, space_id, is_private, is_deleted, doc_content, updated_at')
+          .eq('id', workspace_id)
+          .maybeSingle(),
+      ])
+
+      if (docErr) throw new Error(`Supabase error fetching document: ${docErr.message}`)
+      if (!doc || doc.is_deleted) {
+        return jsonText({ found: false, error: `Document '${workspace_id}' not found.` })
+      }
+      if (!allowPrivate && (doc.is_private || privateSpaceIds.has(doc.space_id || DEFAULT_SPACE_ID))) {
+        return jsonText({ found: false, error: 'Access denied: document or its space is private.' })
+      }
+
+      let verQuery = supabase
+        .from('seven_document_versions')
+        .select('*')
+        .eq('workspace_id', workspace_id)
+
+      if (version_id) {
+        verQuery = verQuery.eq('id', version_id)
+      } else if (version_number !== undefined) {
+        verQuery = verQuery.eq('version_number', version_number)
+      }
+
+      const { data: ver, error: verErr } = await verQuery.maybeSingle()
+      if (verErr) throw new Error(`Supabase error reading version: ${verErr.message}`)
+      if (!ver) {
+        return jsonText({ found: false, error: 'Requested version not found.' })
+      }
+
+      const versionMarkdown = htmlToMarkdown(ver.doc_content || '')
+      const payload: Record<string, unknown> = {
+        found: true,
+        id: ver.id,
+        workspace_id: ver.workspace_id,
+        version_number: ver.version_number,
+        title: ver.title,
+        icon: ver.icon,
+        folder: ver.folder || null,
+        tags: normalizeTags(ver.metadata),
+        author_type: ver.author_type,
+        author_name: ver.author_name,
+        change_source: ver.change_source,
+        change_summary: ver.change_summary || null,
+        created_at: ver.created_at,
+        markdown: versionMarkdown,
+      }
+
+      if (compare_with_current) {
+        const currentMarkdown = htmlToMarkdown(doc.doc_content || '')
+        payload.diff_to_current = computeSimpleLineDiff(versionMarkdown, currentMarkdown)
+      }
+
+      return jsonText(payload)
+    }
+  )
+
+  // --------------------------------------------------------------------------
+  // Tool 6d: restore_document_version
+  // --------------------------------------------------------------------------
+  server.registerTool(
+    'restore_document_version',
+    {
+      title: 'Restore Document Version',
+      description:
+        'Roll back a Seven Note document to a previous version from its version history. Automatically saves a safety snapshot of the current document before restoring so the rollback itself can be undone.',
+      inputSchema: {
+        workspace_id: z.string().min(1).describe('Document ID to restore.'),
+        version_id: z.string().optional().describe('Version UUID to restore (provide version_id or version_number).'),
+        version_number: z.number().int().min(1).optional().describe('Version number to restore (e.g. 2).'),
+        restored_by: z.string().optional().describe('Agent or author name performing the rollback (default "AI Bot").'),
+        reason: z.string().optional().describe('Optional reason for rolling back.'),
+      },
+    },
+    async ({ workspace_id, version_id, version_number, restored_by, reason }) => {
+      if (!version_id && !version_number) {
+        return jsonText({
+          restored: false,
+          error: 'Provide either version_id or version_number to restore.',
+        })
+      }
+
+      const [privateSpaceIds, { data: existing, error: docErr }] = await Promise.all([
+        getPrivateSpaceIds(),
+        supabase
+          .from('seven_workspaces')
+          .select('*')
+          .eq('id', workspace_id)
+          .eq('is_deleted', false)
+          .maybeSingle(),
+      ])
+
+      if (docErr) throw new Error(`Supabase error fetching document: ${docErr.message}`)
+      if (!existing) {
+        return jsonText({ restored: false, error: `Document '${workspace_id}' not found.` })
+      }
+      if (!allowPrivate && (existing.is_private || privateSpaceIds.has(existing.space_id || DEFAULT_SPACE_ID))) {
+        return jsonText({ restored: false, error: 'Access denied: document or its space is private.' })
+      }
+
+      let verQuery = supabase
+        .from('seven_document_versions')
+        .select('*')
+        .eq('workspace_id', workspace_id)
+
+      if (version_id) {
+        verQuery = verQuery.eq('id', version_id)
+      } else if (version_number !== undefined) {
+        verQuery = verQuery.eq('version_number', version_number)
+      }
+
+      const { data: targetVer, error: verErr } = await verQuery.maybeSingle()
+      if (verErr) throw new Error(`Supabase error reading target version: ${verErr.message}`)
+      if (!targetVer) {
+        return jsonText({ restored: false, error: 'Target version not found.' })
+      }
+
+      const rawActor = restored_by?.trim() || 'AI Bot'
+      const matchedActor = await resolveAuthorProfile(supabase, restored_by)
+      const actor = matchedActor?.fullName || rawActor
+
+      // 1. Save current live state as safety backup before overwriting
+      const { version: backupVer } = await ensurePreChangeSnapshot(
+        supabase,
+        existing,
+        `Respaldo automático antes de restaurar a v${targetVer.version_number}`
+      )
+
+      const now = Math.max(Date.now(), (existing.updated_at || 0) + 1)
+      const targetMeta = targetVer.metadata || {}
+      const nextMetadata = {
+        ...(existing.metadata || {}),
+        ...(Array.isArray(targetMeta.tags) ? { tags: targetMeta.tags } : {}),
+        lastEditedBy: actor,
+        lastBotEditedBy: rawActor,
+        lastBotEditedAt: now,
+      }
+
+      const { error: updateErr } = await supabase
+        .from('seven_workspaces')
+        .update({
+          title: targetVer.title || existing.title,
+          icon: targetVer.icon || existing.icon,
+          folder: targetVer.folder ?? null,
+          doc_content: targetVer.doc_content || '<p></p>',
+          metadata: nextMetadata,
+          updated_at: now,
+        })
+        .eq('id', workspace_id)
+
+      if (updateErr) throw new Error(`Supabase error restoring document: ${updateErr.message}`)
+
+      const summary = reason?.trim()
+        ? `Restaurado a v${targetVer.version_number} (${reason.trim()})`
+        : `Restaurado a v${targetVer.version_number} por ${actor}`
+
+      const { version: restoredVer } = await recordDocumentVersion(supabase, {
+        workspace_id,
+        title: targetVer.title || existing.title,
+        icon: targetVer.icon || existing.icon,
+        folder: targetVer.folder ?? null,
+        doc_content: targetVer.doc_content || '<p></p>',
+        metadata: nextMetadata,
+        author_type: 'agent',
+        author_name: actor,
+        change_source: 'mcp_restore',
+        change_summary: summary,
+        created_at: now,
+      })
+
+      return jsonText({
+        restored: true,
+        workspace_id,
+        restored_from_version_id: targetVer.id,
+        restored_from_version_number: targetVer.version_number,
+        new_version_id: restoredVer?.id || null,
+        new_version_number: restoredVer?.version_number || null,
+        safety_backup_version_id: backupVer?.id || null,
+        safety_backup_version_number: backupVer?.version_number || null,
+        title: targetVer.title || existing.title,
         updated_at: now,
       })
     }
@@ -1113,6 +1865,37 @@ function createSevenNoteMcpServer(supabase: SupabaseClient): McpServer {
         tags: (tags || []).filter((t: any) => !privateSpaceIds.has(t.space_id)),
         collections: (collections || []).filter((c: any) => !privateSpaceIds.has(c.space_id)),
       })
+    }
+  )
+
+  // --------------------------------------------------------------------------
+  // Tool 10: list_team_members
+  // --------------------------------------------------------------------------
+  server.registerTool(
+    'list_team_members',
+    {
+      title: 'List Team Members',
+      description:
+        'List active Seven Note team members (id, name, email, role) so bots can accurately pass created_by / edited_by when creating or updating notes on behalf of a team member.',
+      inputSchema: {},
+    },
+    async () => {
+      const { data, error } = await supabase
+        .from('user_profiles')
+        .select('id, full_name, email, role, status')
+        .eq('status', 'active')
+        .order('full_name', { ascending: true })
+
+      if (error) throw new Error(`Supabase error listing team members: ${error.message}`)
+
+      const members = (data || []).map((m: any) => ({
+        id: m.id,
+        name: (m.full_name || '').trim() || m.email,
+        email: m.email,
+        role: m.role,
+      }))
+
+      return jsonText({ count: members.length, members })
     }
   )
 

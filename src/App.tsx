@@ -22,7 +22,8 @@ import {
   LockKeyOpen,
   ArrowsOutLineHorizontal,
   Printer,
-  Sparkle
+  Sparkle,
+  ClockCounterClockwise
 } from '@phosphor-icons/react'
 import {
   db,
@@ -134,6 +135,7 @@ import type { AuthMode } from './components/modals/AuthModal'
 
 const SettingsModal = lazy(() => import('./components/modals/SettingsModal').then(m => ({ default: m.SettingsModal })))
 const ShareModal = lazy(() => import('./components/modals/ShareModal').then(m => ({ default: m.ShareModal })))
+const VersionHistoryModal = lazy(() => import('./components/modals/VersionHistoryModal').then(m => ({ default: m.VersionHistoryModal })))
 const TemplatesModal = lazy(() => import('./components/modals/TemplatesModal').then(m => ({ default: m.TemplatesModal })))
 const ImportModal = lazy(() => import('./components/modals/ImportModal').then(m => ({ default: m.ImportModal })))
 const ShortcutsModal = lazy(() => import('./components/modals/ShortcutsModal').then(m => ({ default: m.ShortcutsModal })))
@@ -487,6 +489,7 @@ function MainApp() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [isSearchOpen, setIsSearchOpen] = useState(false)
   const [isShareOpen, setIsShareOpen] = useState(false)
+  const [isVersionHistoryOpen, setIsVersionHistoryOpen] = useState(false)
   const [isTemplatesOpen, setIsTemplatesOpen] = useState(false)
   const [isImportOpen, setIsImportOpen] = useState(false)
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false)
@@ -2172,6 +2175,22 @@ function MainApp() {
                 </button>
               )}
 
+              {(activeViewMode === 'doc' || activeViewMode === 'split') && currentWorkspace && (
+                <button
+                  type="button"
+                  onClick={() => setIsVersionHistoryOpen(true)}
+                  aria-label="Historial de versiones"
+                  className={`w-7 h-7 sm:w-8 sm:h-8 shrink-0 rounded-md flex items-center justify-center transition cursor-pointer ${
+                    isVersionHistoryOpen
+                      ? 'bg-[var(--app-active)] text-[var(--app-text-primary)]'
+                      : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
+                  }`}
+                  title="Historial de versiones (cambios de agentes y respaldos)"
+                >
+                  <ClockCounterClockwise size={17} weight={isVersionHistoryOpen ? 'fill' : 'regular'} />
+                </button>
+              )}
+
               {(activeViewMode === 'doc' || activeViewMode === 'split') && (
                 <button
                   type="button"
@@ -2320,6 +2339,19 @@ function MainApp() {
                     className="fixed right-3 top-14 sm:absolute sm:right-0 sm:top-10 z-50 w-[calc(100vw-24px)] max-w-[260px] sm:w-64 bg-[var(--app-bg-overlay)] border border-[var(--app-border-strong)] rounded-xl shadow-[var(--app-shadow-popover)] p-1.5 text-xs text-[var(--app-text-primary)] animate-in fade-in zoom-in-95 duration-100 space-y-0.5 max-h-[calc(100vh-64px)] overflow-y-auto custom-scrollbar"
                     onClick={(e) => e.stopPropagation()}
                   >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setIsVersionHistoryOpen(true)
+                        setActiveDropdown(null)
+                      }}
+                      className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center gap-2 font-medium transition cursor-pointer"
+                    >
+                      <ClockCounterClockwise size={15} weight="duotone" className="shrink-0 text-[var(--app-text-secondary)]" />
+                      <span>Historial de versiones</span>
+                    </button>
+
                     <button
                       type="button"
                       role="menuitem"
@@ -2716,6 +2748,7 @@ function MainApp() {
                     onTitleChange={isCurrentWorkspaceReadOnly ? undefined : handleTitleChange}
                     onToggleViewMode={() => setViewMode('canvas')}
                     onOpenTemplatesModal={() => setIsTemplatesOpen(true)}
+                    onOpenVersionHistory={() => setIsVersionHistoryOpen(true)}
                     readOnly={isCurrentWorkspaceReadOnly}
                     hideChrome={focusMode}
                   />
@@ -2763,6 +2796,7 @@ function MainApp() {
                       onTitleChange={isCurrentWorkspaceReadOnly ? undefined : handleTitleChange}
                       onToggleViewMode={() => setViewMode('canvas')}
                       onOpenTemplatesModal={() => setIsTemplatesOpen(true)}
+                      onOpenVersionHistory={() => setIsVersionHistoryOpen(true)}
                       readOnly={isCurrentWorkspaceReadOnly}
                       hideChrome={focusMode}
                     />
@@ -2939,6 +2973,16 @@ function MainApp() {
           onClose={() => setIsShareOpen(false)}
           workspace={currentWorkspace}
         />
+
+        {currentWorkspace && (
+          <VersionHistoryModal
+            isOpen={isVersionHistoryOpen}
+            onClose={() => setIsVersionHistoryOpen(false)}
+            workspace={currentWorkspace}
+            currentMember={currentMember}
+            canEdit={!isCurrentWorkspaceReadOnly}
+          />
+        )}
 
         <TemplatesModal
           isOpen={isTemplatesOpen}

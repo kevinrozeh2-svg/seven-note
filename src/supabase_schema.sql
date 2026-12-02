@@ -248,7 +248,7 @@ create table if not exists public.seven_workspaces (
 
   -- Modo Privado Estricto por Miembro
   is_private boolean not null default false,
-  owner_member text default 'kevin',
+  owner_member text,
   
   -- Compartir con Invitados Externos mediante Enlace Seguro
   is_public_shared boolean not null default false,
@@ -257,7 +257,8 @@ create table if not exists public.seven_workspaces (
 );
 
 alter table public.seven_workspaces add column if not exists is_private boolean not null default false;
-alter table public.seven_workspaces add column if not exists owner_member text default 'kevin';
+alter table public.seven_workspaces add column if not exists owner_member text;
+alter table public.seven_workspaces alter column owner_member drop default;
 alter table public.seven_workspaces add column if not exists is_public_shared boolean not null default false;
 alter table public.seven_workspaces add column if not exists share_token text;
 alter table public.seven_workspaces add column if not exists share_permission text default 'view';
@@ -1154,6 +1155,211 @@ begin
     where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'seven_document_reads'
   ) then
     alter publication supabase_realtime add table public.seven_document_reads;
+  end if;
+exception when others then
+  null;
+end $$;
+
+-- ========================================================
+-- 17. HISTORIAL DE VERSIONES DE DOCUMENTOS (seven_document_versions)
+-- Snapshot inmutable de cada cambio (especialmente agentes MCP y puntos de control humanos)
+-- ========================================================
+create table if not exists public.seven_document_versions (
+  id text primary key,
+  workspace_id text not null,
+  version_number integer not null,
+  title text not null default 'Sin título',
+  icon text default '📄',
+  folder text,
+  doc_content text not null default '',
+  metadata jsonb not null default '{}'::jsonb,
+  author_type text not null default 'user' check (author_type in ('user', 'agent', 'system')),
+  author_name text not null default 'Usuario',
+  author_id uuid references auth.users(id) on delete set null,
+  change_source text not null default 'manual' check (
+    change_source in (
+      'mcp_create',
+      'mcp_update',
+      'mcp_pre_update',
+      'mcp_restore',
+      'manual',
+      'autosave',
+      'restore'
+    )
+  ),
+  change_summary text,
+  content_hash text,
+  created_at bigint not null default (extract(epoch from now()) * 1000)::bigint
+);
+
+create unique index if not exists idx_seven_doc_versions_ws_num
+  on public.seven_document_versions (workspace_id, version_number);
+
+create index if not exists idx_seven_doc_versions_ws_created
+  on public.seven_document_versions (workspace_id, created_at desc);
+
+create index if not exists idx_seven_doc_versions_ws_author_type
+  on public.seven_document_versions (workspace_id, author_type, created_at desc);
+
+alter table public.seven_document_versions enable row level security;
+
+drop policy if exists "Lectura de historial de versiones" on public.seven_document_versions;
+create policy "Lectura de historial de versiones"
+  on public.seven_document_versions for select
+  to authenticated
+  using (
+    public.is_user_active((select auth.uid()))
+    and exists (
+      select 1 from public.seven_workspaces w
+      where w.id = seven_document_versions.workspace_id
+        and (w.is_private = false or w.user_id = (select auth.uid()))
+        and not exists (
+          select 1 from public.seven_spaces sp
+          where sp.id = w.space_id
+            and coalesce(sp.admin_only, false) = true
+            and not public.is_admin((select auth.uid()))
+        )
+    )
+  );
+
+drop policy if exists "Insercion de historial de versiones" on public.seven_document_versions;
+create policy "Insercion de historial de versiones"
+  on public.seven_document_versions for insert
+  to authenticated
+  with check (
+    public.is_user_active((select auth.uid()))
+    and public.get_my_role() != 'viewer'
+    and exists (
+      select 1 from public.seven_workspaces w
+      where w.id = seven_document_versions.workspace_id
+        and (
+          (public.is_admin((select auth.uid())) and (w.is_private = false or w.user_id = (select auth.uid())))
+          or w.user_id = (select auth.uid())
+        )
+    )
+  );
+
+drop policy if exists "Eliminacion de historial de versiones" on public.seven_document_versions;
+create policy "Eliminacion de historial de versiones"
+  on public.seven_document_versions for delete
+  to authenticated
+  using (
+    public.is_user_active((select auth.uid()))
+    and (
+      public.is_admin((select auth.uid()))
+      or exists (
+        select 1 from public.seven_workspaces w
+        where w.id = seven_document_versions.workspace_id
+          and w.is_private = true
+          and w.user_id = (select auth.uid())
+      )
+    )
+  );
+
+create or replace function public.create_document_version(
+  p_id text,
+  p_workspace_id text,
+  p_title text,
+  p_icon text,
+  p_folder text,
+  p_doc_content text,
+  p_metadata jsonb,
+  p_author_type text,
+  p_author_name text,
+  p_change_source text,
+  p_change_summary text,
+  p_content_hash text,
+  p_created_at bigint default null
+)
+returns public.seven_document_versions
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_now_ms bigint := coalesce(p_created_at, (extract(epoch from now()) * 1000)::bigint);
+  v_next_num integer;
+  v_row public.seven_document_versions;
+begin
+  if v_uid is not null then
+    if not public.is_user_active(v_uid) or public.get_my_role() = 'viewer' then
+      raise exception 'No tienes permisos para guardar versiones de este documento.';
+    end if;
+
+    if not exists (
+      select 1 from public.seven_workspaces w
+      where w.id = p_workspace_id
+        and (
+          (public.is_admin(v_uid) and (w.is_private = false or w.user_id = v_uid))
+          or w.user_id = v_uid
+        )
+    ) then
+      raise exception 'No tienes permisos sobre el documento indicado.';
+    end if;
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext('seven_doc_ver:' || p_workspace_id));
+
+  select coalesce(max(version_number), 0) + 1
+  into v_next_num
+  from public.seven_document_versions
+  where workspace_id = p_workspace_id;
+
+  insert into public.seven_document_versions (
+    id,
+    workspace_id,
+    version_number,
+    title,
+    icon,
+    folder,
+    doc_content,
+    metadata,
+    author_type,
+    author_name,
+    author_id,
+    change_source,
+    change_summary,
+    content_hash,
+    created_at
+  ) values (
+    coalesce(nullif(trim(p_id), ''), gen_random_uuid()::text),
+    p_workspace_id,
+    v_next_num,
+    coalesce(p_title, 'Sin título'),
+    coalesce(p_icon, '📄'),
+    p_folder,
+    coalesce(p_doc_content, ''),
+    coalesce(p_metadata, '{}'::jsonb),
+    coalesce(p_author_type, 'user'),
+    coalesce(nullif(trim(p_author_name), ''), 'Usuario'),
+    v_uid,
+    coalesce(p_change_source, 'manual'),
+    p_change_summary,
+    p_content_hash,
+    v_now_ms
+  )
+  on conflict (id) do update set
+    change_summary = coalesce(excluded.change_summary, seven_document_versions.change_summary)
+  returning * into v_row;
+
+  return v_row;
+end;
+$$;
+
+grant execute on function public.create_document_version(
+  text, text, text, text, text, text, jsonb, text, text, text, text, text, bigint
+) to authenticated, service_role;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'seven_document_versions'
+  ) then
+    alter publication supabase_realtime add table public.seven_document_versions;
   end if;
 exception when others then
   null;

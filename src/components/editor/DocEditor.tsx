@@ -103,6 +103,7 @@ import {
   getSafeTimestamp
 } from '../../db'
 import { syncEngine } from '../../lib/syncEngine'
+import { maybeRecordAutoVersion } from '../../lib/documentVersions'
 import { EmojiPickerPopover } from '../modals/EmojiPickerPopover'
 import { AppleEmoji, renderWithAppleEmoji } from '../ui/AppleEmoji'
 import { AppleEmojiExtension } from './AppleEmojiExtension'
@@ -142,6 +143,7 @@ interface DocEditorProps {
   onTitleChange?: (newTitle: string) => void
   onToggleViewMode?: () => void
   onOpenTemplatesModal?: () => void
+  onOpenVersionHistory?: () => void
   readOnly?: boolean
   hideChrome?: boolean
 }
@@ -353,6 +355,7 @@ export function DocEditor({
   spaces = [],
   onSelectWorkspace,
   onTitleChange,
+  onOpenVersionHistory,
   readOnly = false,
   hideChrome = false
 }: DocEditorProps) {
@@ -936,6 +939,7 @@ export function DocEditor({
             syncStatus: 'pending'
           })
           syncEngine.scheduleSync(2000)
+          void maybeRecordAutoVersion(targetWsId)
           setSaveStatus('saved')
         } catch (err) {
           console.error('Error saving doc content', err)
@@ -2820,9 +2824,15 @@ export function DocEditor({
 
           {/* Creator attribution pill with synced user avatar */}
           {(workspace.ownerName || workspace.createdBy || workspace.ownerMember || workspace.userId) && (() => {
+            const isLegacyDefaultOwner =
+              !workspace.userId &&
+              workspace.ownerMember === 'kevin' &&
+              !workspace.ownerName &&
+              Boolean(workspace.createdBy) &&
+              !/^kevin\b/i.test(workspace.createdBy!.trim())
             const creatorProfile = resolveTeamProfile(
               {
-                id: workspace.userId || workspace.ownerMember,
+                id: isLegacyDefaultOwner ? undefined : (workspace.userId || workspace.ownerMember),
                 name: workspace.ownerName || workspace.createdBy
               },
               teamProfiles
@@ -2872,16 +2882,18 @@ export function DocEditor({
                 })
               : ''
             return (
-              <span
-                title={`Solo visible para admins · Modificado por bot (${botName})${fullDate ? ` el ${fullDate}` : ''}`}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-indigo-500/10 text-indigo-400 border border-indigo-500/20"
+              <button
+                type="button"
+                onClick={() => onOpenVersionHistory?.()}
+                title={`Solo visible para admins · Modificado por bot (${botName})${fullDate ? ` el ${fullDate}` : ''} · Clic para ver historial de versiones`}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border border-indigo-500/20 transition cursor-pointer"
               >
                 <Bot className="w-3 h-3 shrink-0" />
                 <span>
                   Modificado por {botName}
                   {shortDate ? ` · ${shortDate}` : ''}
                 </span>
-              </span>
+              </button>
             )
           })()}
 

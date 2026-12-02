@@ -452,6 +452,36 @@ export interface NotificationItem {
   syncStatus?: SyncStatus
 }
 
+export type DocumentVersionAuthorType = 'user' | 'agent' | 'system'
+
+export type DocumentVersionChangeSource =
+  | 'mcp_create'
+  | 'mcp_update'
+  | 'mcp_pre_update'
+  | 'mcp_restore'
+  | 'manual'
+  | 'autosave'
+  | 'restore'
+
+export interface DocumentVersionItem {
+  id: string
+  workspaceId: string
+  versionNumber: number
+  title: string
+  icon?: string
+  folder?: string | null
+  docContent: string
+  metadata?: Record<string, any>
+  authorType: DocumentVersionAuthorType
+  authorName: string
+  authorId?: string | null
+  changeSource: DocumentVersionChangeSource
+  changeSummary?: string | null
+  contentHash?: string | null
+  createdAt: number
+  syncStatus?: SyncStatus
+}
+
 export class SevenNoteDatabase extends Dexie {
   workspaces!: Table<WorkspaceItem, string>
   canvasNodes!: Table<CanvasNodeItem, string>
@@ -462,6 +492,7 @@ export class SevenNoteDatabase extends Dexie {
   collections!: Table<CollectionItem, string>
   tags!: Table<TagItem, string>
   notifications!: Table<NotificationItem, string>
+  documentVersions!: Table<DocumentVersionItem, string>
 
   constructor() {
     super('SevenNoteDB')
@@ -515,6 +546,9 @@ export class SevenNoteDatabase extends Dexie {
     })
     this.version(7).stores({
       notifications: 'id, type, severity, recipientId, workspaceId, dedupeKey, isRead, isArchived, snoozedUntil, createdAt, updatedAt, syncStatus'
+    })
+    this.version(8).stores({
+      documentVersions: 'id, workspaceId, versionNumber, authorType, changeSource, createdAt, syncStatus, [workspaceId+versionNumber]'
     })
 
     // Auto-hook: Mark any newly created or modified items as 'pending'
