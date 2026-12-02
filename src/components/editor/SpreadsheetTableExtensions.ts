@@ -30,8 +30,32 @@ import {
 export const SPREADSHEET_PLUGIN_KEY = new PluginKey('sevenSpreadsheetTable')
 export const SPREADSHEET_RECALC_META = 'sevenSpreadsheetRecalc'
 
-export type CellBgKey = 'amber' | 'emerald' | 'sky' | 'violet' | 'rose' | 'neutral'
+export type CellBgKey =
+  | 'neutral'
+  | 'amber'
+  | 'orange'
+  | 'emerald'
+  | 'sky'
+  | 'indigo'
+  | 'violet'
+  | 'rose'
 export type CellAlignKey = 'left' | 'center' | 'right'
+
+export const CELL_BG_OPTIONS: Array<{
+  key: CellBgKey | null
+  label: string
+  swatch: string
+}> = [
+  { key: null, label: 'Sin color', swatch: 'transparent' },
+  { key: 'neutral', label: 'Grafito', swatch: 'rgba(148, 163, 184, 0.28)' },
+  { key: 'amber', label: 'Ámbar', swatch: 'rgba(245, 158, 11, 0.30)' },
+  { key: 'orange', label: 'Naranja', swatch: 'rgba(249, 115, 22, 0.28)' },
+  { key: 'emerald', label: 'Esmeralda', swatch: 'rgba(16, 185, 129, 0.28)' },
+  { key: 'sky', label: 'Cielo', swatch: 'rgba(56, 189, 248, 0.28)' },
+  { key: 'indigo', label: 'Índigo', swatch: 'rgba(99, 102, 241, 0.30)' },
+  { key: 'violet', label: 'Violeta', swatch: 'rgba(124, 58, 237, 0.30)' },
+  { key: 'rose', label: 'Rosa', swatch: 'rgba(244, 63, 94, 0.28)' }
+]
 
 export interface TableCellCoords {
   pos: number
@@ -1362,6 +1386,89 @@ export function toggleTableCoords(editor: Editor): boolean {
   })
   editor.view.dispatch(tr)
   return true
+}
+
+/**
+ * Applies a background tint (or clears it with null) to an entire row
+ * or all rows spanned by the current selection.
+ */
+export function applyRowBg(
+  editor: Editor,
+  cellBg: CellBgKey | null,
+  explicitRowIndex?: number
+): boolean {
+  const sel = resolveTableSelection(editor.state)
+  if (!sel) return false
+
+  const { rows } = extractTableCells(sel.tableNode, sel.tablePos)
+  const useSelectionRange =
+    typeof explicitRowIndex !== 'number' ||
+    (sel.isMultiCell && explicitRowIndex >= sel.rowStart && explicitRowIndex <= sel.rowEnd)
+
+  const startRow = useSelectionRange ? sel.rowStart : explicitRowIndex
+  const endRow = useSelectionRange ? sel.rowEnd : explicitRowIndex
+
+  const { state, view } = editor
+  const tr = state.tr
+  let changed = false
+
+  for (let r = startRow; r <= endRow; r++) {
+    const rowCells = rows[r]
+    if (!rowCells) continue
+    for (const cell of rowCells) {
+      const node = tr.doc.nodeAt(cell.pos)
+      if (!node) continue
+      tr.setNodeMarkup(cell.pos, undefined, {
+        ...node.attrs,
+        cellBg
+      })
+      changed = true
+    }
+  }
+
+  if (changed) view.dispatch(tr)
+  return changed
+}
+
+/**
+ * Applies a background tint (or clears it with null) to an entire column
+ * or all columns spanned by the current selection.
+ */
+export function applyColumnBg(
+  editor: Editor,
+  cellBg: CellBgKey | null,
+  explicitColIndex?: number
+): boolean {
+  const sel = resolveTableSelection(editor.state)
+  if (!sel) return false
+
+  const { flat } = extractTableCells(sel.tableNode, sel.tablePos)
+  const useSelectionRange =
+    typeof explicitColIndex !== 'number' ||
+    (sel.isMultiCell && explicitColIndex >= sel.colStart && explicitColIndex <= sel.colEnd)
+
+  const startCol = useSelectionRange ? sel.colStart : explicitColIndex
+  const endCol = useSelectionRange ? sel.colEnd : explicitColIndex
+
+  const { state, view } = editor
+  const tr = state.tr
+  let changed = false
+
+  for (const cell of flat) {
+    const cellEndCol = cell.col + cell.colspan - 1
+    if (cellEndCol >= startCol && cell.col <= endCol) {
+      const node = tr.doc.nodeAt(cell.pos)
+      if (!node) continue
+      tr.setNodeMarkup(cell.pos, undefined, {
+        ...node.attrs,
+        cellBg
+      })
+      changed = true
+    }
+  }
+
+  if (changed) view.dispatch(tr)
+  return changed
 }
 
 export function focusTableCell(editor: Editor, targetRow: number, targetCol: number): boolean {

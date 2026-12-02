@@ -19,10 +19,14 @@ import {
   SortAscending,
   SortDescending,
   SplitHorizontal,
-  Trash
+  Trash,
+  X
 } from '@phosphor-icons/react'
 import { colIndexToLetter } from '../../lib/tableFormulaEngine'
 import {
+  CELL_BG_OPTIONS,
+  applyColumnBg,
+  applyRowBg,
   clearSelectedCellsContent,
   clearSelectedCellsFormatting,
   deleteTableColumns,
@@ -36,7 +40,9 @@ import {
   selectTableRow,
   selectWholeTable,
   sortTableByColumn,
-  type ActiveTableSnapshot
+  updateActiveCellAttrs,
+  type ActiveTableSnapshot,
+  type CellBgKey
 } from './SpreadsheetTableExtensions'
 import { toast } from '../../lib/toast'
 
@@ -337,8 +343,8 @@ export const TableSpreadsheetOverlay: React.FC<TableSpreadsheetOverlayProps> = (
 
   // Clamp context menu inside viewport
   const getSafeMenuPosition = (x: number, y: number) => {
-    const menuWidth = 228
-    const menuHeight = 320
+    const menuWidth = 244
+    const menuHeight = 380
     const left = Math.max(8, Math.min(x, window.innerWidth - menuWidth - 8))
     const top = Math.max(8, Math.min(y, window.innerHeight - menuHeight - 8))
     return { left, top }
@@ -552,16 +558,71 @@ export const TableSpreadsheetOverlay: React.FC<TableSpreadsheetOverlayProps> = (
 
           const close = () => setContextMenu(null)
 
+          const applyContextColor = (bg: CellBgKey | null) => {
+            if (contextMenu.kind === 'row') {
+              applyRowBg(editor, bg, contextMenu.index)
+            } else if (contextMenu.kind === 'col') {
+              applyColumnBg(editor, bg, contextMenu.index)
+            } else {
+              updateActiveCellAttrs(editor, { cellBg: bg })
+            }
+            close()
+          }
+
+          const colorSectionLabel =
+            contextMenu.kind === 'row'
+              ? selectedRowCount > 1
+                ? `Color de ${selectedRowCount} filas`
+                : 'Color de fila'
+              : contextMenu.kind === 'col'
+                ? selectedColCount > 1
+                  ? `Color de ${selectedColCount} columnas`
+                  : 'Color de columna'
+                : snapshot.isMultiCellSelection
+                  ? 'Color de selección'
+                  : 'Color de celda'
+
           return (
             <div
               ref={menuRef}
               style={{ left: `${pos.left}px`, top: `${pos.top}px` }}
-              className="fixed z-[100] w-56 rounded-xl bg-[var(--app-bg-overlay)] border border-[var(--app-border-strong)] shadow-xl p-1.5 select-none animate-in fade-in zoom-in-95 duration-100"
+              className="fixed z-[100] w-60 rounded-xl bg-[var(--app-bg-overlay)] border border-[var(--app-border-strong)] shadow-xl p-1.5 select-none animate-in fade-in zoom-in-95 duration-100"
               onContextMenu={(e) => e.preventDefault()}
             >
               <div className="px-2.5 py-1 text-[10px] font-mono font-semibold uppercase tracking-wider text-[var(--app-text-muted)] flex items-center justify-between">
                 <span>{headerTitle}</span>
               </div>
+
+              {/* Inline Color Swatch Strip for Row / Column / Selection */}
+              <div className="px-2 py-1.5">
+                <div className="text-[10px] font-medium text-[var(--app-text-secondary)] mb-1.5">
+                  {colorSectionLabel}
+                </div>
+                <div className="flex items-center gap-1 flex-wrap">
+                  {CELL_BG_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => applyContextColor(opt.key)}
+                      className={`w-5 h-5 rounded-md border transition-transform hover:scale-110 cursor-pointer flex items-center justify-center ${
+                        snapshot.activeBg === opt.key
+                          ? 'border-[var(--app-accent)] ring-1 ring-[var(--app-accent)]'
+                          : 'border-[var(--app-border-strong)]'
+                      }`}
+                      style={{ backgroundColor: opt.swatch }}
+                      title={opt.label}
+                      aria-label={`${colorSectionLabel}: ${opt.label}`}
+                    >
+                      {opt.key === null && (
+                        <X size={10} className="text-[var(--app-text-muted)]" />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className={sepCls} />
 
               {/* Clear Content / Formatting */}
               <button

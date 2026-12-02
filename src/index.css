@@ -1771,27 +1771,35 @@ html:not(.dark) .ProseMirror th[data-error] {
 /* Semantic Cell Background Tints */
 .ProseMirror td[data-bg="neutral"],
 .ProseMirror th[data-bg="neutral"] {
-  background-color: rgba(148, 163, 184, 0.12);
+  background-color: rgba(148, 163, 184, 0.14);
 }
 .ProseMirror td[data-bg="amber"],
 .ProseMirror th[data-bg="amber"] {
-  background-color: rgba(245, 158, 11, 0.14);
+  background-color: rgba(245, 158, 11, 0.16);
+}
+.ProseMirror td[data-bg="orange"],
+.ProseMirror th[data-bg="orange"] {
+  background-color: rgba(249, 115, 22, 0.15);
 }
 .ProseMirror td[data-bg="emerald"],
 .ProseMirror th[data-bg="emerald"] {
-  background-color: rgba(16, 185, 129, 0.13);
+  background-color: rgba(16, 185, 129, 0.15);
 }
 .ProseMirror td[data-bg="sky"],
 .ProseMirror th[data-bg="sky"] {
-  background-color: rgba(56, 189, 248, 0.13);
+  background-color: rgba(56, 189, 248, 0.15);
+}
+.ProseMirror td[data-bg="indigo"],
+.ProseMirror th[data-bg="indigo"] {
+  background-color: rgba(99, 102, 241, 0.16);
 }
 .ProseMirror td[data-bg="violet"],
 .ProseMirror th[data-bg="violet"] {
-  background-color: rgba(124, 58, 237, 0.15);
+  background-color: rgba(124, 58, 237, 0.16);
 }
 .ProseMirror td[data-bg="rose"],
 .ProseMirror th[data-bg="rose"] {
-  background-color: rgba(244, 63, 94, 0.13);
+  background-color: rgba(244, 63, 94, 0.15);
 }
 
 /* TipTap Blockquote (Notion Left Border) */

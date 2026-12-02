@@ -35,8 +35,11 @@ import {
   type CellFormat
 } from '../../lib/tableFormulaEngine'
 import {
+  CELL_BG_OPTIONS,
   addAutoTotalRow,
   applyCellFormulaOrValue,
+  applyColumnBg,
+  applyRowBg,
   clearSelectedCellsContent,
   deleteTableColumns,
   deleteTableRows,
@@ -61,16 +64,6 @@ interface TableSpreadsheetToolbarProps {
   editor: Editor
 }
 
-const CELL_BG_OPTIONS: Array<{ key: CellBgKey | null; label: string; swatch: string }> = [
-  { key: null, label: 'Sin fondo', swatch: 'transparent' },
-  { key: 'neutral', label: 'Grafito', swatch: 'rgba(148, 163, 184, 0.24)' },
-  { key: 'amber', label: 'Ámbar', swatch: 'rgba(245, 158, 11, 0.26)' },
-  { key: 'emerald', label: 'Esmeralda', swatch: 'rgba(16, 185, 129, 0.24)' },
-  { key: 'sky', label: 'Cielo', swatch: 'rgba(56, 189, 248, 0.24)' },
-  { key: 'violet', label: 'Violeta', swatch: 'rgba(124, 58, 237, 0.26)' },
-  { key: 'rose', label: 'Rosa', swatch: 'rgba(244, 63, 94, 0.24)' }
-]
-
 const FORMAT_OPTIONS: Array<{ key: CellFormat; label: string; title: string }> = [
   { key: 'auto', label: 'Auto', title: 'Formato automático' },
   { key: 'number', label: '1.000', title: 'Formato numérico' },
@@ -85,6 +78,7 @@ export const TableSpreadsheetToolbar: React.FC<TableSpreadsheetToolbarProps> = (
   const [formulaDraft, setFormulaDraft] = useState('')
   const [isEditingFormula, setIsEditingFormula] = useState(false)
   const [openMenu, setOpenMenu] = useState<null | 'fx' | 'bg' | 'errors'>(null)
+  const [colorScope, setColorScope] = useState<'selection' | 'row' | 'col'>('selection')
   const [confirmDeleteTable, setConfirmDeleteTable] = useState(false)
   const formulaInputRef = useRef<HTMLInputElement>(null)
   const toolbarRef = useRef<HTMLDivElement>(null)
@@ -664,46 +658,113 @@ export const TableSpreadsheetToolbar: React.FC<TableSpreadsheetToolbarProps> = (
                   </button>
                 ))}
 
-                {/* Cell Background Tint */}
+                {/* Cell / Row / Column Background Tint */}
                 <div className="relative">
                   <button
                     type="button"
                     onMouseDown={keepSelection}
-                    onClick={() => setOpenMenu((m) => (m === 'bg' ? null : 'bg'))}
-                    className={`${iconBtnCls} ${
+                    onClick={() => {
+                      if (openMenu !== 'bg') {
+                        // Smart default scope based on active selection
+                        if (snapshot.isFullRowSelected && !snapshot.isFullColSelected) {
+                          setColorScope('row')
+                        } else if (snapshot.isFullColSelected && !snapshot.isFullRowSelected) {
+                          setColorScope('col')
+                        } else {
+                          setColorScope('selection')
+                        }
+                      }
+                      setOpenMenu((m) => (m === 'bg' ? null : 'bg'))
+                    }}
+                    className={`${iconBtnCls} relative ${
                       snapshot.activeBg ? 'bg-[var(--app-accent-soft)] text-[var(--app-accent)]' : ''
                     }`}
-                    title="Color de fondo de celdas seleccionadas"
-                    aria-label="Color de fondo de celda"
+                    title="Color de fondo (celda, fila o columna)"
+                    aria-label="Color de fondo de celda, fila o columna"
                   >
                     <PaintBucket size={13} />
+                    {snapshot.activeBg && (
+                      <span
+                        className="absolute bottom-0.5 right-0.5 w-1.5 h-1.5 rounded-full border border-[var(--app-bg-primary)]"
+                        style={{
+                          backgroundColor:
+                            CELL_BG_OPTIONS.find((o) => o.key === snapshot.activeBg)?.swatch ||
+                            'var(--app-accent)'
+                        }}
+                      />
+                    )}
                   </button>
 
                   {openMenu === 'bg' && (
-                    <div className="absolute right-0 top-full mt-1.5 p-2 rounded-xl bg-[var(--app-bg-overlay)] border border-[var(--app-border-strong)] shadow-xl z-50 flex items-center gap-1.5">
-                      {CELL_BG_OPTIONS.map((opt) => (
-                        <button
-                          key={opt.label}
-                          type="button"
-                          onMouseDown={keepSelection}
-                          onClick={() => {
-                            updateActiveCellAttrs(editor, { cellBg: opt.key })
-                            setOpenMenu(null)
-                          }}
-                          className={`w-6 h-6 rounded-md border transition-transform hover:scale-110 cursor-pointer flex items-center justify-center ${
-                            snapshot.activeBg === opt.key
-                              ? 'border-[var(--app-accent)] ring-1 ring-[var(--app-accent)]'
-                              : 'border-[var(--app-border-strong)]'
-                          }`}
-                          style={{ backgroundColor: opt.swatch }}
-                          title={opt.label}
-                          aria-label={opt.label}
-                        >
-                          {opt.key === null && (
-                            <X size={11} className="text-[var(--app-text-muted)]" />
-                          )}
-                        </button>
-                      ))}
+                    <div className="absolute right-0 top-full mt-1.5 p-2.5 rounded-xl bg-[var(--app-bg-overlay)] border border-[var(--app-border-strong)] shadow-xl z-50 w-64">
+                      {/* Scope Selector: Celda/Rango | Fila | Columna */}
+                      <div className="flex items-center gap-0.5 p-0.5 mb-2 rounded-lg bg-[var(--app-bg-secondary)] border border-[var(--app-border)]">
+                        {(
+                          [
+                            {
+                              key: 'selection',
+                              label: snapshot.isMultiCellSelection ? 'Selección' : 'Celda'
+                            },
+                            {
+                              key: 'row',
+                              label: selectedRowCount > 1 ? `Filas (${selectedRowCount})` : 'Fila'
+                            },
+                            {
+                              key: 'col',
+                              label:
+                                selectedColCount > 1 ? `Cols (${selectedColCount})` : 'Columna'
+                            }
+                          ] as Array<{ key: 'selection' | 'row' | 'col'; label: string }>
+                        ).map((tab) => (
+                          <button
+                            key={tab.key}
+                            type="button"
+                            onMouseDown={keepSelection}
+                            onClick={() => setColorScope(tab.key)}
+                            className={`flex-1 px-2 py-1 rounded-md text-[10px] font-medium transition-colors cursor-pointer ${
+                              colorScope === tab.key
+                                ? 'bg-[var(--app-accent-soft)] text-[var(--app-accent)]'
+                                : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)]'
+                            }`}
+                          >
+                            {tab.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* Color Swatches */}
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {CELL_BG_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.label}
+                            type="button"
+                            onMouseDown={keepSelection}
+                            onClick={() => {
+                              const bg: CellBgKey | null = opt.key
+                              if (colorScope === 'row') {
+                                applyRowBg(editor, bg)
+                              } else if (colorScope === 'col') {
+                                applyColumnBg(editor, bg)
+                              } else {
+                                updateActiveCellAttrs(editor, { cellBg: bg })
+                              }
+                              setOpenMenu(null)
+                            }}
+                            className={`w-6 h-6 rounded-md border transition-transform hover:scale-110 cursor-pointer flex items-center justify-center ${
+                              snapshot.activeBg === opt.key
+                                ? 'border-[var(--app-accent)] ring-1 ring-[var(--app-accent)]'
+                                : 'border-[var(--app-border-strong)]'
+                            }`}
+                            style={{ backgroundColor: opt.swatch }}
+                            title={opt.label}
+                            aria-label={opt.label}
+                          >
+                            {opt.key === null && (
+                              <X size={11} className="text-[var(--app-text-muted)]" />
+                            )}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   )}
                 </div>
