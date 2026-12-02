@@ -2659,15 +2659,15 @@ export function DocEditor({
         <div className={`relative ${workspace.hasCover ? '-mt-10 sm:-mt-12 mb-3' : 'mb-4'}`}>
           {workspace.icon || workspace.hasCover ? (
             <div className="flex items-end gap-3 group/icon">
-              {/* Elevated Squircle Card (Pure white with black folder icon, exactly matching the screenshot!) */}
+              {/* Clean transparent icon / large Apple emoji */}
               <div
                 onClick={() => {
                   if (!readOnly) setIsIconModalOpen(true)
                 }}
-                className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white text-neutral-900 border border-neutral-200/90 shadow-xl flex items-center justify-center cursor-pointer hover:scale-105 active:scale-95 transition-all duration-200 shrink-0 z-10"
+                className="relative w-16 h-16 sm:w-[72px] sm:h-[72px] flex items-center justify-center cursor-pointer hover:scale-105 active:scale-95 transition-all duration-200 shrink-0 z-10"
                 title="Cambiar icono de la nota"
               >
-                {renderNoteIcon(workspace.icon || 'folder', 34)}
+                {renderNoteIcon(workspace.icon || 'folder', 64, 'text-[var(--app-text-primary)]')}
 
                 {!hideEditControls && (
                   <div className="absolute -bottom-2 opacity-0 group-hover/icon:opacity-100 transition-opacity bg-neutral-900 text-white text-[10px] font-medium py-0.5 px-2 rounded-full shadow-md whitespace-nowrap pointer-events-none">

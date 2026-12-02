@@ -228,11 +228,11 @@ export const DocFrameNode = memo(({ id, data, selected }: any) => {
       {/* Card Body - Only shown if expanded */}
       {isExpanded && (
         <div className={`px-4 pb-3 min-h-[90px] flex flex-col justify-start ${data.hasCover ? 'pt-0' : 'pt-3'}`}>
-          {/* Overlapping Icon Squircle */}
+          {/* Overlapping Icon */}
           {(data.icon || data.hasCover) && (
             <div className={`mb-1.5 ${data.hasCover ? '-mt-5 relative z-10' : ''}`}>
-              <div className="w-10 h-10 rounded-xl bg-white text-neutral-900 border border-neutral-200/90 shadow-md flex items-center justify-center">
-                {renderNoteIcon(data.icon || 'folder', 20)}
+              <div className="w-9 h-9 flex items-center justify-center">
+                {renderNoteIcon(data.icon || 'folder', 32, 'text-[var(--app-text-primary)]')}
               </div>
             </div>
           )}

@@ -45,6 +45,7 @@ import {
   searchEmojis,
   getRandomEmoji
 } from '../../lib/emojiData'
+import { AppleEmoji } from '../ui/AppleEmoji'
 
 export interface NoteIconEntry {
   id: string
@@ -90,7 +91,7 @@ export const VECTOR_NOTE_ICONS: NoteIconEntry[] = [
 export function renderNoteIcon(
   icon?: string,
   size = 32,
-  className = 'text-neutral-900'
+  className = 'text-[var(--app-text-primary)]'
 ) {
   if (!icon) {
     return <Folder size={size} strokeWidth={1.8} className={className} />
@@ -103,29 +104,22 @@ export function renderNoteIcon(
     return <Comp size={size} strokeWidth={1.8} className={className} />
   }
 
-  if (clean === '📁' || clean === 'lucide:folder') return <Folder size={size} strokeWidth={1.8} className={className} />
-  if (clean === 'doc' || clean === '📄' || clean === '📝' || clean === 'lucide:file-text') return <FileText size={size} strokeWidth={1.8} className={className} />
-  if (clean === '✨' || clean === 'lucide:sparkles') return <Sparkles size={size} strokeWidth={1.8} className={className} />
-  if (clean === '⭐' || clean === 'lucide:star') return <Star size={size} strokeWidth={1.8} className={className} />
-  if (clean === '🔖' || clean === 'lucide:bookmark') return <Bookmark size={size} strokeWidth={1.8} className={className} />
-  if (clean === '🎯' || clean === 'lucide:target') return <Target size={size} strokeWidth={1.8} className={className} />
-  if (clean === '💻' || clean === 'lucide:code') return <Code size={size} strokeWidth={1.8} className={className} />
-  if (clean === '✅' || clean === 'lucide:check-square') return <CheckSquare size={size} strokeWidth={1.8} className={className} />
-  if (clean === '📅' || clean === 'lucide:calendar') return <Calendar size={size} strokeWidth={1.8} className={className} />
-  if (clean === '💡' || clean === 'lucide:lightbulb') return <Lightbulb size={size} strokeWidth={1.8} className={className} />
-  if (clean === '🚀' || clean === 'lucide:rocket') return <Rocket size={size} strokeWidth={1.8} className={className} />
-  if (clean === '📦' || clean === 'lucide:box') return <Box size={size} strokeWidth={1.8} className={className} />
-  if (clean === '🏷️' || clean === 'lucide:tag') return <Tag size={size} strokeWidth={1.8} className={className} />
+  if (clean === 'lucide:folder') return <Folder size={size} strokeWidth={1.8} className={className} />
+  if (clean === 'doc' || clean === 'lucide:file-text') return <FileText size={size} strokeWidth={1.8} className={className} />
+  if (clean === 'lucide:sparkles') return <Sparkles size={size} strokeWidth={1.8} className={className} />
+  if (clean === 'lucide:star') return <Star size={size} strokeWidth={1.8} className={className} />
+  if (clean === 'lucide:bookmark') return <Bookmark size={size} strokeWidth={1.8} className={className} />
+  if (clean === 'lucide:target') return <Target size={size} strokeWidth={1.8} className={className} />
+  if (clean === 'lucide:code') return <Code size={size} strokeWidth={1.8} className={className} />
+  if (clean === 'lucide:check-square') return <CheckSquare size={size} strokeWidth={1.8} className={className} />
+  if (clean === 'lucide:calendar') return <Calendar size={size} strokeWidth={1.8} className={className} />
+  if (clean === 'lucide:lightbulb') return <Lightbulb size={size} strokeWidth={1.8} className={className} />
+  if (clean === 'lucide:rocket') return <Rocket size={size} strokeWidth={1.8} className={className} />
+  if (clean === 'lucide:box') return <Box size={size} strokeWidth={1.8} className={className} />
+  if (clean === 'lucide:tag') return <Tag size={size} strokeWidth={1.8} className={className} />
 
-  // Native crisp emoji rendering (Zero network latency)
-  return (
-    <span
-      className="inline-flex items-center justify-center font-emoji leading-none select-none shrink-0"
-      style={{ fontSize: `${Math.round(size * 0.9)}px` }}
-    >
-      {clean}
-    </span>
-  )
+  // Authentic Apple / iPhone emoji rendering (with automatic offline fallback)
+  return <AppleEmoji emoji={clean} size={size} className="drop-shadow-sm" />
 }
 
 interface NoteIconPickerModalProps {
