@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-export type RightSidebarTab = 'properties' | 'outline' | 'history'
+export type RightSidebarTab = 'outline' | 'history'
 
 interface AppState {
   // Theme
@@ -98,7 +98,7 @@ export const useAppStore = create<AppState>((set) => ({
     })),
   toggleRightSidebar: () => set((state) => ({ rightSidebarOpen: !state.rightSidebarOpen })),
 
-  rightSidebarTab: 'properties',
+  rightSidebarTab: 'outline',
   setRightSidebarTab: (tab) => set({ rightSidebarTab: tab }),
 
   // Presentation

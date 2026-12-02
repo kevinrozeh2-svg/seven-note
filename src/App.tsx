@@ -404,7 +404,7 @@ function MainApp() {
   )
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [rightSidebarOpen, setRightSidebarOpen] = useState(false)
-  const [rightSidebarTab, setRightSidebarTab] = useState<'properties' | 'outline' | 'history'>('properties')
+  const [rightSidebarTab, setRightSidebarTab] = useState<'outline' | 'history'>('outline')
   const [isPresentationMode, setIsPresentationMode] = useState(false)
   const [presentationFrameId, setPresentationFrameId] = useState<string | undefined>(undefined)
   const [themeId, setThemeId] = useState<AppThemeId>(() => getInitialThemeId())
@@ -2195,14 +2195,14 @@ function MainApp() {
                 <button
                   type="button"
                   onClick={() => setRightSidebarOpen((prev) => !prev)}
-                  aria-label={rightSidebarOpen ? 'Ocultar propiedades y esquema' : 'Mostrar propiedades y esquema'}
+                  aria-label={rightSidebarOpen ? 'Ocultar esquema y actividad' : 'Mostrar esquema y actividad'}
                   aria-pressed={rightSidebarOpen}
                   className={`w-7 h-7 sm:w-8 sm:h-8 shrink-0 rounded-md flex items-center justify-center transition cursor-pointer ${
                     rightSidebarOpen
                       ? 'bg-[var(--app-active)] text-[var(--app-text-primary)]'
                       : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
                   }`}
-                  title="Propiedades y Esquema (Ctrl+Shift+\)"
+                  title="Esquema y Actividad (Ctrl+Shift+\)"
                 >
                   <SidebarSimple size={17} weight={rightSidebarOpen ? 'fill' : 'regular'} />
                 </button>
