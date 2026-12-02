@@ -151,31 +151,29 @@ export async function applyWebUpdate(): Promise<void> {
 }
 
 function buildWhatsNewDescription(release: ReleaseManifest): React.ReactNode {
-  const notes = release.notes.slice(0, 4);
+  const notes = release.notes
+    .map((n) => n.trim())
+    .filter(Boolean);
+
   if (notes.length === 0) {
-    return 'Hay una nueva versión de Seven Note lista. Actualiza para ver los cambios.';
+    return 'Hay una nueva versión de Seven Note lista.';
+  }
+
+  if (notes.length === 1) {
+    return notes[0];
   }
 
   return React.createElement(
-    'div',
-    { className: 'space-y-1.5' },
-    React.createElement(
-      'div',
-      { className: 'text-[10px] font-semibold uppercase tracking-[0.07em] text-[var(--app-text-muted)]' },
-      'Novedades'
-    ),
-    React.createElement(
-      'ul',
-      { className: 'space-y-1.5 text-[11.5px] text-[var(--app-text-secondary)] leading-snug' },
-      notes.map((note, idx) =>
-        React.createElement(
-          'li',
-          { key: idx, className: 'flex items-start gap-2' },
-          React.createElement('span', {
-            className: 'mt-[5px] w-1.5 h-1.5 rounded-full bg-[var(--app-accent)] shrink-0 opacity-85',
-          }),
-          React.createElement('span', null, note)
-        )
+    'ul',
+    { className: 'space-y-1 text-[12px] text-[var(--app-text-secondary)] leading-snug' },
+    notes.slice(0, 3).map((note, idx) =>
+      React.createElement(
+        'li',
+        { key: idx, className: 'flex items-start gap-1.5' },
+        React.createElement('span', {
+          className: 'mt-[6px] w-1 h-1 rounded-full bg-[var(--app-text-muted)] shrink-0',
+        }),
+        React.createElement('span', null, note)
       )
     )
   );
@@ -183,25 +181,21 @@ function buildWhatsNewDescription(release: ReleaseManifest): React.ReactNode {
 
 export function showUpdateAvailableToast(): void {
   const release = latestReleaseInfo;
-  const heading = release.version
+  const meta = release.version
     ? React.createElement(
-        'span',
-        { className: 'inline-flex items-center gap-2 flex-wrap' },
-        React.createElement('span', null, 'Nueva actualización'),
-        React.createElement(
-          'span',
-          {
-            className:
-              'px-1.5 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-[var(--app-accent-soft)] text-[var(--app-accent)] border border-[var(--app-accent)]/25',
-          },
-          `v${release.version}`
-        )
+        React.Fragment,
+        null,
+        React.createElement('span', {
+          className: 'w-1.5 h-1.5 rounded-full bg-[var(--app-accent)] shrink-0',
+        }),
+        `v${release.version}`
       )
-    : release.title || 'Nueva actualización disponible';
+    : undefined;
 
-  toast.info(heading, {
+  toast.info('Nueva actualización', {
     id: UPDATE_TOAST_ID,
     icon: null,
+    meta,
     description: buildWhatsNewDescription(release),
     duration: Infinity,
     action: {

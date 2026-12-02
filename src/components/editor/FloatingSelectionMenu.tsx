@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import type { Editor } from '@tiptap/react'
+import { CellSelection } from '@tiptap/pm/tables'
 import { toSafeExternalUrl } from '../../lib/securityUtils'
 import {
   Sparkles,
@@ -116,8 +117,9 @@ export const FloatingSelectionMenu: React.FC<FloatingSelectionMenuProps> = ({
     if (!editor || readOnly || !editor.isEditable) return null
     const { selection } = editor.state
     if (selection.empty) return null
-    // Ignore NodeSelection (images, horizontal rules, etc.)
+    // Ignore NodeSelection (images, horizontal rules, etc.) and table CellSelection
     if ('node' in selection && (selection as any).node) return null
+    if (selection instanceof CellSelection) return null
     // Ignore code blocks
     if (editor.isActive('codeBlock')) return null
 

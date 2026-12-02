@@ -1390,11 +1390,12 @@ ul[data-type="taskList"] li[data-checked="true"] > div {
   color: var(--app-text-muted);
 }
 
-/* TipTap Tables Styling (Notion Clean Table + Excel Spreadsheet Controls) */
+/* TipTap Tables Styling (Notion Clean Table + Interactive Excel Spreadsheet Controls) */
 .ProseMirror .tableWrapper {
+  position: relative;
   overflow-x: auto;
-  margin: 1rem 0;
-  padding: 2px;
+  margin: 1.25rem 0;
+  padding: 2px 28px 30px 2px;
 }
 
 .ProseMirror table {
@@ -1408,9 +1409,9 @@ ul[data-type="taskList"] li[data-checked="true"] > div {
 }
 
 .ProseMirror table.sn-table-coords-active {
-  margin-top: 20px;
-  margin-left: 24px;
-  width: calc(100% - 24px);
+  margin-top: 24px;
+  margin-left: 30px;
+  width: calc(100% - 30px);
 }
 
 .ProseMirror td,
@@ -1421,8 +1422,13 @@ ul[data-type="taskList"] li[data-checked="true"] > div {
   box-sizing: border-box;
   font-size: 14px;
   position: relative;
-  min-width: 48px;
-  transition: background-color 120ms ease, box-shadow 120ms ease;
+  min-width: 52px;
+  transition: background-color 110ms ease, box-shadow 110ms ease;
+}
+
+.ProseMirror td.sn-cell-numeric,
+.ProseMirror th.sn-cell-numeric {
+  font-variant-numeric: tabular-nums;
 }
 
 .ProseMirror td > p,
@@ -1441,54 +1447,251 @@ ul[data-type="taskList"] li[data-checked="true"] > div {
   background-color: var(--app-bg-primary);
 }
 
-/* Excel Coordinate Labels (A, B, C... across top; 1, 2, 3... along left) */
-.ProseMirror table.sn-table-coords-active tr:first-child > [data-col-label]::before {
-  content: attr(data-col-label);
+/* Interactive Excel Chrome Host (mounted inside .tableWrapper, scrolls in lockstep) */
+.ProseMirror .sn-table-chrome-host {
   position: absolute;
-  left: -1px;
-  right: -1px;
-  top: -21px;
-  height: 20px;
+  inset: 0;
+  pointer-events: none;
+  z-index: 12;
+  user-select: none;
+}
+
+.sn-sheet-corner {
+  position: absolute;
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 4px;
+  background-color: var(--app-bg-secondary);
+  border: 1px solid var(--app-border-strong);
+  border-right: none;
+  border-bottom: none;
+  border-top-left-radius: 6px;
+  cursor: pointer;
+  transition: background-color 110ms ease, border-color 110ms ease;
+}
+
+.sn-sheet-corner:hover {
+  background-color: var(--app-hover-filled);
+}
+
+.sn-sheet-corner.is-selected {
+  background-color: var(--app-accent);
+  border-color: var(--app-accent);
+}
+
+.sn-sheet-corner-tri {
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 0 0 8px 8px;
+  border-color: transparent transparent var(--app-text-muted) transparent;
+  opacity: 0.65;
+  transition: border-color 110ms ease, opacity 110ms ease;
+}
+
+.sn-sheet-corner:hover .sn-sheet-corner-tri {
+  border-color: transparent transparent var(--app-accent) transparent;
+  opacity: 1;
+}
+
+.sn-sheet-corner.is-selected .sn-sheet-corner-tri {
+  border-color: transparent transparent #ffffff transparent;
+  opacity: 1;
+}
+
+.sn-sheet-col-header {
+  position: absolute;
+  pointer-events: auto;
   display: flex;
   align-items: center;
   justify-content: center;
   font-family: var(--app-font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 600;
   color: var(--app-text-muted);
   background-color: var(--app-bg-secondary);
   border: 1px solid var(--app-border-strong);
   border-bottom: none;
-  pointer-events: none;
-  user-select: none;
+  cursor: pointer;
+  transition: background-color 110ms ease, color 110ms ease, box-shadow 110ms ease;
 }
 
-.ProseMirror table.sn-table-coords-active tr > [data-row-label]::after {
-  content: attr(data-row-label);
+.sn-sheet-col-header:hover {
+  background-color: var(--app-hover-filled);
+  color: var(--app-text-primary);
+}
+
+.sn-sheet-col-header.is-active {
+  background-color: var(--app-accent-soft);
+  color: var(--app-accent);
+  box-shadow: inset 0 -2px 0 0 var(--app-accent);
+}
+
+.sn-sheet-col-header.is-full-selected {
+  background-color: var(--app-accent);
+  color: #ffffff;
+  border-color: var(--app-accent);
+}
+
+.sn-sheet-header-menu-btn {
   position: absolute;
-  top: -1px;
-  bottom: -1px;
-  left: -25px;
-  width: 24px;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  color: inherit;
+  cursor: pointer;
+  transition: opacity 110ms ease, background-color 110ms ease;
+}
+
+.sn-sheet-col-header:hover .sn-sheet-header-menu-btn,
+.sn-sheet-col-header:focus-within .sn-sheet-header-menu-btn {
+  opacity: 0.85;
+}
+
+.sn-sheet-header-menu-btn:hover {
+  opacity: 1 !important;
+  background-color: rgba(0, 0, 0, 0.12);
+}
+
+.sn-sheet-row-header {
+  position: absolute;
+  pointer-events: auto;
   display: flex;
   align-items: center;
   justify-content: center;
   font-family: var(--app-font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 600;
   color: var(--app-text-muted);
   background-color: var(--app-bg-secondary);
   border: 1px solid var(--app-border-strong);
   border-right: none;
-  pointer-events: none;
-  user-select: none;
+  cursor: pointer;
+  transition: background-color 110ms ease, color 110ms ease, box-shadow 110ms ease;
 }
 
-/* Active Cell Focus Outline (Excel style) */
+.sn-sheet-row-header:hover {
+  background-color: var(--app-hover-filled);
+  color: var(--app-text-primary);
+}
+
+.sn-sheet-row-header.is-active {
+  background-color: var(--app-accent-soft);
+  color: var(--app-accent);
+  box-shadow: inset -2px 0 0 0 var(--app-accent);
+}
+
+.sn-sheet-row-header.is-full-selected {
+  background-color: var(--app-accent);
+  color: #ffffff;
+  border-color: var(--app-accent);
+}
+
+/* Edge Quick-Add Strips (+ Column on Right, + Row on Bottom) */
+.sn-sheet-add-col-strip {
+  position: absolute;
+  pointer-events: auto;
+  width: 20px;
+  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--app-bg-secondary);
+  border: 1px dashed var(--app-border-strong);
+  color: var(--app-text-muted);
+  opacity: 0.4;
+  cursor: pointer;
+  transition: opacity 130ms ease, background-color 130ms ease, border-color 130ms ease, color 130ms ease;
+}
+
+.sn-sheet-add-col-strip:hover,
+.sn-sheet-add-col-strip:focus-visible {
+  opacity: 1;
+  background-color: var(--app-accent-soft);
+  border-color: var(--app-accent);
+  border-style: solid;
+  color: var(--app-accent);
+}
+
+.sn-sheet-add-row-strip {
+  position: absolute;
+  pointer-events: auto;
+  height: 22px;
+  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 500;
+  background-color: var(--app-bg-secondary);
+  border: 1px dashed var(--app-border-strong);
+  color: var(--app-text-muted);
+  opacity: 0.45;
+  cursor: pointer;
+  transition: opacity 130ms ease, background-color 130ms ease, border-color 130ms ease, color 130ms ease;
+}
+
+.sn-sheet-add-row-strip:hover,
+.sn-sheet-add-row-strip:focus-visible {
+  opacity: 1;
+  background-color: var(--app-accent-soft);
+  border-color: var(--app-accent);
+  border-style: solid;
+  color: var(--app-accent);
+}
+
+/* Active Single Cell Focus Outline (Excel style) */
 .ProseMirror td.sn-cell-active,
 .ProseMirror th.sn-cell-active {
   box-shadow: inset 0 0 0 2px var(--app-accent);
+  z-index: 3;
+}
+
+/* Crisp Rectangular Multi-Cell Selection Perimeter (Excel / Google Sheets style) */
+.ProseMirror td.selectedCell,
+.ProseMirror th.selectedCell {
+  background-color: var(--app-accent-soft) !important;
+}
+
+.ProseMirror td.sn-sel-cell,
+.ProseMirror th.sn-sel-cell {
+  --sn-sel-t: 0 0 0 0 transparent;
+  --sn-sel-b: 0 0 0 0 transparent;
+  --sn-sel-l: 0 0 0 0 transparent;
+  --sn-sel-r: 0 0 0 0 transparent;
+  background-color: var(--app-accent-soft) !important;
+  box-shadow: var(--sn-sel-t), var(--sn-sel-b), var(--sn-sel-l), var(--sn-sel-r);
   z-index: 2;
+}
+
+.ProseMirror td.sn-sel-top,
+.ProseMirror th.sn-sel-top {
+  --sn-sel-t: inset 0 2px 0 0 var(--app-accent);
+}
+
+.ProseMirror td.sn-sel-bottom,
+.ProseMirror th.sn-sel-bottom {
+  --sn-sel-b: inset 0 -2px 0 0 var(--app-accent);
+}
+
+.ProseMirror td.sn-sel-left,
+.ProseMirror th.sn-sel-left {
+  --sn-sel-l: inset 2px 0 0 0 var(--app-accent);
+}
+
+.ProseMirror td.sn-sel-right,
+.ProseMirror th.sn-sel-right {
+  --sn-sel-r: inset -2px 0 0 0 var(--app-accent);
 }
 
 /* Referenced Cells Highlighted when Editing/Viewing a Formula */
@@ -1496,12 +1699,6 @@ ul[data-type="taskList"] li[data-checked="true"] > div {
 .ProseMirror th.sn-cell-ref-highlight {
   background-color: var(--app-accent-soft) !important;
   box-shadow: inset 0 0 0 1.5px var(--app-accent);
-}
-
-/* TipTap Multi-Cell Selection (avoid ::after so it never collides with data-row-label) */
-.ProseMirror td.selectedCell,
-.ProseMirror th.selectedCell {
-  background-color: var(--app-accent-soft) !important;
 }
 
 /* Column Resize Handle */
@@ -1512,7 +1709,7 @@ ul[data-type="taskList"] li[data-checked="true"] > div {
   bottom: -2px;
   width: 4px;
   background-color: var(--app-accent);
-  opacity: 0.7;
+  opacity: 0.75;
   cursor: col-resize;
   z-index: 20;
 }

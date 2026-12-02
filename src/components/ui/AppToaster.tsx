@@ -55,7 +55,7 @@ export function AppToaster({ position = 'top-right' }: AppToasterProps) {
     <div
       aria-live="polite"
       aria-atomic="false"
-      className={`pointer-events-none fixed right-3.5 z-[9999] flex flex-col gap-2.5 w-[356px] max-w-[calc(100vw-28px)] select-none ${
+      className={`pointer-events-none fixed right-3.5 z-[9999] flex flex-col gap-2.5 w-[344px] max-w-[calc(100vw-28px)] select-none ${
         isBottom ? 'bottom-3.5 flex-col-reverse' : 'top-3.5'
       }`}
     >
@@ -67,73 +67,78 @@ export function AppToaster({ position = 'top-right' }: AppToasterProps) {
             <motion.div
               key={item.id}
               layout
-              initial={{ opacity: 0, y: isBottom ? 14 : -18, scale: 0.96 }}
+              initial={{ opacity: 0, y: isBottom ? 14 : -16, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: isBottom ? 10 : -14, scale: 0.95 }}
+              exit={{ opacity: 0, y: isBottom ? 10 : -12, scale: 0.95 }}
               transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
               onMouseEnter={() => pauseToastTimer(item.id)}
               onMouseLeave={() => resumeToastTimer(item.id)}
-              style={{
-                boxShadow:
-                  'inset 0 1px 0 var(--prism-specular, rgba(255,255,255,0.08)), 0 18px 42px -12px rgba(0, 0, 0, 0.55)'
-              }}
-              className={`sn-card pointer-events-auto group relative rounded-2xl border border-[var(--app-border-strong)] bg-[var(--app-bg-overlay)]/90 backdrop-blur-2xl ${
-                isRichCard ? 'p-3.5' : 'px-3.5 py-2.5'
+              className={`sn-card pointer-events-auto group relative rounded-2xl border border-[var(--app-border-strong)] bg-[var(--app-bg-overlay)]/88 backdrop-blur-2xl shadow-[0_12px_32px_-8px_rgba(0,0,0,0.48)] transition-colors duration-150 ${
+                isRichCard ? 'px-3.5 py-3' : 'px-3.5 py-2.5'
               }`}
             >
               {isRichCard ? (
-                /* Rich macOS Card Layout (used for updates & detailed alerts) */
-                <div className="flex flex-col gap-2.5">
-                  <div className="flex items-center gap-2.5">
+                /* macOS Notification Card Layout (matches NotificationCenter) */
+                <>
+                  <button
+                    type="button"
+                    onClick={() => dismissToast(item.id)}
+                    aria-label="Cerrar aviso"
+                    title="Cerrar"
+                    className="opacity-0 group-hover:opacity-100 focus:opacity-100 absolute -top-1.5 -left-1.5 z-20 w-5 h-5 rounded-full bg-[var(--app-bg-secondary)] border border-[var(--app-border-strong)] text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] shadow-md flex items-center justify-center transition cursor-pointer"
+                  >
+                    <X size={10} weight="bold" />
+                  </button>
+
+                  <div className="flex items-start gap-2.5">
                     {item.icon !== null && (
-                      <div className="shrink-0 w-7 h-7 rounded-xl bg-[var(--app-accent-soft)] border border-[var(--app-accent)]/25 flex items-center justify-center">
+                      <div className="shrink-0 mt-0.5 w-7 h-7 rounded-xl bg-black/[0.06] dark:bg-white/[0.07] border border-[var(--app-border)] flex items-center justify-center">
                         {item.icon ?? renderStateIcon(item.state)}
                       </div>
                     )}
 
-                    <div className="min-w-0 flex-1 text-[13px] font-semibold tracking-tight text-[var(--app-text-primary)] leading-snug">
-                      {item.title}
-                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="text-[12.5px] font-semibold text-[var(--app-text-primary)] truncate leading-snug">
+                          {item.title}
+                        </div>
+                        {item.meta && (
+                          <span className="inline-flex items-center gap-1.5 text-[10.5px] text-[var(--app-text-muted)] shrink-0 tabular-nums">
+                            {item.meta}
+                          </span>
+                        )}
+                      </div>
 
-                    <button
-                      type="button"
-                      onClick={() => dismissToast(item.id)}
-                      aria-label="Cerrar aviso"
-                      className="shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition cursor-pointer"
-                    >
-                      <X size={12} weight="bold" />
-                    </button>
-                  </div>
+                      <div className="text-[12px] text-[var(--app-text-secondary)] leading-snug mt-0.5 break-words">
+                        {item.description}
+                      </div>
 
-                  <div className="border-t border-[var(--app-border)]/70 pt-2.5 text-[11.5px] text-[var(--app-text-secondary)] leading-relaxed break-words">
-                    {item.description}
-                  </div>
-
-                  {item.action && (
-                    <div className="flex items-center justify-end gap-2 pt-0.5">
-                      {item.duration === null && (
-                        <button
-                          type="button"
-                          onClick={() => dismissToast(item.id)}
-                          className="px-2.5 py-1 rounded-lg text-[11px] font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] hover:bg-black/[0.05] dark:hover:bg-white/[0.07] transition cursor-pointer"
-                        >
-                          Más tarde
-                        </button>
+                      {item.action && (
+                        <div className="flex items-center justify-end gap-1.5 mt-2.5">
+                          {item.duration === null && (
+                            <button
+                              type="button"
+                              onClick={() => dismissToast(item.id)}
+                              className="px-2.5 py-1 rounded-full text-[11px] font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition cursor-pointer"
+                            >
+                              Más tarde
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              item.action!.onClick()
+                              dismissToast(item.id)
+                            }}
+                            className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-medium bg-[var(--app-accent)] text-white hover:opacity-90 transition cursor-pointer"
+                          >
+                            <span>{item.action.label}</span>
+                          </button>
+                        </div>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          item.action!.onClick()
-                          dismissToast(item.id)
-                        }}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11.5px] font-semibold bg-[var(--app-accent)] text-white hover:opacity-90 shadow-sm transition cursor-pointer"
-                      >
-                        <span>{item.action.label}</span>
-                        <ArrowRight size={12} weight="bold" />
-                      </button>
                     </div>
-                  )}
-                </div>
+                  </div>
+                </>
               ) : (
                 /* Compact macOS Pill Layout (used for quick feedback toasts) */
                 <div className="flex items-center gap-2.5">

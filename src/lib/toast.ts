@@ -17,6 +17,7 @@ export interface ToastAction {
 export interface ToastOptions {
   id?: string | number
   description?: React.ReactNode
+  meta?: React.ReactNode
   duration?: number | null
   position?: ToastPosition
   icon?: React.ReactNode | null
@@ -31,6 +32,7 @@ export interface ToastRecord {
   state: ToastState
   title: React.ReactNode
   description?: React.ReactNode
+  meta?: React.ReactNode
   duration: number | null
   icon?: React.ReactNode | null
   action?: ToastAction
@@ -136,6 +138,7 @@ function pushToast(
     state,
     title: message,
     description: options?.description,
+    meta: options?.meta,
     duration,
     icon: options?.icon,
     action: options?.action,

@@ -714,6 +714,8 @@ class SyncEngine {
         if (allowedPending.length > 0) {
           const payload = allowedPending.map((w: WorkspaceItem) => {
             const clampedUpdated = this.clampTimestamp(w.updatedAt, nowServer)
+            // Preserve external/bot authorship when an admin edits a bot-created note without a user_id
+            const isExternalAuthored = !w.ownerMember && !w.userId && Boolean(w.ownerName || w.createdBy)
             return {
               id: w.id,
               parent_id: w.parentId,
@@ -729,11 +731,11 @@ class SyncEngine {
               is_favorite: w.isFavorite,
               is_deleted: w.isDeleted,
               is_private: Boolean(w.isPrivate),
-              owner_member: w.ownerMember || currentMember.id || 'kevin',
+              owner_member: isExternalAuthored ? null : (w.ownerMember || currentMember.id || null),
               is_public_shared: Boolean(w.isPublicShared),
               share_token: w.shareToken || null,
               share_permission: w.sharePermission || 'view',
-              user_id: isValidUuid(w.userId) ? w.userId : authUserId,
+              user_id: isExternalAuthored ? null : (isValidUuid(w.userId) ? w.userId : authUserId),
               metadata: {
                 tags: w.tags || [],
                 documentMode: w.documentMode,
@@ -1405,7 +1407,14 @@ class SyncEngine {
               isDeleted: Boolean(rw.is_deleted),
               syncStatus: 'synced',
               isPrivate: Boolean(rw.is_private),
-              ownerMember: rw.owner_member || 'kevin',
+              ownerMember:
+                !rw.user_id &&
+                rw.owner_member === 'kevin' &&
+                !meta.ownerName &&
+                Boolean(meta.createdBy) &&
+                !/^kevin\b/i.test(String(meta.createdBy).trim())
+                  ? undefined
+                  : (rw.owner_member || undefined),
               ownerName: meta.ownerName,
               userId: rw.user_id || undefined,
               isPublicShared: Boolean(rw.is_public_shared),
@@ -2146,7 +2155,14 @@ class SyncEngine {
         isDeleted: Boolean(rw.is_deleted),
         syncStatus: 'synced',
         isPrivate: Boolean(rw.is_private),
-        ownerMember: rw.owner_member || 'kevin',
+        ownerMember:
+          !rw.user_id &&
+          rw.owner_member === 'kevin' &&
+          !meta.ownerName &&
+          Boolean(meta.createdBy) &&
+          !/^kevin\b/i.test(String(meta.createdBy).trim())
+            ? undefined
+            : (rw.owner_member || undefined),
         ownerName: meta.ownerName,
         userId: rw.user_id || undefined,
         isPublicShared: Boolean(rw.is_public_shared),

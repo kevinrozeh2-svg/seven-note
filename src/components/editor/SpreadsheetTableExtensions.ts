@@ -1,12 +1,21 @@
 import { Table } from '@tiptap/extension-table'
 import { TableCell } from '@tiptap/extension-table-cell'
 import { TableHeader } from '@tiptap/extension-table-header'
-import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
+import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
+import {
+  CellSelection,
+  TableMap,
+  addColumnAfter,
+  addColumnBefore,
+  addRowAfter,
+  addRowBefore,
+  deleteColumn,
+  deleteRow
+} from '@tiptap/pm/tables'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { Node as PMNode, Mark as PMMark } from '@tiptap/pm/model'
 import type { Editor } from '@tiptap/react'
 import {
-  colIndexToLetter,
   evaluateTableGrid,
   extractFormulaReferences,
   formatCalculatedValue,
@@ -39,6 +48,18 @@ export interface TableCellCoords {
   cellErrorMsg: string | null
 }
 
+export interface SelectionStats {
+  cellCount: number
+  nonEmptyCount: number
+  numericCount: number
+  sum: number
+  avg: number
+  min: number
+  max: number
+  currencySymbol: string | null
+  isPercent: boolean
+}
+
 export interface ActiveTableSnapshot {
   tablePos: number
   rowCount: number
@@ -48,6 +69,17 @@ export interface ActiveTableSnapshot {
   activeCol: number
   activeCellPos: number
   activeCellRef: string
+  selectionRangeRef: string
+  selectedCellCount: number
+  selectedRowStart: number
+  selectedRowEnd: number
+  selectedColStart: number
+  selectedColEnd: number
+  isMultiCellSelection: boolean
+  isFullRowSelected: boolean
+  isFullColSelected: boolean
+  isWholeTableSelected: boolean
+  selectionStats: SelectionStats | null
   activeFormula: string | null
   activeText: string
   activeFormat: CellFormat
@@ -121,7 +153,7 @@ export const SpreadsheetTableHeader = TableHeader.extend({
 })
 
 // ============================================================================
-// Table Structure Extraction Helpers
+// Table Structure & Selection Extraction Helpers
 // ============================================================================
 
 function getCellText(cellNode: PMNode): string {
@@ -216,12 +248,13 @@ function buildGridForEvaluation(
   return { grid, cellMap }
 }
 
-function findEnclosingTableAndCell(
+export function findEnclosingTableAndCell(
   doc: PMNode,
   pos: number
 ): { tablePos: number; tableNode: PMNode; cellPos: number; cellNode: PMNode } | null {
   try {
-    const $pos = doc.resolve(pos)
+    const clampedPos = Math.max(0, Math.min(pos, doc.content.size))
+    const $pos = doc.resolve(clampedPos)
     let tablePos = -1
     let tableNode: PMNode | null = null
     let cellPos = -1
@@ -247,6 +280,158 @@ function findEnclosingTableAndCell(
     // Invalid position
   }
   return null
+}
+
+function getActiveAnchorPos(state: EditorState): number {
+  if (state.selection instanceof CellSelection) {
+    return state.selection.$anchorCell.pos + 1
+  }
+  return state.selection.from
+}
+
+interface ResolvedTableSelection {
+  tablePos: number
+  tableNode: PMNode
+  anchorCellPos: number
+  anchorCell: TableCellCoords
+  selectedCells: TableCellCoords[]
+  rowStart: number
+  rowEnd: number
+  colStart: number
+  colEnd: number
+  rowCount: number
+  colCount: number
+  isMultiCell: boolean
+  isFullRow: boolean
+  isFullCol: boolean
+  isWholeTable: boolean
+}
+
+function resolveTableSelection(state: EditorState): ResolvedTableSelection | null {
+  const anchorProbe = getActiveAnchorPos(state)
+  const active = findEnclosingTableAndCell(state.doc, anchorProbe)
+  if (!active) return null
+
+  const { flat, rowCount, colCount } = extractTableCells(active.tableNode, active.tablePos)
+  const byPos = new Map<number, TableCellCoords>()
+  for (const c of flat) byPos.set(c.pos, c)
+
+  const anchorCell = byPos.get(active.cellPos)
+  if (!anchorCell) return null
+
+  if (state.selection instanceof CellSelection) {
+    const selectedCells: TableCellCoords[] = []
+    state.selection.forEachCell((_node, pos) => {
+      const found = byPos.get(pos)
+      if (found) selectedCells.push(found)
+    })
+
+    if (selectedCells.length > 0) {
+      let rowStart = Infinity
+      let rowEnd = -1
+      let colStart = Infinity
+      let colEnd = -1
+
+      for (const c of selectedCells) {
+        if (c.row < rowStart) rowStart = c.row
+        if (c.row > rowEnd) rowEnd = c.row
+        if (c.col < colStart) colStart = c.col
+        const endC = c.col + c.colspan - 1
+        if (endC > colEnd) colEnd = endC
+      }
+
+      const isFullRow = colStart === 0 && colEnd >= colCount - 1
+      const isFullCol = rowStart === 0 && rowEnd >= rowCount - 1
+      const isWholeTable = isFullRow && isFullCol
+
+      return {
+        tablePos: active.tablePos,
+        tableNode: active.tableNode,
+        anchorCellPos: anchorCell.pos,
+        anchorCell,
+        selectedCells,
+        rowStart,
+        rowEnd,
+        colStart,
+        colEnd,
+        rowCount,
+        colCount,
+        isMultiCell: selectedCells.length > 1 || isFullRow || isFullCol,
+        isFullRow,
+        isFullCol,
+        isWholeTable
+      }
+    }
+  }
+
+  return {
+    tablePos: active.tablePos,
+    tableNode: active.tableNode,
+    anchorCellPos: anchorCell.pos,
+    anchorCell,
+    selectedCells: [anchorCell],
+    rowStart: anchorCell.row,
+    rowEnd: anchorCell.row,
+    colStart: anchorCell.col,
+    colEnd: anchorCell.col + anchorCell.colspan - 1,
+    rowCount,
+    colCount,
+    isMultiCell: false,
+    isFullRow: false,
+    isFullCol: false,
+    isWholeTable: false
+  }
+}
+
+function computeSelectionStats(cells: TableCellCoords[]): SelectionStats | null {
+  if (cells.length < 2) return null
+
+  let nonEmptyCount = 0
+  let numericCount = 0
+  let sum = 0
+  let min = Infinity
+  let max = -Infinity
+  let currencySymbol: string | null = null
+  let percentCount = 0
+
+  for (const c of cells) {
+    if (c.text.length > 0) nonEmptyCount++
+    if (c.cellError) continue
+    const parsed = parseNumericCellValue(c.text)
+    if (parsed.kind === 'number') {
+      numericCount++
+      sum += parsed.value
+      if (parsed.value < min) min = parsed.value
+      if (parsed.value > max) max = parsed.value
+      if (parsed.currencySymbol && !currencySymbol) currencySymbol = parsed.currencySymbol
+      if (parsed.isPercent || c.cellFormat === 'percent') percentCount++
+    }
+  }
+
+  return {
+    cellCount: cells.length,
+    nonEmptyCount,
+    numericCount,
+    sum,
+    avg: numericCount > 0 ? sum / numericCount : 0,
+    min: numericCount > 0 ? min : 0,
+    max: numericCount > 0 ? max : 0,
+    currencySymbol,
+    isPercent: numericCount > 0 && percentCount === numericCount
+  }
+}
+
+/**
+ * Checks if the cursor is inside a list item within a table cell (so Enter behaves as list split).
+ */
+function isInsideListInCell(state: EditorState): boolean {
+  const { $from } = state.selection
+  for (let d = $from.depth; d >= 0; d--) {
+    const name = $from.node(d).type.name
+    if (name === 'tableCell' || name === 'tableHeader') return false
+    if (name === 'listItem' || name === 'taskItem') return true
+  }
+  return false
 }
 
 // ============================================================================
@@ -275,14 +460,14 @@ export const SpreadsheetTable = Table.extend({
       props: {
         decorations(state) {
           const decorations: Decoration[] = []
-          const active = findEnclosingTableAndCell(state.doc, state.selection.from)
+          const sel = resolveTableSelection(state)
           let activeFormulaRefs = new Set<string>()
-          let activeCellPos = active ? active.cellPos : -1
+          const selectedPosSet = new Set<number>(sel ? sel.selectedCells.map((c) => c.pos) : [])
 
           state.doc.descendants((node, pos) => {
             if (node.type.name !== 'table') return true
 
-            const isActiveTable = active?.tablePos === pos
+            const isActiveTable = sel?.tablePos === pos
             const showCoords = isActiveTable && node.attrs.showCoords !== false
             const { rows, flat } = extractTableCells(node, pos)
 
@@ -294,8 +479,8 @@ export const SpreadsheetTable = Table.extend({
               )
             }
 
-            if (isActiveTable && active) {
-              const activeCell = flat.find((c) => c.pos === active.cellPos)
+            if (isActiveTable && sel) {
+              const activeCell = sel.anchorCell
               const formulaSource =
                 activeCell?.formula ||
                 (activeCell?.text.startsWith('=') ? activeCell.text : null)
@@ -311,20 +496,32 @@ export const SpreadsheetTable = Table.extend({
 
               if (showCoords) {
                 attrs['data-cell-ref'] = formatCellRef(cell.col, cell.row)
-                if (cell.row === 0) {
-                  attrs['data-col-label'] = colIndexToLetter(cell.col)
-                }
-                if (cell.col === 0) {
-                  attrs['data-row-label'] = String(cell.row + 1)
-                }
               }
 
-              if (isActiveTable && cell.pos === activeCellPos) {
-                classes.push('sn-cell-active')
+              // Tabular numerals for numbers & formulas
+              if (cell.formula || (cell.text && parseNumericCellValue(cell.text).kind === 'number')) {
+                classes.push('sn-cell-numeric')
               }
 
-              if (isActiveTable && activeFormulaRefs.has(`${cell.row}:${cell.col}`)) {
-                classes.push('sn-cell-ref-highlight')
+              if (isActiveTable && sel) {
+                const isAnchor = cell.pos === sel.anchorCellPos
+                if (isAnchor && !sel.isMultiCell) {
+                  classes.push('sn-cell-active')
+                }
+
+                // Crisp outer perimeter border around any multi-cell / row / col selection
+                if (sel.isMultiCell && selectedPosSet.has(cell.pos)) {
+                  classes.push('sn-sel-cell')
+                  if (cell.row === sel.rowStart) classes.push('sn-sel-top')
+                  if (cell.row === sel.rowEnd) classes.push('sn-sel-bottom')
+                  if (cell.col === sel.colStart) classes.push('sn-sel-left')
+                  if (cell.col + cell.colspan - 1 >= sel.colEnd) classes.push('sn-sel-right')
+                  if (isAnchor) classes.push('sn-sel-anchor')
+                }
+
+                if (activeFormulaRefs.has(`${cell.row}:${cell.col}`)) {
+                  classes.push('sn-cell-ref-highlight')
+                }
               }
 
               if (cell.formula) {
@@ -357,49 +554,222 @@ export const SpreadsheetTable = Table.extend({
         },
 
         handleKeyDown(view, event) {
-          // Pressing Enter inside a cell whose raw text starts with '=' commits the formula immediately
-          if (event.key === 'Enter' && !event.shiftKey) {
-            const active = findEnclosingTableAndCell(view.state.doc, view.state.selection.from)
-            if (active) {
-              const rawText = getCellText(active.cellNode)
-              if (rawText.startsWith('=') && rawText.length > 1) {
-                event.preventDefault()
-                const tr = view.state.tr
-                tr.setNodeMarkup(active.cellPos, undefined, {
-                  ...active.cellNode.attrs,
-                  formula: rawText
-                })
-                view.dispatch(tr)
+          const { state } = view
+          const sel = resolveTableSelection(state)
+          if (!sel) return false
 
-                // Move focus to the cell below if available (Excel behavior)
-                const afterActive = findEnclosingTableAndCell(view.state.doc, view.state.selection.from)
-                if (afterActive) {
-                  const { rows } = extractTableCells(afterActive.tableNode, afterActive.tablePos)
-                  let curRow = -1
-                  let curCol = -1
-                  for (const row of rows) {
-                    const hit = row.find((c) => c.pos === afterActive.cellPos)
-                    if (hit) {
-                      curRow = hit.row
-                      curCol = hit.col
-                      break
-                    }
-                  }
-                  if (curRow >= 0 && curRow + 1 < rows.length) {
+          const isMod = event.ctrlKey || event.metaKey
+
+          // 1. Delete / Backspace on CellSelection -> clear content AND strip formulas cleanly
+          if (
+            state.selection instanceof CellSelection &&
+            (event.key === 'Delete' || event.key === 'Backspace') &&
+            !isMod
+          ) {
+            event.preventDefault()
+            const tr = state.tr
+            const cellPositions: number[] = []
+            state.selection.forEachCell((_node, pos) => cellPositions.push(pos))
+            const anchorPos = state.selection.$anchorCell.pos
+            const headPos = state.selection.$headCell.pos
+
+            // Process in descending order so positions stay valid
+            cellPositions.sort((a, b) => b - a)
+            const paragraphType = state.schema.nodes.paragraph
+
+            for (const pos of cellPositions) {
+              const cellNode = tr.doc.nodeAt(pos)
+              if (!cellNode) continue
+              const emptyPara = paragraphType.create()
+              tr.replaceWith(pos + 1, pos + cellNode.nodeSize - 1, emptyPara)
+              const updatedNode = tr.doc.nodeAt(pos)
+              if (updatedNode) {
+                tr.setNodeMarkup(pos, undefined, {
+                  ...updatedNode.attrs,
+                  formula: null,
+                  cellError: null,
+                  cellErrorMsg: null
+                })
+              }
+            }
+
+            // Preserve the CellSelection after clearing (Excel behavior)
+            try {
+              const mappedAnchor = tr.mapping.map(anchorPos)
+              const mappedHead = tr.mapping.map(headPos)
+              tr.setSelection(CellSelection.create(tr.doc, mappedAnchor, mappedHead))
+            } catch {
+              // Fallback to anchor text selection
+            }
+
+            view.dispatch(tr)
+            return true
+          }
+
+          // 2. Ctrl+Backspace or Ctrl+- when full row(s) or full column(s) selected -> delete rows/cols
+          if (
+            state.selection instanceof CellSelection &&
+            isMod &&
+            (event.key === 'Backspace' || event.key === '-')
+          ) {
+            if (sel.isFullRow && !sel.isFullCol) {
+              event.preventDefault()
+              return deleteRow(state, view.dispatch)
+            }
+            if (sel.isFullCol && !sel.isFullRow) {
+              event.preventDefault()
+              return deleteColumn(state, view.dispatch)
+            }
+          }
+
+          // 3. Escape collapses multi-cell selection back to anchor cell
+          if (event.key === 'Escape' && state.selection instanceof CellSelection) {
+            event.preventDefault()
+            const tr = state.tr.setSelection(
+              TextSelection.near(state.doc.resolve(sel.anchorCellPos + 1))
+            )
+            view.dispatch(tr)
+            return true
+          }
+
+          // 4. Smart Ctrl+A inside a table: cell text -> whole table -> whole document
+          if (isMod && event.key.toLowerCase() === 'a' && !event.shiftKey && !event.altKey) {
+            if (state.selection instanceof CellSelection) {
+              if (sel.isWholeTable) {
+                // Already whole table selected -> let browser/ProseMirror select whole doc
+                return false
+              }
+              event.preventDefault()
+              const map = TableMap.get(sel.tableNode)
+              const tableStart = sel.tablePos + 1
+              const firstPos = tableStart + map.map[0]
+              const lastPos = tableStart + map.map[map.height * map.width - 1]
+              view.dispatch(state.tr.setSelection(CellSelection.create(state.doc, firstPos, lastPos)))
+              return true
+            }
+
+            const cellStart = sel.anchorCellPos + 1
+            const cellEnd = sel.anchorCellPos + sel.anchorCell.node.nodeSize - 1
+            const isAllCellTextSelected =
+              state.selection.from <= cellStart + 1 && state.selection.to >= cellEnd - 1
+
+            if (sel.anchorCell.text.length > 0 && !isAllCellTextSelected) {
+              event.preventDefault()
+              const tr = state.tr.setSelection(TextSelection.create(state.doc, cellStart + 1, cellEnd - 1))
+              view.dispatch(tr)
+              return true
+            }
+
+            // Second press (or empty cell): select whole table
+            event.preventDefault()
+            const map = TableMap.get(sel.tableNode)
+            const tableStart = sel.tablePos + 1
+            const firstPos = tableStart + map.map[0]
+            const lastPos = tableStart + map.map[map.height * map.width - 1]
+            view.dispatch(state.tr.setSelection(CellSelection.create(state.doc, firstPos, lastPos)))
+            return true
+          }
+
+          // 5. Delete/Backspace on single formula cell when all text is selected -> also clear formula attr
+          if (
+            !(state.selection instanceof CellSelection) &&
+            (event.key === 'Delete' || event.key === 'Backspace') &&
+            sel.anchorCell.formula
+          ) {
+            const cellStart = sel.anchorCellPos + 1
+            const cellEnd = sel.anchorCellPos + sel.anchorCell.node.nodeSize - 1
+            const selectsAll =
+              state.selection.from <= cellStart + 1 && state.selection.to >= cellEnd - 1
+            if (selectsAll) {
+              event.preventDefault()
+              const tr = state.tr
+              tr.replaceWith(cellStart, cellEnd, state.schema.nodes.paragraph.create())
+              tr.setNodeMarkup(sel.anchorCellPos, undefined, {
+                ...sel.anchorCell.node.attrs,
+                formula: null,
+                cellError: null,
+                cellErrorMsg: null
+              })
+              tr.setSelection(TextSelection.near(tr.doc.resolve(sel.anchorCellPos + 1)))
+              view.dispatch(tr)
+              return true
+            }
+          }
+
+          // 6. Enter inside a table cell: commit formula or move down like Excel
+          //    (Shift+Enter or Alt+Enter inserts a line break inside the cell)
+          if (event.key === 'Enter' && !event.shiftKey && !event.altKey && !isMod) {
+            if (isInsideListInCell(state)) return false
+
+            // If in CellSelection, collapse and move to the cell below anchor
+            if (state.selection instanceof CellSelection) {
+              event.preventDefault()
+              const { rows } = extractTableCells(sel.tableNode, sel.tablePos)
+              const nextRow = Math.min(sel.anchorCell.row + 1, rows.length - 1)
+              const target =
+                rows[nextRow]?.find((c) => c.col === sel.anchorCell.col) || rows[nextRow]?.[0]
+              if (target) {
+                view.dispatch(
+                  state.tr.setSelection(TextSelection.near(state.doc.resolve(target.pos + 1)))
+                )
+              }
+              return true
+            }
+
+            const rawText = sel.anchorCell.text
+            if (rawText.startsWith('=') && rawText.length > 1) {
+              event.preventDefault()
+              const tr = state.tr.setNodeMarkup(sel.anchorCellPos, undefined, {
+                ...sel.anchorCell.node.attrs,
+                formula: rawText
+              })
+              view.dispatch(tr)
+            } else {
+              event.preventDefault()
+            }
+
+            // Move to the cell below in the same column
+            const afterSel = resolveTableSelection(view.state)
+            if (afterSel) {
+              const { rows } = extractTableCells(afterSel.tableNode, afterSel.tablePos)
+              const curRow = afterSel.anchorCell.row
+              const curCol = afterSel.anchorCell.col
+
+              if (curRow + 1 < rows.length) {
+                const targetCell =
+                  rows[curRow + 1].find((c) => c.col === curCol) || rows[curRow + 1][0]
+                if (targetCell) {
+                  view.dispatch(
+                    view.state.tr.setSelection(
+                      TextSelection.near(view.state.doc.resolve(targetCell.pos + 1))
+                    )
+                  )
+                }
+              } else {
+                // On the last row: if the row has any content, append a new row below and focus same col!
+                const lastRowHasContent = rows[curRow]?.some((c) => c.text.length > 0)
+                if (lastRowHasContent) {
+                  addRowAfter(view.state, view.dispatch)
+                  const nextSel = resolveTableSelection(view.state)
+                  if (nextSel) {
+                    const updated = extractTableCells(nextSel.tableNode, nextSel.tablePos)
                     const targetCell =
-                      rows[curRow + 1].find((c) => c.col === curCol) || rows[curRow + 1][0]
+                      updated.rows[curRow + 1]?.find((c) => c.col === curCol) ||
+                      updated.rows[curRow + 1]?.[0]
                     if (targetCell) {
-                      const nextTr = view.state.tr.setSelection(
-                        TextSelection.near(view.state.doc.resolve(targetCell.pos + 1))
+                      view.dispatch(
+                        view.state.tr.setSelection(
+                          TextSelection.near(view.state.doc.resolve(targetCell.pos + 1))
+                        )
                       )
-                      view.dispatch(nextTr)
                     }
                   }
                 }
-                return true
               }
             }
+            return true
           }
+
           return false
         }
       },
@@ -410,8 +780,8 @@ export const SpreadsheetTable = Table.extend({
         }
 
         const docChanged = transactions.some((t) => t.docChanged)
-        const oldActive = findEnclosingTableAndCell(oldState.doc, oldState.selection.from)
-        const newActive = findEnclosingTableAndCell(newState.doc, newState.selection.from)
+        const oldActive = findEnclosingTableAndCell(oldState.doc, getActiveAnchorPos(oldState))
+        const newActive = findEnclosingTableAndCell(newState.doc, getActiveAnchorPos(newState))
         const leftCell =
           oldActive && (!newActive || oldActive.cellPos !== newActive.cellPos)
 
@@ -424,15 +794,21 @@ export const SpreadsheetTable = Table.extend({
 
         // 1. If the user left a cell whose raw text starts with '=', promote it to a formula!
         if (leftCell && oldActive) {
-          // Map old cellPos into newState if doc also changed
           let mappedPos = oldActive.cellPos
           for (const t of transactions) {
             mappedPos = t.mapping.map(mappedPos)
           }
-          const cellStillHere = findEnclosingTableAndCell(newState.doc, Math.min(mappedPos + 1, newState.doc.content.size))
+          const cellStillHere = findEnclosingTableAndCell(
+            newState.doc,
+            Math.min(mappedPos + 1, newState.doc.content.size)
+          )
           if (cellStillHere && cellStillHere.cellPos === mappedPos) {
             const rawText = getCellText(cellStillHere.cellNode)
-            if (rawText.startsWith('=') && rawText.length > 1 && cellStillHere.cellNode.attrs.formula !== rawText) {
+            if (
+              rawText.startsWith('=') &&
+              rawText.length > 1 &&
+              cellStillHere.cellNode.attrs.formula !== rawText
+            ) {
               tr.setNodeMarkup(cellStillHere.cellPos, undefined, {
                 ...cellStillHere.cellNode.attrs,
                 formula: rawText
@@ -447,32 +823,19 @@ export const SpreadsheetTable = Table.extend({
         if (docChanged && newActive) {
           const curCell = newActive.cellNode
           if (curCell.attrs.formula) {
-            // Check if the user actually typed inside this cell vs an external update
             const oldCellText = oldActive ? getCellText(oldActive.cellNode) : null
             const newCellText = getCellText(curCell)
             const formulaAttrChanged =
               oldActive && oldActive.cellNode.attrs.formula !== curCell.attrs.formula
 
             if (!formulaAttrChanged && oldActive && oldCellText !== newCellText) {
-              if (newCellText.startsWith('=')) {
-                // User started typing a new formula inline; clear old formula until Enter/blur
-                tr.setNodeMarkup(newActive.cellPos, undefined, {
-                  ...curCell.attrs,
-                  formula: null,
-                  cellError: null,
-                  cellErrorMsg: null
-                })
-                modified = true
-              } else {
-                // User overwrote formula cell with plain text/number
-                tr.setNodeMarkup(newActive.cellPos, undefined, {
-                  ...curCell.attrs,
-                  formula: null,
-                  cellError: null,
-                  cellErrorMsg: null
-                })
-                modified = true
-              }
+              tr.setNodeMarkup(newActive.cellPos, undefined, {
+                ...curCell.attrs,
+                formula: null,
+                cellError: null,
+                cellErrorMsg: null
+              })
+              modified = true
             }
           }
         }
@@ -504,7 +867,6 @@ export const SpreadsheetTable = Table.extend({
               if (!cellCoords) continue
 
               if (!evalCell.isFormula) {
-                // Clear stale error attributes on non-formula cells
                 if (cellCoords.cellError || cellCoords.cellErrorMsg) {
                   updates.push({
                     cellPos: cellCoords.pos,
@@ -541,7 +903,6 @@ export const SpreadsheetTable = Table.extend({
           return null
         }
 
-        // Apply updates in descending position order so positions never shift
         updates.sort((a, b) => b.cellPos - a.cellPos)
         const schema = newState.schema
 
@@ -588,19 +949,16 @@ export const SpreadsheetTable = Table.extend({
 })
 
 // ============================================================================
-// High-Level Table Inspection & Manipulation Commands (for Formula Bar & Toolbar)
+// High-Level Table Inspection & Manipulation Commands
 // ============================================================================
 
 export function getActiveTableSnapshot(editor: Editor | null): ActiveTableSnapshot | null {
   if (!editor || !editor.isActive('table')) return null
 
-  const active = findEnclosingTableAndCell(editor.state.doc, editor.state.selection.from)
-  if (!active) return null
+  const sel = resolveTableSelection(editor.state)
+  if (!sel) return null
 
-  const { rows, flat, rowCount, colCount } = extractTableCells(active.tableNode, active.tablePos)
-  const activeCell = flat.find((c) => c.pos === active.cellPos)
-  if (!activeCell) return null
-
+  const { rows, flat, rowCount, colCount } = extractTableCells(sel.tableNode, sel.tablePos)
   const { grid } = buildGridForEvaluation(rows, colCount)
   const evalResult = evaluateTableGrid(grid)
 
@@ -608,16 +966,38 @@ export function getActiveTableSnapshot(editor: Editor | null): ActiveTableSnapsh
     rows.length > 0 && rows[0].every((c) => c.node.type.name === 'tableHeader')
 
   const formulaCount = flat.filter((c) => Boolean(c.formula)).length
+  const activeCell = sel.anchorCell
+  const activeCellRef = formatCellRef(activeCell.col, activeCell.row)
+
+  const rangeStartRef = formatCellRef(sel.colStart, sel.rowStart)
+  const rangeEndRef = formatCellRef(sel.colEnd, sel.rowEnd)
+  const selectionRangeRef =
+    sel.isMultiCell && rangeStartRef !== rangeEndRef
+      ? `${rangeStartRef}:${rangeEndRef}`
+      : activeCellRef
+
+  const selectionStats = computeSelectionStats(sel.selectedCells)
 
   return {
-    tablePos: active.tablePos,
+    tablePos: sel.tablePos,
     rowCount,
     colCount,
-    showCoords: active.tableNode.attrs.showCoords !== false,
+    showCoords: sel.tableNode.attrs.showCoords !== false,
     activeRow: activeCell.row,
     activeCol: activeCell.col,
     activeCellPos: activeCell.pos,
-    activeCellRef: formatCellRef(activeCell.col, activeCell.row),
+    activeCellRef,
+    selectionRangeRef,
+    selectedCellCount: sel.selectedCells.length,
+    selectedRowStart: sel.rowStart,
+    selectedRowEnd: sel.rowEnd,
+    selectedColStart: sel.colStart,
+    selectedColEnd: sel.colEnd,
+    isMultiCellSelection: sel.isMultiCell,
+    isFullRowSelected: sel.isFullRow,
+    isFullColSelected: sel.isFullCol,
+    isWholeTableSelected: sel.isWholeTable,
+    selectionStats,
     activeFormula: activeCell.formula,
     activeText: activeCell.text,
     activeFormat: activeCell.cellFormat,
@@ -631,8 +1011,232 @@ export function getActiveTableSnapshot(editor: Editor | null): ActiveTableSnapsh
   }
 }
 
+// ============================================================================
+// Excel-Style Row / Column / Table Selection Commands
+// ============================================================================
+
+export function selectTableRow(
+  editor: Editor,
+  rowIndex: number,
+  extendFromRow?: number
+): boolean {
+  const sel = resolveTableSelection(editor.state)
+  if (!sel) return false
+
+  const map = TableMap.get(sel.tableNode)
+  const r1 = Math.max(0, Math.min(extendFromRow ?? rowIndex, map.height - 1))
+  const r2 = Math.max(0, Math.min(rowIndex, map.height - 1))
+  const startR = Math.min(r1, r2)
+  const endR = Math.max(r1, r2)
+
+  const tableStart = sel.tablePos + 1
+  const anchorPos = tableStart + map.map[startR * map.width]
+  const headPos = tableStart + map.map[endR * map.width + (map.width - 1)]
+
+  const tr = editor.state.tr.setSelection(CellSelection.create(editor.state.doc, anchorPos, headPos))
+  editor.view.dispatch(tr)
+  editor.commands.focus()
+  return true
+}
+
+export function selectTableColumn(
+  editor: Editor,
+  colIndex: number,
+  extendFromCol?: number
+): boolean {
+  const sel = resolveTableSelection(editor.state)
+  if (!sel) return false
+
+  const map = TableMap.get(sel.tableNode)
+  const c1 = Math.max(0, Math.min(extendFromCol ?? colIndex, map.width - 1))
+  const c2 = Math.max(0, Math.min(colIndex, map.width - 1))
+  const startC = Math.min(c1, c2)
+  const endC = Math.max(c1, c2)
+
+  const tableStart = sel.tablePos + 1
+  const anchorPos = tableStart + map.map[startC]
+  const headPos = tableStart + map.map[(map.height - 1) * map.width + endC]
+
+  const tr = editor.state.tr.setSelection(CellSelection.create(editor.state.doc, anchorPos, headPos))
+  editor.view.dispatch(tr)
+  editor.commands.focus()
+  return true
+}
+
+export function selectWholeTable(editor: Editor): boolean {
+  const sel = resolveTableSelection(editor.state)
+  if (!sel) return false
+
+  const map = TableMap.get(sel.tableNode)
+  const tableStart = sel.tablePos + 1
+  const anchorPos = tableStart + map.map[0]
+  const headPos = tableStart + map.map[map.height * map.width - 1]
+
+  const tr = editor.state.tr.setSelection(CellSelection.create(editor.state.doc, anchorPos, headPos))
+  editor.view.dispatch(tr)
+  editor.commands.focus()
+  return true
+}
+
+/**
+ * Clears text content AND formulas/errors of all currently selected cells (or active cell).
+ */
+export function clearSelectedCellsContent(editor: Editor): boolean {
+  const sel = resolveTableSelection(editor.state)
+  if (!sel) return false
+
+  const { state, view } = editor
+  const tr = state.tr
+  const paragraphType = state.schema.nodes.paragraph
+
+  const targets = [...sel.selectedCells].sort((a, b) => b.pos - a.pos)
+  const cellSel = state.selection instanceof CellSelection ? state.selection : null
+  const anchorCellPos = cellSel ? cellSel.$anchorCell.pos : sel.anchorCellPos
+  const headCellPos = cellSel ? cellSel.$headCell.pos : sel.anchorCellPos
+
+  for (const cell of targets) {
+    const currentNode = tr.doc.nodeAt(cell.pos)
+    if (!currentNode) continue
+    tr.replaceWith(cell.pos + 1, cell.pos + currentNode.nodeSize - 1, paragraphType.create())
+    const updatedNode = tr.doc.nodeAt(cell.pos)
+    if (updatedNode) {
+      tr.setNodeMarkup(cell.pos, undefined, {
+        ...updatedNode.attrs,
+        formula: null,
+        cellError: null,
+        cellErrorMsg: null
+      })
+    }
+  }
+
+  if (cellSel) {
+    try {
+      tr.setSelection(
+        CellSelection.create(tr.doc, tr.mapping.map(anchorCellPos), tr.mapping.map(headCellPos))
+      )
+    } catch {
+      // Fallback
+    }
+  } else {
+    tr.setSelection(TextSelection.near(tr.doc.resolve(tr.mapping.map(anchorCellPos) + 1)))
+  }
+
+  view.dispatch(tr)
+  editor.commands.focus()
+  return true
+}
+
+/**
+ * Clears visual formatting (background tint, alignment, number format) across all selected cells.
+ */
+export function clearSelectedCellsFormatting(editor: Editor): boolean {
+  const sel = resolveTableSelection(editor.state)
+  if (!sel) return false
+
+  const { state, view } = editor
+  const tr = state.tr
+
+  for (const cell of sel.selectedCells) {
+    const currentNode = tr.doc.nodeAt(cell.pos)
+    if (!currentNode) continue
+    tr.setNodeMarkup(cell.pos, undefined, {
+      ...currentNode.attrs,
+      cellFormat: 'auto',
+      cellBg: null,
+      cellAlign: null
+    })
+  }
+
+  view.dispatch(tr)
+  editor.commands.focus()
+  return true
+}
+
+// ============================================================================
+// Direct Row & Column Insert / Delete / Move Helpers
+// ============================================================================
+
+export function insertTableRowAt(
+  editor: Editor,
+  rowIndex: number,
+  position: 'before' | 'after'
+): boolean {
+  if (!focusTableCell(editor, rowIndex, 0)) return false
+  const cmd = position === 'before' ? addRowBefore : addRowAfter
+  const ok = cmd(editor.state, editor.view.dispatch)
+  if (ok) {
+    const targetRow = position === 'before' ? rowIndex : rowIndex + 1
+    focusTableCell(editor, targetRow, 0)
+  }
+  return ok
+}
+
+export function insertTableColumnAt(
+  editor: Editor,
+  colIndex: number,
+  position: 'before' | 'after'
+): boolean {
+  if (!focusTableCell(editor, 0, colIndex)) return false
+  const cmd = position === 'before' ? addColumnBefore : addColumnAfter
+  const ok = cmd(editor.state, editor.view.dispatch)
+  if (ok) {
+    const targetCol = position === 'before' ? colIndex : colIndex + 1
+    focusTableCell(editor, 0, targetCol)
+  }
+  return ok
+}
+
+export function deleteTableRows(editor: Editor, rowIndex?: number): boolean {
+  const sel = resolveTableSelection(editor.state)
+  if (!sel) return false
+
+  // If targeting a specific row outside the current multi-row selection, focus that row first
+  if (
+    typeof rowIndex === 'number' &&
+    !(sel.isMultiCell && rowIndex >= sel.rowStart && rowIndex <= sel.rowEnd)
+  ) {
+    focusTableCell(editor, rowIndex, 0)
+  }
+
+  const afterSel = resolveTableSelection(editor.state)
+  if (!afterSel) return false
+
+  const rowsToDelete = afterSel.rowEnd - afterSel.rowStart + 1
+  if (rowsToDelete >= afterSel.rowCount) {
+    return editor.chain().focus().deleteTable().run()
+  }
+
+  return deleteRow(editor.state, editor.view.dispatch)
+}
+
+export function deleteTableColumns(editor: Editor, colIndex?: number): boolean {
+  const sel = resolveTableSelection(editor.state)
+  if (!sel) return false
+
+  if (
+    typeof colIndex === 'number' &&
+    !(sel.isMultiCell && colIndex >= sel.colStart && colIndex <= sel.colEnd)
+  ) {
+    focusTableCell(editor, 0, colIndex)
+  }
+
+  const afterSel = resolveTableSelection(editor.state)
+  if (!afterSel) return false
+
+  const colsToDelete = afterSel.colEnd - afterSel.colStart + 1
+  if (colsToDelete >= afterSel.colCount) {
+    return editor.chain().focus().deleteTable().run()
+  }
+
+  return deleteColumn(editor.state, editor.view.dispatch)
+}
+
+// ============================================================================
+// Cell Value, Formula & Batch Attribute Updates
+// ============================================================================
+
 export function applyCellFormulaOrValue(editor: Editor, input: string): boolean {
-  const active = findEnclosingTableAndCell(editor.state.doc, editor.state.selection.from)
+  const active = findEnclosingTableAndCell(editor.state.doc, getActiveAnchorPos(editor.state))
   if (!active) return false
 
   const trimmed = input.trim()
@@ -648,7 +1252,6 @@ export function applyCellFormulaOrValue(editor: Editor, input: string): boolean 
     return true
   }
 
-  // Plain value: clear formula and set cell text
   const marks = getFirstTextMarks(active.cellNode)
   const paragraph = state.schema.nodes.paragraph.create(
     null,
@@ -665,6 +1268,10 @@ export function applyCellFormulaOrValue(editor: Editor, input: string): boolean 
   return true
 }
 
+/**
+ * Updates cellFormat / cellBg / cellAlign across ALL selected cells in a CellSelection
+ * (or the single active cell), preserving selection and reformatting numeric text immediately.
+ */
 export function updateActiveCellAttrs(
   editor: Editor,
   attrs: Partial<{
@@ -673,56 +1280,79 @@ export function updateActiveCellAttrs(
     cellAlign: CellAlignKey | null
   }>
 ): boolean {
-  const active = findEnclosingTableAndCell(editor.state.doc, editor.state.selection.from)
-  if (!active) return false
+  const sel = resolveTableSelection(editor.state)
+  if (!sel) return false
 
   const { state, view } = editor
   const tr = state.tr
-  const hasFormula = Boolean(active.cellNode.attrs.formula)
+  const cellSel = state.selection instanceof CellSelection ? state.selection : null
+  const anchorCellPos = cellSel ? cellSel.$anchorCell.pos : sel.anchorCellPos
+  const headCellPos = cellSel ? cellSel.$headCell.pos : sel.anchorCellPos
 
-  // If changing format on a non-formula numeric cell, reformat its visible text immediately
-  if (attrs.cellFormat && !hasFormula) {
-    const rawText = getCellText(active.cellNode)
-    const parsed = parseNumericCellValue(rawText)
-    if (parsed.kind === 'number') {
-      let formatted: string | null = null
-      if (attrs.cellFormat === 'percent') {
-        // Smart percent: "15" -> "15%", "0.15" -> "15%", "15%" -> "15%"
-        const pctRatio = parsed.isPercent
-          ? parsed.value
-          : Math.abs(parsed.value) >= 1
-            ? parsed.value / 100
-            : parsed.value
-        formatted = formatCalculatedValue(pctRatio, 'percent')
-      } else if (attrs.cellFormat === 'currency') {
-        const val = parsed.isPercent ? parsed.value * 100 : parsed.value
-        formatted = formatCalculatedValue(val, 'currency', parsed.currencySymbol || '$')
-      } else if (attrs.cellFormat === 'number') {
-        const val = parsed.isPercent ? parsed.value * 100 : parsed.value
-        formatted = formatCalculatedValue(val, 'number')
-      }
+  // Process in descending position order so text replacements never invalidate earlier positions
+  const targets = [...sel.selectedCells].sort((a, b) => b.pos - a.pos)
 
-      if (formatted !== null && formatted !== rawText) {
-        const marks = getFirstTextMarks(active.cellNode)
-        const paragraph = state.schema.nodes.paragraph.create(
-          null,
-          [state.schema.text(formatted, marks)]
-        )
-        tr.replaceWith(active.cellPos + 1, active.cellPos + active.cellNode.nodeSize - 1, paragraph)
+  for (const cell of targets) {
+    const currentNode = tr.doc.nodeAt(cell.pos)
+    if (!currentNode) continue
+    const hasFormula = Boolean(currentNode.attrs.formula)
+
+    if (attrs.cellFormat && !hasFormula) {
+      const rawText = getCellText(currentNode)
+      const parsed = parseNumericCellValue(rawText)
+      if (parsed.kind === 'number') {
+        let formatted: string | null = null
+        if (attrs.cellFormat === 'percent') {
+          const pctRatio = parsed.isPercent
+            ? parsed.value
+            : Math.abs(parsed.value) >= 1
+              ? parsed.value / 100
+              : parsed.value
+          formatted = formatCalculatedValue(pctRatio, 'percent')
+        } else if (attrs.cellFormat === 'currency') {
+          const val = parsed.isPercent ? parsed.value * 100 : parsed.value
+          formatted = formatCalculatedValue(val, 'currency', parsed.currencySymbol || '$')
+        } else if (attrs.cellFormat === 'number') {
+          const val = parsed.isPercent ? parsed.value * 100 : parsed.value
+          formatted = formatCalculatedValue(val, 'number')
+        }
+
+        if (formatted !== null && formatted !== rawText) {
+          const marks = getFirstTextMarks(currentNode)
+          const paragraph = state.schema.nodes.paragraph.create(
+            null,
+            [state.schema.text(formatted, marks)]
+          )
+          tr.replaceWith(cell.pos + 1, cell.pos + currentNode.nodeSize - 1, paragraph)
+        }
       }
+    }
+
+    const updatedNode = tr.doc.nodeAt(cell.pos)
+    if (updatedNode) {
+      tr.setNodeMarkup(cell.pos, undefined, {
+        ...updatedNode.attrs,
+        ...attrs
+      })
     }
   }
 
-  tr.setNodeMarkup(active.cellPos, undefined, {
-    ...active.cellNode.attrs,
-    ...attrs
-  })
+  if (cellSel) {
+    try {
+      tr.setSelection(
+        CellSelection.create(tr.doc, tr.mapping.map(anchorCellPos), tr.mapping.map(headCellPos))
+      )
+    } catch {
+      // Fallback
+    }
+  }
+
   view.dispatch(tr)
   return true
 }
 
 export function toggleTableCoords(editor: Editor): boolean {
-  const active = findEnclosingTableAndCell(editor.state.doc, editor.state.selection.from)
+  const active = findEnclosingTableAndCell(editor.state.doc, getActiveAnchorPos(editor.state))
   if (!active) return false
 
   const current = active.tableNode.attrs.showCoords !== false
@@ -735,11 +1365,12 @@ export function toggleTableCoords(editor: Editor): boolean {
 }
 
 export function focusTableCell(editor: Editor, targetRow: number, targetCol: number): boolean {
-  const active = findEnclosingTableAndCell(editor.state.doc, editor.state.selection.from)
+  const active = findEnclosingTableAndCell(editor.state.doc, getActiveAnchorPos(editor.state))
   if (!active) return false
 
   const { rows } = extractTableCells(active.tableNode, active.tablePos)
-  const rowCells = rows[targetRow]
+  const clampedRow = Math.max(0, Math.min(targetRow, rows.length - 1))
+  const rowCells = rows[clampedRow]
   if (!rowCells) return false
 
   const cell = rowCells.find((c) => c.col === targetCol) || rowCells[0]
@@ -761,14 +1392,13 @@ export function insertQuickFormula(
   editor: Editor,
   fnName: 'SUM' | 'AVERAGE' | 'PRODUCT' | 'MIN' | 'MAX'
 ): string | null {
-  const active = findEnclosingTableAndCell(editor.state.doc, editor.state.selection.from)
+  const active = findEnclosingTableAndCell(editor.state.doc, getActiveAnchorPos(editor.state))
   if (!active) return null
 
   const { rows } = extractTableCells(active.tableNode, active.tablePos)
   const curCell = rows.flat().find((c) => c.pos === active.cellPos)
   if (!curCell) return null
 
-  // 1. Look upwards in the same column for numeric cells
   const aboveRows: number[] = []
   for (let r = curCell.row - 1; r >= 0; r--) {
     const candidate = rows[r]?.find((c) => c.col === curCell.col)
@@ -788,7 +1418,6 @@ export function insertQuickFormula(
     const endRef = formatCellRef(curCell.col, aboveRows[aboveRows.length - 1])
     rangeStr = startRef === endRef ? startRef : `${startRef}:${endRef}`
   } else {
-    // 2. Otherwise look left in the same row for numeric cells
     const leftCols: number[] = []
     for (let c = curCell.col - 1; c >= 0; c--) {
       const candidate = rows[curCell.row]?.find((x) => x.col === c)
@@ -817,7 +1446,7 @@ export function insertQuickFormula(
  * =SUM(...) formulas automatically for every numeric/percentage column.
  */
 export function addAutoTotalRow(editor: Editor): boolean {
-  const active = findEnclosingTableAndCell(editor.state.doc, editor.state.selection.from)
+  const active = findEnclosingTableAndCell(editor.state.doc, getActiveAnchorPos(editor.state))
   if (!active) return false
 
   const { rows, rowCount, colCount } = extractTableCells(active.tableNode, active.tablePos)
@@ -851,7 +1480,10 @@ export function addAutoTotalRow(editor: Editor): boolean {
 
     const headerText = (rows[0]?.find((x) => x.col === c)?.text || '').trim().toLowerCase()
     const isPercentCol =
-      percentCount > 0 || headerText === '%' || headerText.includes('%') || headerText.includes('porcentaje')
+      percentCount > 0 ||
+      headerText === '%' ||
+      headerText.includes('%') ||
+      headerText.includes('porcentaje')
 
     if (c === 0 && numericCount === 0) {
       const textNode = schema.text('Total', boldMark ? [boldMark] : [])
@@ -883,18 +1515,18 @@ export function addAutoTotalRow(editor: Editor): boolean {
 }
 
 /**
- * Moves the currently selected row up or down within the table.
+ * Moves the currently selected row (or specified rowIndex) up or down within the table.
  */
-export function moveTableRow(editor: Editor, direction: 'up' | 'down'): boolean {
-  const active = findEnclosingTableAndCell(editor.state.doc, editor.state.selection.from)
-  if (!active) return false
+export function moveTableRow(
+  editor: Editor,
+  direction: 'up' | 'down',
+  explicitRowIndex?: number
+): boolean {
+  const sel = resolveTableSelection(editor.state)
+  if (!sel) return false
 
-  const tableNode = active.tableNode
-  const { rows } = extractTableCells(tableNode, active.tablePos)
-  const curCell = rows.flat().find((c) => c.pos === active.cellPos)
-  if (!curCell) return false
-
-  const rowIdx = curCell.row
+  const tableNode = sel.tableNode
+  const rowIdx = typeof explicitRowIndex === 'number' ? explicitRowIndex : sel.anchorCell.row
   const targetIdx = direction === 'up' ? rowIdx - 1 : rowIdx + 1
   if (targetIdx < 0 || targetIdx >= tableNode.childCount) return false
 
@@ -907,34 +1539,34 @@ export function moveTableRow(editor: Editor, direction: 'up' | 'down'): boolean 
 
   const newTable = tableNode.type.create(tableNode.attrs, rowNodes)
   const tr = editor.state.tr.replaceWith(
-    active.tablePos,
-    active.tablePos + tableNode.nodeSize,
+    sel.tablePos,
+    sel.tablePos + tableNode.nodeSize,
     newTable
   )
   editor.view.dispatch(tr)
 
-  // Keep cursor on the moved row
-  focusTableCell(editor, targetIdx, curCell.col)
+  if (sel.isFullRow) {
+    selectTableRow(editor, targetIdx)
+  } else {
+    focusTableCell(editor, targetIdx, sel.anchorCell.col)
+  }
   return true
 }
 
 /**
- * Duplicates the currently selected row directly below it.
+ * Duplicates the currently selected row (or specified rowIndex) directly below it.
  */
-export function duplicateTableRow(editor: Editor): boolean {
-  const active = findEnclosingTableAndCell(editor.state.doc, editor.state.selection.from)
-  if (!active) return false
+export function duplicateTableRow(editor: Editor, explicitRowIndex?: number): boolean {
+  const sel = resolveTableSelection(editor.state)
+  if (!sel) return false
 
-  const tableNode = active.tableNode
-  const { rows } = extractTableCells(tableNode, active.tablePos)
-  const curCell = rows.flat().find((c) => c.pos === active.cellPos)
-  if (!curCell) return false
+  const tableNode = sel.tableNode
+  const rowIdx = typeof explicitRowIndex === 'number' ? explicitRowIndex : sel.anchorCell.row
 
   const rowNodes: PMNode[] = []
   for (let r = 0; r < tableNode.childCount; r++) {
     rowNodes.push(tableNode.child(r))
-    if (r === curCell.row) {
-      // Clone row (if header row, convert cloned cells to regular tableCell)
+    if (r === rowIdx) {
       const srcRow = tableNode.child(r)
       const clonedCells: PMNode[] = []
       for (let i = 0; i < srcRow.childCount; i++) {
@@ -951,32 +1583,32 @@ export function duplicateTableRow(editor: Editor): boolean {
 
   const newTable = tableNode.type.create(tableNode.attrs, rowNodes)
   const tr = editor.state.tr.replaceWith(
-    active.tablePos,
-    active.tablePos + tableNode.nodeSize,
+    sel.tablePos,
+    sel.tablePos + tableNode.nodeSize,
     newTable
   )
   editor.view.dispatch(tr)
-  focusTableCell(editor, curCell.row + 1, curCell.col)
+  focusTableCell(editor, rowIdx + 1, sel.anchorCell.col)
   return true
 }
 
 /**
- * Moves the currently selected column left or right (when no merged cells block it).
+ * Moves the currently selected column (or specified colIndex) left or right.
  */
-export function moveTableColumn(editor: Editor, direction: 'left' | 'right'): boolean {
-  const active = findEnclosingTableAndCell(editor.state.doc, editor.state.selection.from)
-  if (!active) return false
+export function moveTableColumn(
+  editor: Editor,
+  direction: 'left' | 'right',
+  explicitColIndex?: number
+): boolean {
+  const sel = resolveTableSelection(editor.state)
+  if (!sel) return false
 
-  const tableNode = active.tableNode
-  const { rows, colCount } = extractTableCells(tableNode, active.tablePos)
-  const curCell = rows.flat().find((c) => c.pos === active.cellPos)
-  if (!curCell) return false
-
-  const colIdx = curCell.col
+  const tableNode = sel.tableNode
+  const { colCount } = extractTableCells(tableNode, sel.tablePos)
+  const colIdx = typeof explicitColIndex === 'number' ? explicitColIndex : sel.anchorCell.col
   const targetIdx = direction === 'left' ? colIdx - 1 : colIdx + 1
   if (targetIdx < 0 || targetIdx >= colCount) return false
 
-  // Ensure uniform column structure (no colspan/rowspan)
   for (let r = 0; r < tableNode.childCount; r++) {
     const rowNode = tableNode.child(r)
     if (rowNode.childCount !== colCount) return false
@@ -996,36 +1628,41 @@ export function moveTableColumn(editor: Editor, direction: 'left' | 'right'): bo
 
   const newTable = tableNode.type.create(tableNode.attrs, newRows)
   const tr = editor.state.tr.replaceWith(
-    active.tablePos,
-    active.tablePos + tableNode.nodeSize,
+    sel.tablePos,
+    sel.tablePos + tableNode.nodeSize,
     newTable
   )
   editor.view.dispatch(tr)
-  focusTableCell(editor, curCell.row, targetIdx)
+
+  if (sel.isFullCol) {
+    selectTableColumn(editor, targetIdx)
+  } else {
+    focusTableCell(editor, sel.anchorCell.row, targetIdx)
+  }
   return true
 }
 
 /**
- * Sorts table body rows by the currently selected column (numerically if numeric, otherwise alphabetically).
- * Automatically preserves the header row at top and any "Total" summary row at bottom!
+ * Sorts table body rows by the currently selected column (or explicitColIndex).
+ * Automatically preserves the header row at top and any "Total" summary row at bottom.
  */
-export function sortTableByColumn(editor: Editor, direction: 'asc' | 'desc'): boolean {
-  const active = findEnclosingTableAndCell(editor.state.doc, editor.state.selection.from)
-  if (!active) return false
+export function sortTableByColumn(
+  editor: Editor,
+  direction: 'asc' | 'desc',
+  explicitColIndex?: number
+): boolean {
+  const sel = resolveTableSelection(editor.state)
+  if (!sel) return false
 
-  const tableNode = active.tableNode
-  const { rows } = extractTableCells(tableNode, active.tablePos)
-  const curCell = rows.flat().find((c) => c.pos === active.cellPos)
-  if (!curCell) return false
-
-  const colIdx = curCell.col
+  const tableNode = sel.tableNode
+  const { rows } = extractTableCells(tableNode, sel.tablePos)
+  const colIdx = typeof explicitColIndex === 'number' ? explicitColIndex : sel.anchorCell.col
   const totalRows = tableNode.childCount
   if (totalRows <= 1) return false
 
   const hasHeader = rows[0].every((c) => c.node.type.name === 'tableHeader')
   const startIdx = hasHeader ? 1 : 0
 
-  // Detect if last row is a "Total" / summary row so it stays pinned at the bottom
   const lastRowFirstText = (rows[totalRows - 1]?.[0]?.text || '').toLowerCase()
   const lastRowHasSum = rows[totalRows - 1]?.some((c) =>
     /^=(sum|suma|total)/i.test(c.formula || '')
@@ -1064,8 +1701,8 @@ export function sortTableByColumn(editor: Editor, direction: 'asc' | 'desc'): bo
 
   const newTable = tableNode.type.create(tableNode.attrs, newRows)
   const tr = editor.state.tr.replaceWith(
-    active.tablePos,
-    active.tablePos + tableNode.nodeSize,
+    sel.tablePos,
+    sel.tablePos + tableNode.nodeSize,
     newTable
   )
   editor.view.dispatch(tr)

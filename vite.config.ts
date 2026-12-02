@@ -62,7 +62,7 @@ function readReleaseNotesPayload() {
 
   const commitCount = runGitSafe('git rev-list --count HEAD')
   const shortSha = runGitSafe('git rev-parse --short HEAD')
-  const rawLog = runGitSafe('git log -n 4 --no-merges --pretty=format:%s')
+  const rawLog = runGitSafe('git log -n 1 --no-merges --pretty=format:%s')
 
   const commitNotes = rawLog
     ? rawLog
