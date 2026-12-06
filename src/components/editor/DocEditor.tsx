@@ -379,8 +379,6 @@ export function DocEditor({
     setTempBannerSubtitle(workspace.coverBannerSubtitle || 'SUB-PROJECTS')
   }, [workspace.coverBannerTitle, workspace.coverBannerSubtitle])
   const [isBodyEmojiPickerOpen, setIsBodyEmojiPickerOpen] = useState(false)
-  const [isInfoExpanded, setIsInfoExpanded] = useState(workspace.isInformationOpen ?? false)
-  const [infoText, setInfoText] = useState(workspace.informationContent || '')
   const [liveDocHtml, setLiveDocHtml] = useState<string>(workspace.docContent || '')
   const [showBiDirectional, setShowBiDirectional] = useState<boolean>(
     workspace.biDirectionalLinksVisible ?? true
@@ -1077,8 +1075,6 @@ export function DocEditor({
         editor.commands.setContent(workspace.docContent || '<p></p>', { emitUpdate: false })
         setLiveDocHtml(workspace.docContent || '')
       }
-      setInfoText(workspace.informationContent || '')
-      setIsInfoExpanded(workspace.isInformationOpen ?? false)
       const hasExplicitToggle = typeof workspace.biDirectionalLinksVisible === 'boolean'
       setBiDirectionalExplicitlySet(hasExplicitToggle)
       setShowBiDirectional(hasExplicitToggle ? Boolean(workspace.biDirectionalLinksVisible) : true)
@@ -1088,8 +1084,6 @@ export function DocEditor({
   }, [
     workspace.id,
     workspace.docContent,
-    workspace.informationContent,
-    workspace.isInformationOpen,
     workspace.biDirectionalLinksVisible,
     workspace.databaseData,
     editor
@@ -1228,29 +1222,6 @@ export function DocEditor({
       syncStatus: 'pending'
     })
     syncEngine.scheduleSync(1000)
-  }
-
-  // Toggle "Información" section
-  const handleToggleInfo = async () => {
-    const nextState = !isInfoExpanded
-    setIsInfoExpanded(nextState)
-    await db.workspaces.update(workspace.id, {
-      isInformationOpen: nextState,
-      updatedAt: Date.now(),
-      syncStatus: 'pending'
-    })
-    syncEngine.scheduleSync(1000)
-  }
-
-  // Update info content
-  const handleInfoContentChange = async (newText: string) => {
-    setInfoText(newText)
-    await db.workspaces.update(workspace.id, {
-      informationContent: newText,
-      updatedAt: Date.now(),
-      syncStatus: 'pending'
-    })
-    syncEngine.scheduleSync(1500)
   }
 
   // Toggle Bi-Directional links visibility
