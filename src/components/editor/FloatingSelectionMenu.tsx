@@ -1293,7 +1293,13 @@ export const FloatingSelectionMenu: React.FC<FloatingSelectionMenuProps> = ({
                         ) : (
                           <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
                         )}
-                        <span className="truncate">{linkBrand ? `Abrir en ${linkBrand.name}` : 'Abrir enlace'}</span>
+                        <span className="truncate">
+                          {linkBrand
+                            ? linkBrand.id === 'email'
+                              ? 'Enviar correo'
+                              : `Abrir en ${linkBrand.name}`
+                            : 'Abrir enlace'}
+                        </span>
                       </a>
                     )
                   })()}

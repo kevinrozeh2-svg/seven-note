@@ -17,6 +17,7 @@ export type LinkBrandId =
   | 'github'
   | 'figma'
   | 'booking'
+  | 'email'
 
 export interface LinkBrandInfo {
   id: LinkBrandId
@@ -175,6 +176,15 @@ export const LINK_BRAND_DEFINITIONS: LinkBrandDefinition[] = [
     keywords: ['booking', 'hotel', 'viaje', 'alojamiento', 'reserva', 'hospedaje', 'vacaciones', 'logo', 'marca'],
     hostRegex: /^(?:[a-z0-9-]+\.)*booking\.com$/i,
     svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"><rect width="24" height="24" rx="6" fill="#003580"/><path d="M7.2 6.4H12.3C14.35 6.4 15.65 7.42 15.65 9.08C15.65 10.2 15 11.08 13.95 11.45C15.25 11.78 16.1 12.82 16.1 14.22C16.1 16.22 14.55 17.5 12.1 17.5H7.2V6.4ZM9.75 10.75H11.85C12.7 10.75 13.2 10.3 13.2 9.52C13.2 8.78 12.7 8.35 11.85 8.35H9.75V10.75ZM9.75 15.5H12.05C13.05 15.5 13.62 15 13.62 14.1C13.62 13.2 13.05 12.72 12.05 12.72H9.75V15.5Z" fill="#FFFFFF"/><circle cx="17.85" cy="16.25" r="1.25" fill="#00AEEF"/></svg>`
+  },
+  {
+    id: 'email',
+    name: 'Correo',
+    accentColor: '#2563EB',
+    emojiToken: ':email:',
+    keywords: ['correo', 'email', 'mail', 'gmail', 'outlook', 'carta', 'mensaje', 'contacto', 'buzon', 'inbox'],
+    hostRegex: /^(?:mail\.google\.com|outlook\.(?:live|office|office365)\.com|mail\.yahoo\.com|mail\.proton\.me)$/i,
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"><defs><linearGradient id="mail" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#38BDF8"/><stop offset="100%" stop-color="#2563EB"/></linearGradient></defs><rect width="24" height="24" rx="6" fill="url(#mail)"/><rect x="4.75" y="6.75" width="14.5" height="10.5" rx="2.2" stroke="#FFFFFF" stroke-width="1.75"/><path d="M5.5 8L12 12.75L18.5 8" stroke="#FFFFFF" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>`
   }
 ]
 
@@ -205,14 +215,20 @@ export function getBrandLogoDataUri(brand: LinkBrandId): string {
   return uri
 }
 
+const BARE_EMAIL_RE = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i
+
 /**
- * Detects whether a URL belongs to a supported network/platform brand.
- * Accepts full URLs or bare domains (e.g. "airbnb.es/rooms/123", "instagram.com/user").
+ * Detects whether a URL belongs to a supported network/platform brand or email address.
+ * Accepts full URLs, mailto: links, bare domains, or email addresses.
  */
 export function detectLinkBrand(rawUrl: string | null | undefined): LinkBrandInfo | null {
   if (!rawUrl) return null
   const trimmed = rawUrl.trim()
-  if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('mailto:')) return null
+  if (!trimmed || trimmed.startsWith('#')) return null
+
+  if (/^mailto:/i.test(trimmed) || BARE_EMAIL_RE.test(trimmed)) {
+    return BRAND_BY_ID.email
+  }
 
   let hostname = ''
   try {
