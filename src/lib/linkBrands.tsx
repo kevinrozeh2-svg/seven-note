@@ -216,10 +216,20 @@ export function getBrandLogoDataUri(brand: LinkBrandId): string {
 }
 
 const BARE_EMAIL_RE = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i
+const BARE_PHONE_RE = /^(?:\+\d{1,3}[\s.-]?(?:\(\d{1,4}\)[\s.-]?)?(?:\d[\s.-]?){6,12}\d|\(\d{2,4}\)[\s.-]?\d{3,4}[\s.-]?\d{3,4})$/
 
 /**
- * Detects whether a URL belongs to a supported network/platform brand or email address.
- * Accepts full URLs, mailto: links, bare domains, or email addresses.
+ * Extracts digits from a phone string or tel: URI and builds a wa.me link.
+ */
+export function toWhatsAppUrl(rawPhone: string): string | null {
+  const digits = rawPhone.replace(/^tel:/i, '').replace(/\D/g, '')
+  if (digits.length < 7 || digits.length > 15) return null
+  return `https://wa.me/${digits}`
+}
+
+/**
+ * Detects whether a URL belongs to a supported network/platform brand, email, or phone number.
+ * Accepts full URLs, mailto:/tel: links, bare domains, email addresses, or phone numbers.
  */
 export function detectLinkBrand(rawUrl: string | null | undefined): LinkBrandInfo | null {
   if (!rawUrl) return null
@@ -228,6 +238,9 @@ export function detectLinkBrand(rawUrl: string | null | undefined): LinkBrandInf
 
   if (/^mailto:/i.test(trimmed) || BARE_EMAIL_RE.test(trimmed)) {
     return BRAND_BY_ID.email
+  }
+  if (/^tel:/i.test(trimmed) || BARE_PHONE_RE.test(trimmed)) {
+    return BRAND_BY_ID.whatsapp
   }
 
   let hostname = ''

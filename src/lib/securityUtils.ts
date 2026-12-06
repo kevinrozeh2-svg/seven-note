@@ -37,7 +37,7 @@ export function toSafeExternalUrl(
   try {
     const parsed = new URL(candidate)
     const allowed = options.allowMailto
-      ? new Set(['https:', 'http:', 'mailto:'])
+      ? new Set(['https:', 'http:', 'mailto:', 'tel:'])
       : new Set(['https:', 'http:'])
 
     if (!allowed.has(parsed.protocol.toLowerCase())) {

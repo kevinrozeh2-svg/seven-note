@@ -112,6 +112,8 @@ import { maybeRecordAutoVersion } from '../../lib/documentVersions'
 import { EmojiPickerPopover } from '../modals/EmojiPickerPopover'
 import { AppleEmoji, renderWithAppleEmoji } from '../ui/AppleEmoji'
 import { AppleEmojiExtension } from './AppleEmojiExtension'
+import { AutoContactDecorations } from './AutoContactDecorations'
+import { toWhatsAppUrl } from '../../lib/linkBrands'
 import { NotionDatabaseView, getDefaultDatabaseData } from './NotionDatabaseView'
 import { NotionViewsDropdown, NOTION_TOOLS } from './NotionViewsDropdown'
 import {
@@ -562,6 +564,7 @@ export function DocEditor({
         autolink: true
       }),
       AppleEmojiExtension,
+      AutoContactDecorations,
       RichImage.configure({
         allowBase64: true
       }),
@@ -870,6 +873,16 @@ export function DocEditor({
             return true
           }
         }
+        const contactPill = target.closest('.sn-contact-pill[data-contact-href]') as HTMLElement | null
+        if (contactPill && event.button === 0 && (readOnly || event.ctrlKey || event.metaKey)) {
+          const contactHref = contactPill.getAttribute('data-contact-href')
+          const safeContact = toSafeExternalUrl(contactHref, { allowMailto: true })
+          if (safeContact) {
+            event.preventDefault()
+            window.open(safeContact, '_blank', 'noopener,noreferrer')
+            return true
+          }
+        }
         const link = target.closest('a')
         if (link) {
           const href = link.getAttribute('href')
@@ -884,6 +897,14 @@ export function DocEditor({
             }
           }
           if (event.button === 0) {
+            if (href && /^tel:/i.test(href)) {
+              const waUrl = toWhatsAppUrl(href)
+              if (waUrl) {
+                event.preventDefault()
+                window.open(waUrl, '_blank', 'noopener,noreferrer')
+                return true
+              }
+            }
             const safeUrl = toSafeExternalUrl(href, { allowMailto: true, defaultHttps: true })
             if (safeUrl) {
               event.preventDefault()
