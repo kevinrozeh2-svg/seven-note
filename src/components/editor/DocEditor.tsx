@@ -2154,14 +2154,13 @@ export function DocEditor({
         usePortal
       />
 
-      {/* Interactive Sticky Excel-like Spreadsheet Table Toolbar when inside a table */}
-      {!hideEditControls && editor.isActive('table') && (
-        <TableSpreadsheetToolbar editor={editor} />
-      )}
-
       {/* Interactive Sticky Code Block Toolbar when inside a code block */}
       {editor.isActive('codeBlock') && (
-        <div className="sticky top-11 z-20 flex items-center justify-center py-1.5 px-3 bg-[var(--affine-background-primary-color)]/95 border-b border-[var(--affine-border-color)] backdrop-blur-md">
+        <div
+          className={`sticky ${
+            showFormattingToolbar ? 'top-10' : 'top-0'
+          } z-20 flex items-center justify-center py-1.5 px-3 bg-[var(--affine-background-primary-color)]/95 border-b border-[var(--affine-border-color)] backdrop-blur-md`}
+        >
           <div className="flex items-center gap-2 p-1.5 rounded-xl bg-[var(--affine-background-secondary-color)] border border-[var(--affine-border-color)] text-xs text-[var(--affine-text-primary-color)] shadow-xs">
             <CodeIcon className="w-4 h-4 text-purple-400 ml-1" />
             <span className="text-[10px] uppercase font-bold text-[var(--affine-text-secondary-color)]">
@@ -3607,6 +3606,11 @@ export function DocEditor({
           </div>,
           document.body
         )}
+
+      {/* Floating Bottom Spreadsheet Table Dock when cursor is inside a table */}
+      {!hideEditControls && editor.isActive('table') && (
+        <TableSpreadsheetToolbar editor={editor} />
+      )}
     </div>
   )
 }

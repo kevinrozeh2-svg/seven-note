@@ -3049,33 +3049,39 @@ export function Sidebar({
                 })}
               </div>
 
-              <div className="h-px bg-white/10 my-1" />
+              <div className="h-px bg-[var(--app-divider)] my-1.5" />
 
-              <button
-                type="button"
-                onClick={() => {
-                  setShowSpaceMenu(false)
-                  if (onOpenCreateSpace) onOpenCreateSpace()
-                }}
-                className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-white/5 text-neutral-200 hover:text-white transition text-xs flex items-center gap-2 cursor-pointer font-medium"
-              >
-                <Plus size={14} weight="bold" className="shrink-0 text-blue-400" />
-                <span>Nuevo espacio...</span>
-              </button>
-
-              {onOpenManageSpaces && (
+              <div className="space-y-0.5">
                 <button
                   type="button"
                   onClick={() => {
                     setShowSpaceMenu(false)
-                    onOpenManageSpaces()
+                    if (onOpenCreateSpace) onOpenCreateSpace()
                   }}
-                  className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-white/5 text-neutral-200 hover:text-white transition text-xs flex items-center gap-2 cursor-pointer font-medium"
+                  className="w-full text-left px-2.5 h-8 rounded-md hover:bg-[var(--app-hover)] text-[var(--app-text-primary)] transition-colors text-xs flex items-center gap-2 cursor-pointer font-medium"
                 >
-                  <SlidersHorizontal size={14} weight="regular" className="shrink-0 text-neutral-400" />
-                  <span>Ordenar y administrar espacios...</span>
+                  <span className="w-5 h-5 rounded-md bg-[var(--app-accent-soft)] text-[var(--app-accent)] inline-flex items-center justify-center shrink-0">
+                    <Plus size={12} weight="bold" />
+                  </span>
+                  <span>Nuevo espacio</span>
                 </button>
-              )}
+
+                {onOpenManageSpaces && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowSpaceMenu(false)
+                      onOpenManageSpaces()
+                    }}
+                    className="w-full text-left px-2.5 h-8 rounded-md hover:bg-[var(--app-hover)] text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] transition-colors text-xs flex items-center gap-2 cursor-pointer font-medium"
+                  >
+                    <span className="w-5 h-5 rounded-md bg-[var(--app-hover)] text-[var(--app-text-muted)] inline-flex items-center justify-center shrink-0">
+                      <SlidersHorizontal size={12} weight="regular" />
+                    </span>
+                    <span>Administrar espacios</span>
+                  </button>
+                )}
+              </div>
             </div>
           </>
         )}
