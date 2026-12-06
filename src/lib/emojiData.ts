@@ -1,5 +1,5 @@
 import emojiDataset from './emojiDataset.json'
-import { CUSTOM_BRAND_EMOJI_TOKENS } from './linkBrands'
+import { LINK_BRAND_DEFINITIONS } from './linkBrands'
 
 export interface EmojiEntry {
   id: string
@@ -28,22 +28,13 @@ export const EMOJI_CATEGORIES: EmojiCategory[] = [
   { id: 'brands', name: 'Marcas', icon: '🏷️' }
 ]
 
-export const CUSTOM_BRAND_EMOJIS: EmojiEntry[] = [
-  {
-    id: 'brand_airbnb',
-    name: 'Airbnb',
-    emoji: CUSTOM_BRAND_EMOJI_TOKENS.airbnb,
-    category: 'brands',
-    keywords: ['airbnb', 'abnb', 'alojamiento', 'viaje', 'hospedaje', 'casa', 'hotel', 'renta', 'logo', 'marca']
-  },
-  {
-    id: 'brand_instagram',
-    name: 'Instagram',
-    emoji: CUSTOM_BRAND_EMOJI_TOKENS.instagram,
-    category: 'brands',
-    keywords: ['instagram', 'ig', 'insta', 'social', 'red', 'fotos', 'reels', 'stories', 'perfil', 'logo', 'marca']
-  }
-]
+export const CUSTOM_BRAND_EMOJIS: EmojiEntry[] = LINK_BRAND_DEFINITIONS.map((brand) => ({
+  id: `brand_${brand.id}`,
+  name: brand.name,
+  emoji: brand.emojiToken,
+  category: 'brands',
+  keywords: brand.keywords
+}))
 
 const ALL_EMOJIS_RAW: EmojiEntry[] = [...CUSTOM_BRAND_EMOJIS, ...(emojiDataset as EmojiEntry[])]
 

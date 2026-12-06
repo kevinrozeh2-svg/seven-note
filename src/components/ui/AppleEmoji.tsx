@@ -1,18 +1,32 @@
 import React, { useState, useEffect } from 'react'
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
-import { getCustomEmojiBrand, getBrandLogoDataUri, LinkBrandLogo } from '../../lib/linkBrands'
+import {
+  CUSTOM_BRAND_EMOJI_PATTERN,
+  getCustomEmojiBrand,
+  getBrandLogoDataUri,
+  LinkBrandLogo
+} from '../../lib/linkBrands'
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
-export const SINGLE_EMOJI_REGEX =
-  /^(?::(?:airbnb|instagram):|\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:[\uFE0E\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]|\p{Extended_Pictographic})*)$/u
-export const EMOJI_MATCH_REGEX =
-  /(?::(?:airbnb|instagram):|\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:[\uFE0E\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]|\p{Extended_Pictographic})*)/gu
-export const HAS_EMOJI_REGEX =
-  /(?::(?:airbnb|instagram):|\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:[\uFE0E\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]|\p{Extended_Pictographic})*)/u
+const UNICODE_EMOJI_CORE =
+  '(?:\\p{Regional_Indicator}{2}|[0-9#*]\\uFE0F?\\u20E3|\\p{Extended_Pictographic}(?:[\\uFE0E\\uFE0F\\u200D\\u{1F3FB}-\\u{1F3FF}]|\\p{Extended_Pictographic})*)'
+
+export const SINGLE_EMOJI_REGEX = new RegExp(
+  `^(?:${CUSTOM_BRAND_EMOJI_PATTERN}|${UNICODE_EMOJI_CORE})$`,
+  'u'
+)
+export const EMOJI_MATCH_REGEX = new RegExp(
+  `(?:${CUSTOM_BRAND_EMOJI_PATTERN}|${UNICODE_EMOJI_CORE})`,
+  'gu'
+)
+export const HAS_EMOJI_REGEX = new RegExp(
+  `(?:${CUSTOM_BRAND_EMOJI_PATTERN}|${UNICODE_EMOJI_CORE})`,
+  'u'
+)
 
 // Global connection state tracking for zero-lag offline detection
 let isNetworkOnline = typeof navigator !== 'undefined' ? navigator.onLine : true
