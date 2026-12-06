@@ -1957,8 +1957,6 @@ function MainApp() {
                 onOpenTrash={() => openSpecialViewTab('trash', 'Papelera')}
                 onOpenImport={() => setIsImportOpen(true)}
                 onOpenTemplates={() => openSpecialViewTab('templates', 'Plantillas')}
-                onOpenFocusMode={() => openSpecialViewTab('focus-mode', 'Modo Focus')}
-                onOpenQuickInbox={() => openSpecialViewTab('quick-inbox', 'Bandeja de Ideas')}
                 onOpenShortcuts={() => setIsShortcutsOpen(true)}
                 onOpenKnowledgeGraph={() => openSpecialViewTab('knowledge-graph', 'Vista gráfica')}
                 syncStatus={syncStatus}
@@ -2658,8 +2656,6 @@ function MainApp() {
                 }}
                 onOpenSearch={() => setIsSearchOpen(true)}
                 onOpenTemplates={() => openSpecialViewTab('templates', 'Plantillas')}
-                onOpenFocusMode={() => openSpecialViewTab('focus-mode', 'Modo Focus')}
-                onOpenQuickInbox={() => openSpecialViewTab('quick-inbox', 'Bandeja de Ideas')}
                 onOpenAllDocs={() => openSpecialViewTab('all-docs', 'Todos los documentos')}
               />
             ) : activeTab?.viewType === 'all-docs' ? (
