@@ -69,9 +69,10 @@ import {
 } from '../../lib/editorPreferences'
 import {
   APP_ICON_PRESETS,
-  CLOVER_ICON_PATH,
+  APP_ICON_SHAPES,
   getStoredAppIconConfig,
   resolveAppIconColors,
+  resolveAppIconShape,
   saveAndApplyAppIcon
 } from '../../lib/appIcon'
 import { HomeWallpaperSettingsSection } from './HomeWallpaperSettingsSection'
@@ -129,6 +130,9 @@ export function SettingsModal({
   )
   const [appIconCustomHex, setAppIconCustomHex] = useState<string>(
     () => getStoredAppIconConfig().customHex
+  )
+  const [appIconShapeId, setAppIconShapeId] = useState<string>(
+    () => getStoredAppIconConfig().shapeId
   )
   const [editorPrefs, setEditorPrefs] = useState<EditorPreferences>(() => getEditorPreferences())
   const [storageStats, setStorageStats] = useState<{
@@ -245,7 +249,7 @@ export function SettingsModal({
     spacesCount?: number
     adminSpacesCount?: number
   } | null>(null)
-  const [copiedMcpItem, setCopiedMcpItem] = useState<'url' | 'json' | 'header' | null>(null)
+  const [copiedMcpItem, setCopiedMcpItem] = useState<'url' | 'prompt' | 'header' | null>(null)
 
   useEffect(() => {
     return notificationService.subscribeToPreferences(setNotifPrefs)
@@ -346,14 +350,14 @@ export function SettingsModal({
     }
   }
 
-  const copyMcpSnippet = async (kind: 'url' | 'json' | 'header') => {
+  const copyMcpSnippet = async (kind: 'url' | 'prompt' | 'header') => {
     const cleanUrl = mcpUrl.trim() || defaultMcpUrl
     const token = mcpApiKey.trim() || 'TU_SEVEN_NOTE_MCP_API_KEY'
     let text = cleanUrl
     if (kind === 'header') {
       text = `Authorization: Bearer ${token}`
-    } else if (kind === 'json') {
-      text = JSON.stringify(
+    } else if (kind === 'prompt') {
+      const jsonBlock = JSON.stringify(
         {
           mcpServers: {
             'seven-note': {
@@ -367,6 +371,20 @@ export function SettingsModal({
         null,
         2
       )
+      text = [
+        'Instala y configura el servidor MCP de Seven Note con estos datos:',
+        '',
+        '- Nombre: seven-note',
+        '- Transporte: Streamable HTTP (remoto)',
+        `- URL: ${cleanUrl}`,
+        `- Header: Authorization: Bearer ${token}`,
+        '',
+        'Si usas archivo de configuración MCP (mcp_config.json, .cursor/mcp.json, claude_desktop_config.json, etc.), agrega:',
+        '',
+        jsonBlock,
+        '',
+        'Al terminar, verifica la conexión listando las herramientas de seven-note.'
+      ].join('\n')
     }
     await navigator.clipboard.writeText(text)
     setCopiedMcpItem(kind)
@@ -375,7 +393,7 @@ export function SettingsModal({
         ? 'URL del MCP copiada'
         : kind === 'header'
         ? 'Header de autenticación copiado'
-        : 'Configuración JSON de MCP copiada'
+        : 'Prompt para agente copiado'
     )
     setTimeout(() => setCopiedMcpItem(null), 2000)
   }
@@ -1056,18 +1074,19 @@ export function SettingsModal({
                   onThemesMutated={() => setCustomThemesVersion((v) => v + 1)}
                 />
 
-                {/* App Icon & Favicon Color Picker */}
+                {/* App Icon & Favicon Picker */}
                 {(() => {
                   const activeIconColors = resolveAppIconColors(appIconPresetId, appIconCustomHex)
+                  const activeIconShape = resolveAppIconShape(appIconShapeId)
                   return (
                     <div className="space-y-3 p-4 rounded-lg border border-[var(--app-border)] bg-[var(--app-bg-secondary)]">
                       <div className="flex items-center justify-between gap-3">
                         <div className="min-w-0">
                           <h4 className="text-[13px] font-semibold text-[var(--app-text-primary)]">
-                            Color del ícono y favicon
+                            Ícono y color de la app
                           </h4>
                           <p className="text-xs mt-0.5 text-[var(--app-text-muted)]">
-                            Cada miembro del equipo puede elegir su fondo favorito para la pestaña y la PWA.
+                            Elige la figura del ícono y el color de fondo para la pestaña y la PWA.
                           </p>
                         </div>
                         {/* Live Squircle Preview */}
@@ -1075,86 +1094,151 @@ export function SettingsModal({
                           <div
                             className="w-11 h-11 rounded-[12px] overflow-hidden border border-[var(--app-border-strong)] shadow-sm flex items-center justify-center"
                             style={{ backgroundColor: activeIconColors.bg }}
-                            title="Vista previa del ícono móvil"
+                            title={`Vista previa: ${activeIconShape.name}`}
                           >
                             <svg viewBox="0 0 100 100" className="w-full h-full" fill="none">
                               <g transform="translate(50 50) scale(0.72) translate(-50 -50)">
-                                <path
-                                  d={CLOVER_ICON_PATH}
-                                  stroke={activeIconColors.fg}
-                                  strokeWidth="6.4"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                />
+                                {activeIconShape.paths.map((d, idx) => (
+                                  <path
+                                    key={idx}
+                                    d={d}
+                                    stroke={activeIconColors.fg}
+                                    strokeWidth={activeIconShape.strokeWidth + 0.2}
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                  />
+                                ))}
                               </g>
                             </svg>
                           </div>
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                        {APP_ICON_PRESETS.map((preset) => {
-                          const isSelected = appIconPresetId === preset.id
-                          return (
-                            <button
-                              key={preset.id}
-                              type="button"
-                              aria-label={`Color de ícono ${preset.name}`}
-                              aria-pressed={isSelected}
-                              title={preset.name}
-                              onClick={() => {
-                                setAppIconPresetId(preset.id)
-                                saveAndApplyAppIcon(preset.id)
-                                toast.success(`Ícono cambiado a ${preset.name}`)
-                              }}
-                              className={`w-7 h-7 rounded-full flex items-center justify-center border transition cursor-pointer ${
-                                isSelected
-                                  ? 'scale-110 ring-2 ring-offset-2 ring-offset-[var(--app-bg-secondary)] ring-[var(--app-text-primary)] border-white/60'
-                                  : 'border-[var(--app-border-strong)] hover:scale-105'
-                              }`}
-                              style={{ backgroundColor: preset.bg }}
-                            >
-                              {isSelected && (
-                                <Check
-                                  size={13}
-                                  weight="bold"
-                                  style={{ color: preset.fg }}
-                                />
-                              )}
-                            </button>
-                          )
-                        })}
+                      {/* Icon Shape Selector */}
+                      <div className="space-y-1.5">
+                        <span className="block text-[11px] font-medium text-[var(--app-text-secondary)]">
+                          Ícono
+                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {APP_ICON_SHAPES.map((shape) => {
+                            const isSelected = appIconShapeId === shape.id
+                            return (
+                              <button
+                                key={shape.id}
+                                type="button"
+                                aria-label={`Ícono ${shape.name}`}
+                                aria-pressed={isSelected}
+                                title={shape.name}
+                                onClick={() => {
+                                  setAppIconShapeId(shape.id)
+                                  saveAndApplyAppIcon(
+                                    appIconPresetId,
+                                    appIconPresetId === 'custom' ? appIconCustomHex : undefined,
+                                    shape.id
+                                  )
+                                  toast.success(`Ícono cambiado a ${shape.name}`)
+                                }}
+                                className={`inline-flex items-center gap-1.5 h-8 pl-1.5 pr-2.5 rounded-lg border text-[11px] font-medium transition cursor-pointer ${
+                                  isSelected
+                                    ? 'border-[var(--app-accent)] bg-[var(--app-bg-primary)] text-[var(--app-text-primary)] ring-1 ring-[var(--app-accent)]/40'
+                                    : 'border-[var(--app-border)] bg-[var(--app-bg-primary)]/60 text-[var(--app-text-secondary)] hover:bg-[var(--app-hover)]'
+                                }`}
+                              >
+                                <span
+                                  className="w-5 h-5 rounded-[6px] flex items-center justify-center shrink-0 border border-black/10"
+                                  style={{ backgroundColor: activeIconColors.bg }}
+                                >
+                                  <svg viewBox="0 0 100 100" className="w-4 h-4" fill="none">
+                                    <g transform="translate(50 50) scale(0.76) translate(-50 -50)">
+                                      {shape.paths.map((d, idx) => (
+                                        <path
+                                          key={idx}
+                                          d={d}
+                                          stroke={activeIconColors.fg}
+                                          strokeWidth={shape.strokeWidth + 0.5}
+                                          strokeLinecap="round"
+                                          strokeLinejoin="round"
+                                        />
+                                      ))}
+                                    </g>
+                                  </svg>
+                                </span>
+                                <span>{shape.name}</span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
 
-                        <label
-                          className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full border text-[11px] font-medium transition cursor-pointer ${
-                            appIconPresetId === 'custom'
-                              ? 'border-[var(--app-accent)] bg-[var(--app-bg-primary)] text-[var(--app-text-primary)] ring-1 ring-[var(--app-accent)]/40'
-                              : 'border-[var(--app-border)] bg-[var(--app-bg-primary)]/70 text-[var(--app-text-secondary)] hover:bg-[var(--app-hover)]'
-                          }`}
-                          title="Elegir cualquier color hexadecimal"
-                        >
-                          <span
-                            className="w-3.5 h-3.5 rounded-full border border-white/25 shrink-0"
-                            style={{ backgroundColor: appIconCustomHex }}
-                          />
-                          <span>Personalizado</span>
-                          <input
-                            type="color"
-                            value={appIconCustomHex}
-                            aria-label="Elegir color personalizado para el ícono"
-                            onChange={(e) => {
-                              const hex = e.target.value
-                              setAppIconCustomHex(hex)
-                              setAppIconPresetId('custom')
-                              saveAndApplyAppIcon('custom', hex)
-                            }}
-                            className="sr-only"
-                          />
-                        </label>
+                      {/* Background Color Selector */}
+                      <div className="space-y-1.5">
+                        <span className="block text-[11px] font-medium text-[var(--app-text-secondary)]">
+                          Color de fondo
+                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {APP_ICON_PRESETS.map((preset) => {
+                            const isSelected = appIconPresetId === preset.id
+                            return (
+                              <button
+                                key={preset.id}
+                                type="button"
+                                aria-label={`Color de ícono ${preset.name}`}
+                                aria-pressed={isSelected}
+                                title={preset.name}
+                                onClick={() => {
+                                  setAppIconPresetId(preset.id)
+                                  saveAndApplyAppIcon(preset.id, undefined, appIconShapeId)
+                                  toast.success(`Fondo cambiado a ${preset.name}`)
+                                }}
+                                className={`w-7 h-7 rounded-full flex items-center justify-center border transition cursor-pointer ${
+                                  isSelected
+                                    ? 'scale-110 ring-2 ring-offset-2 ring-offset-[var(--app-bg-secondary)] ring-[var(--app-text-primary)] border-white/60'
+                                    : 'border-[var(--app-border-strong)] hover:scale-105'
+                                }`}
+                                style={{ backgroundColor: preset.bg }}
+                              >
+                                {isSelected && (
+                                  <Check
+                                    size={13}
+                                    weight="bold"
+                                    style={{ color: preset.fg }}
+                                  />
+                                )}
+                              </button>
+                            )
+                          })}
+
+                          <label
+                            className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full border text-[11px] font-medium transition cursor-pointer ${
+                              appIconPresetId === 'custom'
+                                ? 'border-[var(--app-accent)] bg-[var(--app-bg-primary)] text-[var(--app-text-primary)] ring-1 ring-[var(--app-accent)]/40'
+                                : 'border-[var(--app-border)] bg-[var(--app-bg-primary)]/70 text-[var(--app-text-secondary)] hover:bg-[var(--app-hover)]'
+                            }`}
+                            title="Elegir cualquier color hexadecimal"
+                          >
+                            <span
+                              className="w-3.5 h-3.5 rounded-full border border-white/25 shrink-0"
+                              style={{ backgroundColor: appIconCustomHex }}
+                            />
+                            <span>Personalizado</span>
+                            <input
+                              type="color"
+                              value={appIconCustomHex}
+                              aria-label="Elegir color personalizado para el ícono"
+                              onChange={(e) => {
+                                const hex = e.target.value
+                                setAppIconCustomHex(hex)
+                                setAppIconPresetId('custom')
+                                saveAndApplyAppIcon('custom', hex, appIconShapeId)
+                              }}
+                              className="sr-only"
+                            />
+                          </label>
+                        </div>
                       </div>
 
                       <p className="text-[11px] text-[var(--app-text-muted)] leading-relaxed">
-                        El favicon y la barra del navegador se actualizan al instante. Si ya instalaste la PWA en el móvil, vuelve a añadirla a la pantalla de inicio para que el sistema tome el nuevo color.
+                        El favicon y la barra del navegador se actualizan al instante. Si ya instalaste la PWA en el móvil, vuelve a añadirla a la pantalla de inicio para que el sistema tome el nuevo ícono.
                       </p>
                     </div>
                   )
@@ -1993,16 +2077,16 @@ export function SettingsModal({
                   <div className="flex gap-2 flex-wrap">
                     <button
                       type="button"
-                      onClick={() => void copyMcpSnippet('json')}
+                      onClick={() => void copyMcpSnippet('prompt')}
                       className="h-8 px-3 rounded-md text-xs font-medium border border-[var(--app-border-strong)] bg-[var(--app-bg-primary)] hover:bg-[var(--app-hover)] text-[var(--app-text-primary)] transition-colors flex items-center gap-1.5 cursor-pointer"
-                      title="Copiar bloque JSON listo para Claude, Cursor, Antigravity u OpenAI Agents"
+                      title="Copiar prompt listo para pegar en Claude, Cursor, Antigravity u otro agente para que instale el MCP"
                     >
-                      {copiedMcpItem === 'json' ? (
+                      {copiedMcpItem === 'prompt' ? (
                         <DoneIcon style={{ width: 13, height: 13, color: '#10b981' }} />
                       ) : (
                         <CopyIcon style={{ width: 13, height: 13 }} />
                       )}
-                      <span>{copiedMcpItem === 'json' ? 'JSON copiado' : 'Copiar config JSON'}</span>
+                      <span>{copiedMcpItem === 'prompt' ? 'Prompt copiado' : 'Copiar prompt para agente'}</span>
                     </button>
                     <button
                       type="button"

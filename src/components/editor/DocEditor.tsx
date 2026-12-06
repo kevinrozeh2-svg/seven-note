@@ -16,6 +16,8 @@ import Link from '@tiptap/extension-link'
 import { RichImage } from './RichImageExtension'
 import { MathBlock, MathInline } from './MathExtensions'
 import { NoteLinkCard, NoteMention, NoteLinkContext } from './NoteLinkExtensions'
+import { InlineChip, CalloutBlock } from './NoteInsertsExtensions'
+import { Coffee, Tag } from '@phosphor-icons/react'
 import {
   computeBidirectionalLinks,
   extractSnippetFromHtml,
@@ -25,6 +27,11 @@ import {
   type LinkRelation
 } from '../../lib/bidirectionalLinks'
 import { FloatingSelectionMenu } from './FloatingSelectionMenu'
+import {
+  LinkPreviewCard,
+  isStandaloneHttpUrl,
+  sanitizeExternalHttpUrl
+} from './LinkPreviewExtension'
 import TextAlign from '@tiptap/extension-text-align'
 import { processAndUploadImage } from '../../lib/imageOptimizer'
 import { DOMParser as PMDOMParser } from '@tiptap/pm/model'
@@ -53,8 +60,6 @@ import { toSafeExternalUrl } from '../../lib/securityUtils'
 import confetti from 'canvas-confetti'
 import {
   Lock,
-  Unlock,
-  Globe,
   ChevronDown,
   Maximize2,
   Minimize2,
@@ -129,12 +134,6 @@ function escapeHtml(str: string): string {
     .replace(/'/g, '&#039;')
 }
 
-function sanitizeUrl(url: string): string {
-  const trimmed = url.trim()
-  if (/^(https?:|\/|#)/i.test(trimmed)) return trimmed
-  return '#'
-}
-
 interface DocEditorProps {
   workspace: WorkspaceItem
   allWorkspaces?: WorkspaceItem[]
@@ -146,6 +145,7 @@ interface DocEditorProps {
   onOpenVersionHistory?: () => void
   readOnly?: boolean
   hideChrome?: boolean
+  showFormattingToolbar?: boolean
 }
 
 // Custom Marks to preserve styles (color, highlight, sub, sup, indentation) during paste & editing
@@ -357,7 +357,8 @@ export function DocEditor({
   onTitleChange,
   onOpenVersionHistory,
   readOnly = false,
-  hideChrome = false
+  hideChrome = false,
+  showFormattingToolbar = false
 }: DocEditorProps) {
   const teamProfiles = useTeamProfiles()
   const hideEditControls = readOnly || hideChrome
@@ -569,7 +570,10 @@ export function DocEditor({
       MathBlock,
       MathInline,
       NoteLinkCard,
+      LinkPreviewCard,
       NoteMention,
+      InlineChip,
+      CalloutBlock,
       TextAlign.configure({
         types: ['heading', 'paragraph', 'blockquote'],
         alignments: ['left', 'center', 'right', 'justify'],
@@ -613,6 +617,28 @@ export function DocEditor({
         // 1. Internal Seven Note / ProseMirror copy-paste -> handle natively untouched
         if (prepared.kind === 'internal') {
           return false
+        }
+
+        // 1a. Standalone external HTTP/HTTPS URL pasted with empty selection -> rich LinkPreviewCard
+        if (view.state.selection.empty) {
+          const standaloneUrl = isStandaloneHttpUrl(text || '', html || '')
+          if (standaloneUrl) {
+            const targetEditor = editorRef.current || editor
+            if (targetEditor) {
+              targetEditor
+                .chain()
+                .focus()
+                .insertContent([
+                  {
+                    type: 'linkPreview',
+                    attrs: { url: standaloneUrl, loading: true }
+                  },
+                  { type: 'paragraph' }
+                ])
+                .run()
+              return true
+            }
+          }
         }
 
         // 1b. Standalone ASCII / Unicode box-drawing diagram -> insert as plaintext codeBlock
@@ -1535,37 +1561,125 @@ export function DocEditor({
         case 'divider':
           editor.chain().focus().setHorizontalRule().run()
           break
+        case 'inline-chip':
+          editor
+            .chain()
+            .focus()
+            .insertContent([
+              {
+                type: 'inlineChip',
+                attrs: { label: 'Etiqueta', color: 'peach', shape: 'rounded', icon: 'square' }
+              },
+              { type: 'text', text: ' ' }
+            ])
+            .run()
+          break
+        case 'callout-note':
+          editor
+            .chain()
+            .focus()
+            .insertContent([
+              {
+                type: 'calloutBlock',
+                attrs: { color: 'neutral', icon: 'coffee', variant: 'soft' },
+                content: [
+                  {
+                    type: 'paragraph',
+                    content: [{ type: 'text', text: 'Escribe aquí una nota o regla rápida...' }]
+                  }
+                ]
+              },
+              { type: 'paragraph' }
+            ])
+            .run()
+          break
         case 'callout-idea':
-          editor.commands.insertContent(
-            `<div class="callout callout-idea my-3 p-3.5 rounded-lg border flex items-start gap-3 text-sm">
-              <span class="text-base select-none">💡</span>
-              <div><strong>Idea Clave:</strong> Describe aquí una propuesta o reflexión importante.</div>
-            </div><p></p>`
-          )
+          editor
+            .chain()
+            .focus()
+            .insertContent([
+              {
+                type: 'calloutBlock',
+                attrs: { color: 'amber', icon: 'lightbulb', variant: 'soft' },
+                content: [
+                  {
+                    type: 'paragraph',
+                    content: [
+                      { type: 'text', marks: [{ type: 'bold' }], text: 'Idea clave: ' },
+                      { type: 'text', text: 'Describe aquí una propuesta o reflexión importante.' }
+                    ]
+                  }
+                ]
+              },
+              { type: 'paragraph' }
+            ])
+            .run()
           break
         case 'callout-info':
-          editor.commands.insertContent(
-            `<div class="callout callout-info my-3 p-3.5 rounded-lg border flex items-start gap-3 text-sm">
-              <span class="text-base select-none">ℹ️</span>
-              <div><strong>Nota Informativa:</strong> Datos de contexto o instrucciones para el lector.</div>
-            </div><p></p>`
-          )
+          editor
+            .chain()
+            .focus()
+            .insertContent([
+              {
+                type: 'calloutBlock',
+                attrs: { color: 'sky', icon: 'info', variant: 'soft' },
+                content: [
+                  {
+                    type: 'paragraph',
+                    content: [
+                      { type: 'text', marks: [{ type: 'bold' }], text: 'Nota informativa: ' },
+                      { type: 'text', text: 'Datos de contexto o instrucciones para el lector.' }
+                    ]
+                  }
+                ]
+              },
+              { type: 'paragraph' }
+            ])
+            .run()
           break
         case 'callout-warning':
-          editor.commands.insertContent(
-            `<div class="callout callout-warning my-3 p-3.5 rounded-lg border flex items-start gap-3 text-sm">
-              <span class="text-base select-none">⚠️</span>
-              <div><strong>Advertencia:</strong> Punto crítico a tener en cuenta antes de continuar.</div>
-            </div><p></p>`
-          )
+          editor
+            .chain()
+            .focus()
+            .insertContent([
+              {
+                type: 'calloutBlock',
+                attrs: { color: 'rose', icon: 'warning', variant: 'soft' },
+                content: [
+                  {
+                    type: 'paragraph',
+                    content: [
+                      { type: 'text', marks: [{ type: 'bold' }], text: 'Advertencia: ' },
+                      { type: 'text', text: 'Punto crítico a tener en cuenta antes de continuar.' }
+                    ]
+                  }
+                ]
+              },
+              { type: 'paragraph' }
+            ])
+            .run()
           break
         case 'callout-success':
-          editor.commands.insertContent(
-            `<div class="callout callout-success my-3 p-3.5 rounded-lg border flex items-start gap-3 text-sm">
-              <span class="text-base select-none">✅</span>
-              <div><strong>Consejo / Éxito:</strong> Práctica recomendada o hito alcanzado.</div>
-            </div><p></p>`
-          )
+          editor
+            .chain()
+            .focus()
+            .insertContent([
+              {
+                type: 'calloutBlock',
+                attrs: { color: 'mint', icon: 'check', variant: 'soft' },
+                content: [
+                  {
+                    type: 'paragraph',
+                    content: [
+                      { type: 'text', marks: [{ type: 'bold' }], text: 'Consejo / Éxito: ' },
+                      { type: 'text', text: 'Práctica recomendada o hito alcanzado.' }
+                    ]
+                  }
+                ]
+              },
+              { type: 'paragraph' }
+            ])
+            .run()
           break
         case 'toggle':
           editor.commands.insertContent(
@@ -1620,32 +1734,27 @@ export function DocEditor({
 
   const handleInsertBookmark = () => {
     if (!editor || !bookmarkUrl || readOnly) return
-    let hostname = 'enlace-web.com'
-    try {
-      const parsed = new URL(bookmarkUrl.startsWith('http') ? bookmarkUrl : `https://${bookmarkUrl}`)
-      hostname = parsed.hostname
-    } catch {
-      hostname = bookmarkUrl
-    }
-    const finalTitle = escapeHtml(bookmarkTitle.trim() || hostname)
-    const finalDesc = escapeHtml(bookmarkDesc.trim() || `Enlace directo hacia ${hostname}`)
-    const finalUrl = sanitizeUrl(bookmarkUrl.startsWith('http') ? bookmarkUrl : `https://${bookmarkUrl}`)
-    const safeHost = escapeHtml(hostname)
+    const finalUrl = sanitizeExternalHttpUrl(bookmarkUrl)
+    const manualTitle = bookmarkTitle.trim()
+    const manualDesc = bookmarkDesc.trim()
 
-    const html = `
-      <div class="affine-bookmark-card my-3 p-3.5 rounded-2xl bg-zinc-900/80 border border-zinc-700/60 hover:border-[#1e96eb] transition group flex items-start gap-3.5 shadow-sm select-none" contenteditable="false">
-        <div class="p-2.5 rounded-xl bg-blue-500/10 text-[#1e96eb] shrink-0 mt-0.5">🌐</div>
-        <div class="min-w-0 flex-1">
-          <a href="${finalUrl}" target="_blank" rel="noopener noreferrer" class="font-semibold text-zinc-100 group-hover:text-[#1e96eb] transition text-sm flex items-center gap-1.5 no-underline">
-            <span>${finalTitle}</span>
-            <span class="text-xs text-zinc-500">↗</span>
-          </a>
-          <p class="text-xs text-zinc-400 mt-1 line-clamp-2 leading-relaxed">${finalDesc}</p>
-          <span class="inline-block mt-2 text-[10px] px-2 py-0.5 rounded-md bg-zinc-800 text-zinc-400 font-mono">${safeHost}</span>
-        </div>
-      </div><p></p>
-    `
-    editor.commands.insertContent(html)
+    editor
+      .chain()
+      .focus()
+      .insertContent([
+        {
+          type: 'linkPreview',
+          attrs: {
+            url: finalUrl,
+            title: manualTitle,
+            description: manualDesc,
+            loading: !manualTitle
+          }
+        },
+        { type: 'paragraph' }
+      ])
+      .run()
+
     setIsBookmarkModalOpen(false)
     setBookmarkUrl('')
     setBookmarkTitle('')
@@ -1705,7 +1814,7 @@ export function DocEditor({
 
   const slashMenuItems = [
     { id: 'emoji', title: 'Emoji de Apple', desc: 'Insertar un emoji Apple de la lista completa (1,870 emojis)', icon: <AppleEmoji emoji="✨" size={16} /> },
-    { id: 'notion-table', title: 'Table (Notion)', desc: 'Vista de tabla estructurada con columnas interactivas', icon: <NotionTableIcon className="w-4 h-4 text-blue-500" /> },
+    { id: 'notion-table', title: 'Table (Notion)', desc: 'Vista de tabla estructurada con columnas interactivas', icon: <NotionTableIcon className="w-4 h-4 text-[var(--app-accent)]" /> },
     { id: 'notion-board', title: 'Board (Notion)', desc: 'Tablero Kanban de tarjetas agrupadas por estado', icon: <NotionBoardIcon className="w-4 h-4 text-amber-500" /> },
     { id: 'notion-list', title: 'List (Notion)', desc: 'Lista limpia con checkboxes y estados', icon: <NotionListIcon className="w-4 h-4 text-emerald-500" /> },
     { id: 'notion-timeline', title: 'Timeline (Notion)', desc: 'Cronograma horizontal estilo diagrama de Gantt', icon: <NotionTimelineIcon className="w-4 h-4 text-purple-500" /> },
@@ -1720,10 +1829,12 @@ export function DocEditor({
     { id: 'taskList', title: 'Lista de Tareas', desc: 'Checklist interactivo con casillas', icon: <CheckBoxCheckSolidIcon className="w-4 h-4 text-emerald-500" /> },
     { id: 'bulletList', title: 'Lista con Viñetas', desc: 'Lista desordenada estándar', icon: <BulletedListIcon className="w-4 h-4 text-[var(--affine-text-secondary-color)]" /> },
     { id: 'toggle', title: 'Lista Desplegable', desc: 'Bloque colapsable estilo AFFiNE', icon: <ToggleDownIcon className="w-4 h-4 text-indigo-500" /> },
-    { id: 'callout-idea', title: 'Destacado: Idea (💡)', desc: 'Bloque coloreado estilo AFFiNE', icon: <InformationIcon className="w-4 h-4 text-amber-500" /> },
-    { id: 'callout-info', title: 'Destacado: Nota (ℹ️)', desc: 'Mensaje de contexto importante', icon: <InformationIcon className="w-4 h-4 text-[#1e96eb]" /> },
-    { id: 'callout-success', title: 'Destacado: Éxito (✅)', desc: 'Mensaje positivo o recomendación', icon: <CheckBoxCheckSolidIcon className="w-4 h-4 text-emerald-500" /> },
-    { id: 'callout-warning', title: 'Destacado: Alerta (⚠️)', desc: 'Aviso crítico o advertencia', icon: <InformationIcon className="w-4 h-4 text-rose-500" /> },
+    { id: 'inline-chip', title: 'Cápsula / Etiqueta inline', desc: 'Inserción pequeña con color, forma e ícono dentro del texto', icon: <Tag size={16} weight="duotone" className="text-[#d97757]" /> },
+    { id: 'callout-note', title: 'Bloque Destacado (Callout)', desc: 'Caja suave con ícono y color personalizable', icon: <Coffee size={16} weight="regular" className="text-[var(--app-text-secondary)]" /> },
+    { id: 'callout-idea', title: 'Destacado: Idea', desc: 'Bloque ámbar editable con ícono', icon: <InformationIcon className="w-4 h-4 text-amber-500" /> },
+    { id: 'callout-info', title: 'Destacado: Nota', desc: 'Bloque cielo para contexto importante', icon: <InformationIcon className="w-4 h-4 text-[#1e96eb]" /> },
+    { id: 'callout-success', title: 'Destacado: Éxito', desc: 'Bloque menta para consejos o hitos', icon: <CheckBoxCheckSolidIcon className="w-4 h-4 text-emerald-500" /> },
+    { id: 'callout-warning', title: 'Destacado: Alerta', desc: 'Bloque rosa para avisos críticos', icon: <InformationIcon className="w-4 h-4 text-rose-500" /> },
     { id: 'codeBlock', title: 'Bloque de Código', desc: 'Contenedor monoespaciado para código', icon: <CodeIcon className="w-4 h-4 text-purple-500" /> },
     { id: 'table', title: 'Tabla / Matriz', desc: 'Tabla interactiva de 3 columnas', icon: <TableIcon className="w-4 h-4 text-indigo-500" /> },
     { id: 'math', title: 'Fórmula Matemática', desc: 'Bloque de notación LaTeX', icon: <CodeIcon className="w-4 h-4 text-pink-500" /> },
@@ -1763,87 +1874,106 @@ export function DocEditor({
 
   return (
     <div className="sn-editor-surface flex flex-col h-full bg-[var(--app-bg-primary)] overflow-y-auto text-[var(--app-text-primary)] select-text relative">
-      {/* Top Floating Formatting Toolbar (hidden in readOnly or Focus Mode) */}
+      {/* Hidden file input for inline image uploads (always mounted regardless of toolbar visibility) */}
       {!hideEditControls && (
-        <div className="sticky top-2 z-20 pointer-events-none w-full px-3 sm:px-6 flex items-center justify-between gap-2 select-none shrink-0 mb-1">
-          <div className="flex items-center gap-1 sm:gap-1.5 flex-1 min-w-0 overflow-x-auto no-scrollbar pointer-events-auto py-1">
+        <input
+          type="file"
+          ref={editorImageInputRef}
+          onChange={handleEditorImageUpload}
+          accept="image/*"
+          multiple
+          className="hidden"
+        />
+      )}
+
+      {/* Optional Minimalist Formatting Toolbar (hidden by default; toggled from `··· -> Barra de formato`) */}
+      {!hideEditControls && showFormattingToolbar && (
+        <div className="sticky top-0 z-20 w-full px-3 sm:px-6 h-10 bg-[var(--app-bg-primary)]/95 backdrop-blur-md border-b border-[var(--app-border)] flex items-center justify-between gap-2 select-none shrink-0">
+          <div className="flex items-center gap-0.5 flex-1 min-w-0 overflow-x-auto no-scrollbar">
             {/* Quick insert block button */}
             <button
+              type="button"
               onClick={() => {
                 setSlashMenuOpen(!slashMenuOpen)
                 setSlashFilter('')
               }}
-              className="h-7 sm:h-7.5 px-2.5 sm:px-3 rounded-full bg-white/80 dark:bg-[#1a1b1e]/80 hover:bg-white dark:hover:bg-[#25262b] backdrop-blur-md text-[var(--app-text-primary)] transition shadow-sm hover:shadow flex items-center gap-1.5 font-medium border border-black/[0.08] dark:border-white/[0.12] cursor-pointer active:scale-95 shrink-0"
+              className="h-7 px-2 rounded-md text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)] transition flex items-center gap-1 text-xs font-medium cursor-pointer shrink-0"
               title="Insertar bloques de contenido (/)"
             >
-              <PlusIcon className="w-3.5 h-3.5 text-blue-500" />
-              <span className="text-xs font-semibold">Bloque</span>
+              <PlusIcon className="w-3.5 h-3.5 text-[var(--app-accent)]" />
+              <span>Bloque</span>
             </button>
 
-            {/* Notion Tools Dropdown (Table, Board, List, Timeline, Calendar, Gallery) */}
+            {/* Notion Views Dropdown */}
             <div className="relative shrink-0">
               <button
                 ref={notionButtonRef}
+                type="button"
                 onClick={() => setIsNotionMenuOpen((prev) => !prev)}
-                className="h-7 sm:h-7.5 px-2.5 sm:px-3 rounded-full bg-white/80 dark:bg-[#1a1b1e]/80 hover:bg-white dark:hover:bg-[#25262b] backdrop-blur-md text-[var(--app-text-primary)] transition shadow-sm hover:shadow flex items-center gap-1.5 font-medium border border-black/[0.08] dark:border-white/[0.12] cursor-pointer active:scale-95 shrink-0"
-                title="Herramientas de Notion (Table, Board, List, Timeline, Calendar, Gallery)"
+                className="h-7 px-2 rounded-md text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)] transition flex items-center gap-1 text-xs font-medium cursor-pointer shrink-0"
+                title="Vistas (Tabla, Tablero, Lista, Línea de tiempo, Calendario, Galería)"
               >
-                <NotionTableIcon className="w-3.5 h-3.5 text-blue-500" />
-                <span className="text-xs font-semibold">Vistas</span>
-                <ChevronDown className="w-3 h-3 text-neutral-400" />
+                <NotionTableIcon className="w-3.5 h-3.5 text-[var(--app-accent)]" />
+                <span>Vistas</span>
+                <ChevronDown className="w-3 h-3 opacity-60" />
               </button>
-
-              <NotionViewsDropdown
-                isOpen={isNotionMenuOpen}
-                onClose={() => setIsNotionMenuOpen(false)}
-                onSelectView={handleActivateNotionView}
-                currentView={databaseData?.activeView}
-                anchorRef={notionButtonRef}
-                usePortal
-              />
             </div>
 
-            {/* Formato de texto: Negrita, Cursiva, Subrayado, Código */}
-            <div className="inline-flex items-center gap-0.5 p-0.5 rounded-full bg-white/80 dark:bg-[#1a1b1e]/80 backdrop-blur-md border border-black/[0.08] dark:border-white/[0.12] shadow-sm shrink-0">
+            <span className="w-px h-4 bg-[var(--app-divider)] mx-1 shrink-0" />
+
+            {/* Formato de texto */}
+            <div className="inline-flex items-center gap-0.5 shrink-0">
               <button
+                type="button"
+                aria-label="Negrita"
+                aria-pressed={editor.isActive('bold')}
                 onClick={() => editor.chain().focus().toggleBold().run()}
-                className={`w-7 h-7 rounded-full flex items-center justify-center transition cursor-pointer active:scale-95 shrink-0 ${
+                className={`w-7 h-7 rounded-md flex items-center justify-center transition cursor-pointer shrink-0 ${
                   editor.isActive('bold')
-                    ? 'bg-blue-600 text-white shadow-xs font-bold'
-                    : 'text-neutral-600 hover:text-neutral-900 dark:text-zinc-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
+                    ? 'bg-[var(--app-accent-soft)] text-[var(--app-accent)] font-bold'
+                    : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
                 }`}
                 title="Negrita (Ctrl+B)"
               >
                 <BoldIcon className="w-3.5 h-3.5" />
               </button>
               <button
+                type="button"
+                aria-label="Cursiva"
+                aria-pressed={editor.isActive('italic')}
                 onClick={() => editor.chain().focus().toggleItalic().run()}
-                className={`w-7 h-7 rounded-full flex items-center justify-center transition cursor-pointer active:scale-95 shrink-0 ${
+                className={`w-7 h-7 rounded-md flex items-center justify-center transition cursor-pointer shrink-0 ${
                   editor.isActive('italic')
-                    ? 'bg-blue-600 text-white shadow-xs font-bold'
-                    : 'text-neutral-600 hover:text-neutral-900 dark:text-zinc-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
+                    ? 'bg-[var(--app-accent-soft)] text-[var(--app-accent)] font-bold'
+                    : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
                 }`}
                 title="Cursiva (Ctrl+I)"
               >
                 <ItalicIcon className="w-3.5 h-3.5" />
               </button>
               <button
+                type="button"
+                aria-label="Subrayado"
+                aria-pressed={editor.isActive('underline')}
                 onClick={() => editor.chain().focus().toggleUnderline().run()}
-                className={`w-7 h-7 rounded-full flex items-center justify-center transition cursor-pointer active:scale-95 shrink-0 ${
+                className={`w-7 h-7 rounded-md flex items-center justify-center transition cursor-pointer shrink-0 ${
                   editor.isActive('underline')
-                    ? 'bg-blue-600 text-white shadow-xs font-bold'
-                    : 'text-neutral-600 hover:text-neutral-900 dark:text-zinc-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
+                    ? 'bg-[var(--app-accent-soft)] text-[var(--app-accent)] font-bold'
+                    : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
                 }`}
                 title="Subrayado (Ctrl+U)"
               >
                 <UnderLineIcon className="w-3.5 h-3.5" />
               </button>
               <button
+                type="button"
+                aria-label="Código en línea"
+                aria-pressed={editor.isActive('code')}
                 onClick={() => editor.chain().focus().toggleCode().run()}
-                className={`w-7 h-7 rounded-full flex items-center justify-center transition cursor-pointer active:scale-95 shrink-0 ${
+                className={`w-7 h-7 rounded-md flex items-center justify-center transition cursor-pointer shrink-0 ${
                   editor.isActive('code')
-                    ? 'bg-blue-600 text-white shadow-xs font-bold'
-                    : 'text-neutral-600 hover:text-neutral-900 dark:text-zinc-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
+                    ? 'bg-[var(--app-accent-soft)] text-[var(--app-accent)] font-bold'
+                    : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
                 }`}
                 title="Código en línea"
               >
@@ -1851,68 +1981,80 @@ export function DocEditor({
               </button>
               <button
                 ref={toolbarColorBtnRef}
+                type="button"
+                aria-label="Color de texto"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => toggleTextColorMenu('toolbar')}
-                className={`w-7 h-7 rounded-full flex flex-col items-center justify-center transition cursor-pointer active:scale-95 shrink-0 ${
+                className={`w-7 h-7 rounded-md flex flex-col items-center justify-center transition cursor-pointer shrink-0 ${
                   textColorMenuAnchor === 'toolbar'
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'text-neutral-600 hover:text-neutral-900 dark:text-zinc-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
+                    ? 'bg-[var(--app-accent-soft)] text-[var(--app-accent)]'
+                    : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
                 }`}
                 title="Color de texto"
               >
                 <span className="text-[11px] font-bold leading-none">A</span>
                 <span
-                  className="w-3.5 h-[2.5px] rounded-full mt-0.5"
-                  style={{
-                    backgroundColor:
-                      activeTextColor ||
-                      (textColorMenuAnchor === 'toolbar' ? '#ffffff' : 'currentColor')
-                  }}
+                  className="w-3.5 h-[2px] rounded-full mt-0.5"
+                  style={{ backgroundColor: activeTextColor || 'currentColor' }}
                 />
               </button>
             </div>
 
-            {/* Alineación de texto: Izquierda, Centro, Derecha, Justificado */}
-            <div className="inline-flex items-center gap-0.5 p-0.5 rounded-full bg-white/80 dark:bg-[#1a1b1e]/80 backdrop-blur-md border border-black/[0.08] dark:border-white/[0.12] shadow-sm">
+            <span className="w-px h-4 bg-[var(--app-divider)] mx-1 shrink-0" />
+
+            {/* Alineación */}
+            <div className="inline-flex items-center gap-0.5 shrink-0">
               <button
+                type="button"
+                aria-label="Alinear a la izquierda"
+                aria-pressed={editor.isActive({ textAlign: 'left' })}
                 onClick={() => editor.chain().focus().setTextAlign('left').run()}
-                className={`w-7 h-7 rounded-full flex items-center justify-center transition cursor-pointer active:scale-95 shrink-0 ${
+                className={`w-7 h-7 rounded-md flex items-center justify-center transition cursor-pointer shrink-0 ${
                   editor.isActive({ textAlign: 'left' })
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'text-neutral-600 hover:text-neutral-900 dark:text-zinc-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
+                    ? 'bg-[var(--app-accent-soft)] text-[var(--app-accent)]'
+                    : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
                 }`}
                 title="Alinear a la izquierda"
               >
                 <AlignLeft className="w-3.5 h-3.5" />
               </button>
               <button
+                type="button"
+                aria-label="Centrar texto"
+                aria-pressed={editor.isActive({ textAlign: 'center' })}
                 onClick={() => editor.chain().focus().setTextAlign('center').run()}
-                className={`w-7 h-7 rounded-full flex items-center justify-center transition cursor-pointer active:scale-95 shrink-0 ${
+                className={`w-7 h-7 rounded-md flex items-center justify-center transition cursor-pointer shrink-0 ${
                   editor.isActive({ textAlign: 'center' })
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'text-neutral-600 hover:text-neutral-900 dark:text-zinc-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
+                    ? 'bg-[var(--app-accent-soft)] text-[var(--app-accent)]'
+                    : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
                 }`}
                 title="Centrar texto"
               >
                 <AlignCenter className="w-3.5 h-3.5" />
               </button>
               <button
+                type="button"
+                aria-label="Alinear a la derecha"
+                aria-pressed={editor.isActive({ textAlign: 'right' })}
                 onClick={() => editor.chain().focus().setTextAlign('right').run()}
-                className={`w-7 h-7 rounded-full flex items-center justify-center transition cursor-pointer active:scale-95 shrink-0 ${
+                className={`w-7 h-7 rounded-md flex items-center justify-center transition cursor-pointer shrink-0 ${
                   editor.isActive({ textAlign: 'right' })
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'text-neutral-600 hover:text-neutral-900 dark:text-zinc-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
+                    ? 'bg-[var(--app-accent-soft)] text-[var(--app-accent)]'
+                    : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
                 }`}
                 title="Alinear a la derecha"
               >
                 <AlignRight className="w-3.5 h-3.5" />
               </button>
               <button
+                type="button"
+                aria-label="Justificar texto"
+                aria-pressed={editor.isActive({ textAlign: 'justify' })}
                 onClick={() => editor.chain().focus().setTextAlign('justify').run()}
-                className={`w-7 h-7 rounded-full flex items-center justify-center transition cursor-pointer active:scale-95 shrink-0 ${
+                className={`w-7 h-7 rounded-md flex items-center justify-center transition cursor-pointer shrink-0 ${
                   editor.isActive({ textAlign: 'justify' })
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'text-neutral-600 hover:text-neutral-900 dark:text-zinc-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
+                    ? 'bg-[var(--app-accent-soft)] text-[var(--app-accent)]'
+                    : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
                 }`}
                 title="Justificar texto"
               >
@@ -1920,132 +2062,126 @@ export function DocEditor({
               </button>
             </div>
 
-            {/* Encabezados y Listas */}
-            <div className="inline-flex items-center gap-0.5 p-0.5 rounded-full bg-white/80 dark:bg-[#1a1b1e]/80 backdrop-blur-md border border-black/[0.08] dark:border-white/[0.12] shadow-sm">
+            <span className="w-px h-4 bg-[var(--app-divider)] mx-1 shrink-0" />
+
+            {/* Encabezados, Listas e Imagen */}
+            <div className="inline-flex items-center gap-0.5 shrink-0">
               <button
+                type="button"
+                aria-label="Encabezado 1"
+                aria-pressed={editor.isActive('heading', { level: 1 })}
                 onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
-                className={`w-7 h-7 rounded-full flex items-center justify-center transition cursor-pointer active:scale-95 shrink-0 ${
+                className={`w-7 h-7 rounded-md flex items-center justify-center transition cursor-pointer shrink-0 ${
                   editor.isActive('heading', { level: 1 })
-                    ? 'bg-blue-600 text-white shadow-xs font-bold'
-                    : 'text-neutral-600 hover:text-neutral-900 dark:text-zinc-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
+                    ? 'bg-[var(--app-accent-soft)] text-[var(--app-accent)] font-bold'
+                    : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
                 }`}
                 title="Encabezado 1"
               >
                 <Heading1Icon className="w-3.5 h-3.5" />
               </button>
               <button
+                type="button"
+                aria-label="Encabezado 2"
+                aria-pressed={editor.isActive('heading', { level: 2 })}
                 onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-                className={`w-7 h-7 rounded-full flex items-center justify-center transition cursor-pointer active:scale-95 shrink-0 ${
+                className={`w-7 h-7 rounded-md flex items-center justify-center transition cursor-pointer shrink-0 ${
                   editor.isActive('heading', { level: 2 })
-                    ? 'bg-blue-600 text-white shadow-xs font-bold'
-                    : 'text-neutral-600 hover:text-neutral-900 dark:text-zinc-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
+                    ? 'bg-[var(--app-accent-soft)] text-[var(--app-accent)] font-bold'
+                    : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
                 }`}
                 title="Encabezado 2 (Subtítulo)"
               >
                 <Heading2Icon className="w-3.5 h-3.5" />
               </button>
               <button
+                type="button"
+                aria-label="Encabezado 3"
+                aria-pressed={editor.isActive('heading', { level: 3 })}
                 onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
-                className={`w-7 h-7 rounded-full flex items-center justify-center transition cursor-pointer active:scale-95 shrink-0 ${
+                className={`w-7 h-7 rounded-md flex items-center justify-center transition cursor-pointer shrink-0 ${
                   editor.isActive('heading', { level: 3 })
-                    ? 'bg-blue-600 text-white shadow-xs font-bold'
-                    : 'text-neutral-600 hover:text-neutral-900 dark:text-zinc-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
+                    ? 'bg-[var(--app-accent-soft)] text-[var(--app-accent)] font-bold'
+                    : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
                 }`}
                 title="Encabezado 3 (Sección menor)"
               >
                 <Heading3Icon className="w-3.5 h-3.5" />
               </button>
               <button
+                type="button"
+                aria-label="Lista de viñetas"
+                aria-pressed={editor.isActive('bulletList')}
                 onClick={() => editor.chain().focus().toggleBulletList().run()}
-                className={`w-7 h-7 rounded-full flex items-center justify-center transition cursor-pointer active:scale-95 shrink-0 ${
+                className={`w-7 h-7 rounded-md flex items-center justify-center transition cursor-pointer shrink-0 ${
                   editor.isActive('bulletList')
-                    ? 'bg-blue-600 text-white shadow-xs font-bold'
-                    : 'text-neutral-600 hover:text-neutral-900 dark:text-zinc-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
+                    ? 'bg-[var(--app-accent-soft)] text-[var(--app-accent)] font-bold'
+                    : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
                 }`}
                 title="Lista de viñetas"
               >
                 <BulletedListIcon className="w-3.5 h-3.5" />
               </button>
               <button
+                type="button"
+                aria-label="Lista de tareas"
+                aria-pressed={editor.isActive('taskList')}
                 onClick={() => editor.chain().focus().toggleTaskList().run()}
-                className={`w-7 h-7 rounded-full flex items-center justify-center transition cursor-pointer active:scale-95 shrink-0 ${
+                className={`w-7 h-7 rounded-md flex items-center justify-center transition cursor-pointer shrink-0 ${
                   editor.isActive('taskList')
-                    ? 'bg-blue-600 text-white shadow-xs font-bold'
-                    : 'text-neutral-600 hover:text-neutral-900 dark:text-zinc-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
+                    ? 'bg-[var(--app-accent-soft)] text-[var(--app-accent)] font-bold'
+                    : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
                 }`}
                 title="Lista de tareas"
               >
                 <CheckBoxCheckSolidIcon className="w-3.5 h-3.5" />
               </button>
               <button
+                type="button"
+                aria-label="Añadir foto"
                 onClick={() => editorImageInputRef.current?.click()}
-                className="w-7 h-7 rounded-full flex items-center justify-center transition cursor-pointer text-neutral-600 hover:text-neutral-900 dark:text-zinc-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 active:scale-95 shrink-0"
+                className="w-7 h-7 rounded-md flex items-center justify-center transition cursor-pointer text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)] shrink-0"
                 title="Añadir foto"
               >
                 <ImageIcon className="w-3.5 h-3.5" />
               </button>
             </div>
-
-            {/* Icono y Portada de página */}
-            <div className="inline-flex items-center gap-0.5 p-0.5 rounded-full bg-white/80 dark:bg-[#1a1b1e]/80 backdrop-blur-md border border-black/[0.08] dark:border-white/[0.12] shadow-sm shrink-0">
-              <button
-                onClick={() => setIsIconModalOpen(true)}
-                className={`w-7 h-7 rounded-full flex items-center justify-center transition cursor-pointer active:scale-95 shrink-0 ${
-                  workspace.icon
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'text-neutral-600 hover:text-neutral-900 dark:text-zinc-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
-                }`}
-                title={workspace.icon ? 'Cambiar icono' : 'Añadir icono'}
-              >
-                <Smile className="w-3.5 h-3.5" />
-              </button>
-              <button
-                onClick={() => (workspace.hasCover ? setIsCoverPickerOpen(true) : handleAddDefaultCover())}
-                className={`w-7 h-7 rounded-full flex items-center justify-center transition cursor-pointer active:scale-95 shrink-0 ${
-                  workspace.hasCover
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'text-neutral-600 hover:text-neutral-900 dark:text-zinc-300 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
-                }`}
-                title={workspace.hasCover ? 'Cambiar portada' : 'Añadir portada'}
-              >
-                <Palette className="w-3.5 h-3.5" />
-              </button>
-            </div>
-            <input
-              type="file"
-              ref={editorImageInputRef}
-              onChange={handleEditorImageUpload}
-              accept="image/*"
-              multiple
-              className="hidden"
-            />
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto py-1">
-            {/* Quick toggle page width button */}
+          <div className="flex items-center gap-1 shrink-0">
             <button
+              type="button"
               onClick={handleTogglePageWidth}
-              className="h-7 sm:h-7.5 px-2.5 sm:px-3 rounded-full bg-white/80 dark:bg-[#1a1b1e]/80 hover:bg-white dark:hover:bg-[#25262b] backdrop-blur-md text-[var(--app-text-primary)] transition shadow-sm hover:shadow flex items-center gap-1.5 text-xs font-medium border border-black/[0.08] dark:border-white/[0.12] cursor-pointer active:scale-95 shrink-0"
-              title={`Ancho de página: ${effectivePageWidth === 'full' ? 'Completo (pantalla extendida)' : effectivePageWidth === 'wide' ? 'Amplio' : 'Estándar'}. Clic para alternar`}
+              className="h-7 px-2 rounded-md text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)] transition flex items-center gap-1 text-xs font-medium cursor-pointer shrink-0"
+              title={`Ancho de página: ${effectivePageWidth === 'full' ? 'Completo' : effectivePageWidth === 'wide' ? 'Amplio' : 'Estándar'}. Clic para alternar`}
             >
               {effectivePageWidth === 'full' ? (
-                <Minimize2 className="w-3.5 h-3.5 text-blue-500" />
+                <Minimize2 className="w-3.5 h-3.5 text-[var(--app-accent)]" />
               ) : (
-                <Maximize2 className="w-3.5 h-3.5 text-neutral-400" />
+                <Maximize2 className="w-3.5 h-3.5 opacity-70" />
               )}
-              <span className="hidden md:inline text-xs font-medium">
-                {effectivePageWidth === 'full' ? 'Ancho completo' : effectivePageWidth === 'wide' ? 'Ancho amplio' : 'Estándar'}
+              <span className="hidden md:inline">
+                {effectivePageWidth === 'full' ? 'Completo' : effectivePageWidth === 'wide' ? 'Amplio' : 'Estándar'}
               </span>
             </button>
-
-            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/60 dark:bg-[#1a1b1e]/60 backdrop-blur-md border border-black/[0.05] dark:border-white/[0.08] text-[11px] text-[var(--app-text-muted)] shadow-xs">
-              <span className="font-mono">
-                {saveStatus === 'saving' ? 'Guardando...' : 'Guardado'}
+            {saveStatus === 'saving' && (
+              <span className="text-[11px] font-mono text-[var(--app-text-muted)] px-1.5">
+                Guardando…
               </span>
-            </div>
+            )}
           </div>
         </div>
       )}
+
+      {/* Notion Views Dropdown Portal (works from both hover page controls and optional toolbar) */}
+      <NotionViewsDropdown
+        isOpen={isNotionMenuOpen}
+        onClose={() => setIsNotionMenuOpen(false)}
+        onSelectView={handleActivateNotionView}
+        currentView={databaseData?.activeView}
+        anchorRef={notionButtonRef}
+        usePortal
+      />
 
       {/* Interactive Sticky Excel-like Spreadsheet Table Toolbar when inside a table */}
       {!hideEditControls && editor.isActive('table') && (
@@ -2145,7 +2281,7 @@ export function DocEditor({
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => applyTextColor(c.hex)}
                     className={`w-7 h-7 rounded-full transition-transform hover:scale-110 active:scale-95 cursor-pointer border border-black/10 dark:border-white/15 ${
-                      isActive ? 'ring-2 ring-blue-500 ring-offset-2 ring-offset-white dark:ring-offset-[#1e1f24]' : ''
+                      isActive ? 'ring-2 ring-[var(--app-accent)] ring-offset-2 ring-offset-white dark:ring-offset-[#1e1f24]' : ''
                     }`}
                     style={{ backgroundColor: c.hex }}
                     title={c.label}
@@ -2280,7 +2416,7 @@ export function DocEditor({
                       {item.icon}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="font-semibold text-neutral-800 dark:text-neutral-100 group-hover:text-blue-500 transition text-xs sm:text-sm">
+                      <div className="font-semibold text-neutral-800 dark:text-neutral-100 group-hover:text-[var(--app-accent)] transition text-xs sm:text-sm">
                         {item.title}
                       </div>
                       <div className="text-[11px] sm:text-xs text-neutral-500 truncate">{item.desc}</div>
@@ -2518,7 +2654,7 @@ export function DocEditor({
 
       {/* 1. Cover Banner (Notion Style) */}
       {workspace.hasCover && (
-        <div className="relative w-full h-44 sm:h-52 md:h-64 group/cover select-none shrink-0 overflow-hidden transition-all duration-300 border-b border-black/5 dark:border-white/5">
+        <div className="relative w-full h-44 sm:h-52 md:h-64 group/cover select-none shrink-0 overflow-hidden transition-all duration-300">
           {workspace.coverType === 'bannerText' ? (
             <div
               className="absolute inset-0 flex flex-col items-center justify-center transition-colors duration-300"
@@ -2620,6 +2756,16 @@ export function DocEditor({
             />
           )}
 
+          {/* Smooth linear gradient fade into note background */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 -bottom-px h-24 sm:h-28 md:h-36 z-[5]"
+            style={{
+              background:
+                'linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--app-bg-primary) 22%, transparent) 38%, color-mix(in srgb, var(--app-bg-primary) 70%, transparent) 74%, var(--app-bg-primary) 98%, var(--app-bg-primary) 100%)'
+            }}
+          />
+
           {/* Banner Hover Floating Controls (always accessible on touch/mobile) */}
           {!hideEditControls && (
             <div className="absolute right-2.5 sm:right-4 bottom-2.5 sm:bottom-3 flex items-center gap-1 sm:gap-1.5 opacity-95 sm:opacity-0 sm:group-hover/cover:opacity-100 transition-opacity bg-black/65 dark:bg-neutral-900/85 backdrop-blur-md px-2 sm:px-2.5 py-1 rounded-xl text-white shadow-lg z-20">
@@ -2693,6 +2839,7 @@ export function DocEditor({
                   </button>
                   {!workspace.hasCover && (
                     <button
+                      type="button"
                       onClick={handleAddDefaultCover}
                       className="text-[11px] text-[var(--affine-text-secondary-color)] hover:text-[var(--affine-text-primary-color)] px-2 py-1 rounded-md hover:bg-[var(--affine-hover-color)] transition flex items-center gap-1 cursor-pointer"
                     >
@@ -2700,26 +2847,80 @@ export function DocEditor({
                       <span>Añadir portada</span>
                     </button>
                   )}
+                  {!showFormattingToolbar && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSlashMenuOpen(!slashMenuOpen)
+                          setSlashFilter('')
+                        }}
+                        className="text-[11px] text-[var(--affine-text-secondary-color)] hover:text-[var(--affine-text-primary-color)] px-2 py-1 rounded-md hover:bg-[var(--affine-hover-color)] transition flex items-center gap-1 cursor-pointer"
+                        title="Insertar bloque (/)"
+                      >
+                        <PlusIcon className="w-3 h-3" />
+                        <span>Bloque</span>
+                      </button>
+                      <button
+                        ref={notionButtonRef}
+                        type="button"
+                        onClick={() => setIsNotionMenuOpen((prev) => !prev)}
+                        className="text-[11px] text-[var(--affine-text-secondary-color)] hover:text-[var(--affine-text-primary-color)] px-2 py-1 rounded-md hover:bg-[var(--affine-hover-color)] transition flex items-center gap-1 cursor-pointer"
+                        title="Añadir vista (Tabla, Tablero, Lista, Calendario, Galería)"
+                      >
+                        <NotionTableIcon className="w-3 h-3" />
+                        <span>Vistas</span>
+                      </button>
+                    </>
+                  )}
                 </div>
               )}
             </div>
           ) : !hideEditControls ? (
             /* Ghost action buttons when neither cover nor icon is present - visible on touch, hover on desktop */
-            <div className="flex flex-wrap items-center gap-2 mb-2 opacity-75 sm:opacity-0 sm:hover:opacity-100 transition-opacity">
+            <div className="flex flex-wrap items-center gap-1.5 mb-2 opacity-75 sm:opacity-0 sm:hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
               <button
+                type="button"
                 onClick={() => setIsIconModalOpen(true)}
-                className="flex items-center gap-1.5 text-xs text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] py-0.5 px-2 rounded hover:bg-white/5 transition font-normal cursor-pointer"
+                className="flex items-center gap-1.5 text-xs text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] py-1 px-2 rounded-md hover:bg-[var(--app-hover)] transition font-normal cursor-pointer"
               >
                 <Smile className="w-3.5 h-3.5" />
                 <span>Añadir icono</span>
               </button>
               <button
+                type="button"
                 onClick={handleAddDefaultCover}
-                className="flex items-center gap-1.5 text-xs text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] py-0.5 px-2 rounded hover:bg-white/5 transition font-normal cursor-pointer"
+                className="flex items-center gap-1.5 text-xs text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] py-1 px-2 rounded-md hover:bg-[var(--app-hover)] transition font-normal cursor-pointer"
               >
                 <Palette className="w-3.5 h-3.5" />
                 <span>Añadir portada</span>
               </button>
+              {!showFormattingToolbar && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSlashMenuOpen(!slashMenuOpen)
+                      setSlashFilter('')
+                    }}
+                    className="flex items-center gap-1.5 text-xs text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] py-1 px-2 rounded-md hover:bg-[var(--app-hover)] transition font-normal cursor-pointer"
+                    title="Insertar bloque (/)"
+                  >
+                    <PlusIcon className="w-3.5 h-3.5" />
+                    <span>Bloque</span>
+                  </button>
+                  <button
+                    ref={notionButtonRef}
+                    type="button"
+                    onClick={() => setIsNotionMenuOpen((prev) => !prev)}
+                    className="flex items-center gap-1.5 text-xs text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] py-1 px-2 rounded-md hover:bg-[var(--app-hover)] transition font-normal cursor-pointer"
+                    title="Añadir vista (Tabla, Tablero, Lista, Calendario, Galería)"
+                  >
+                    <NotionTableIcon className="w-3.5 h-3.5" />
+                    <span>Vistas</span>
+                  </button>
+                </>
+              )}
             </div>
           ) : null}
         </div>
@@ -2773,7 +2974,7 @@ export function DocEditor({
           />
         </div>
 
-        {/* Privacy & Metadata (Discreet Obsidian status pills) */}
+        {/* Author & Metadata */}
         <div className="flex items-center gap-2 flex-wrap mb-6 opacity-75 hover:opacity-100 transition-opacity">
           {readOnly && (
             <span className="flex items-center gap-1 text-[11px] py-0.5 px-2 rounded-full font-medium text-amber-500 bg-amber-500/10 border border-amber-500/20 select-none">
@@ -2782,47 +2983,7 @@ export function DocEditor({
             </span>
           )}
 
-          <button
-            onClick={async () => {
-              if (readOnly) return
-              const nextPrivate = !workspace.isPrivate
-              await db.workspaces.update(workspace.id, {
-                isPrivate: nextPrivate,
-                updatedAt: Date.now(),
-                syncStatus: 'pending'
-              })
-              syncEngine.scheduleSync(500)
-              toast.success(
-                nextPrivate
-                  ? 'Nota cambiada a MODO PRIVADO (Solo tú)'
-                  : 'Nota cambiada a MODO PÚBLICO (Todo el equipo)'
-              )
-            }}
-            disabled={readOnly}
-            className={`flex items-center gap-1.5 text-[11px] py-0.5 px-2 rounded font-normal transition select-none ${
-              readOnly ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
-            } ${
-              workspace.isPrivate
-                ? 'text-amber-400 bg-amber-400/10 hover:bg-amber-400/20'
-                : 'text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] hover:bg-white/5'
-            }`}
-            title={
-              readOnly
-                ? `Privacidad gestionada por el autor original (${workspace.ownerName || 'propietario'})`
-                : workspace.isPrivate
-                ? 'Nota privada (solo tú). Clic para hacerla pública para el equipo'
-                : 'Nota pública para el equipo. Clic para hacerla privada'
-            }
-          >
-            {workspace.isPrivate ? (
-              <Lock className="w-3 h-3 text-amber-400" />
-            ) : (
-              <Unlock className="w-3 h-3 text-[var(--app-text-muted)]" />
-            )}
-            <span>{workspace.isPrivate ? 'Privada' : 'Pública'}</span>
-          </button>
-
-          {/* Creator attribution pill with synced user avatar */}
+          {/* Creator attribution with synced user avatar */}
           {(workspace.ownerName || workspace.createdBy || workspace.ownerMember || workspace.userId) && (() => {
             const isLegacyDefaultOwner =
               !workspace.userId &&
@@ -2839,7 +3000,8 @@ export function DocEditor({
             )
             const creatorName = creatorProfile?.fullName || workspace.ownerName || workspace.createdBy || 'Equipo'
             return (
-              <span className="flex items-center gap-1.5 text-[11px] text-[var(--app-text-muted)]">
+              <span className="flex items-center gap-1.5 text-[11.5px] text-[var(--app-text-muted)]">
+                <span>by</span>
                 <UserAvatar
                   name={creatorName}
                   avatarUrl={creatorProfile?.avatarUrl}
@@ -2912,13 +3074,6 @@ export function DocEditor({
               </button>
             )
           })()}
-
-          {workspace.isPublicShared && (
-            <span className="flex items-center gap-1 text-[11px] text-emerald-400">
-              <Globe className="w-3 h-3" />
-              <span>Pública en la web</span>
-            </span>
-          )}
         </div>
 
         {/* Cover & Icon Picker Popovers */}
@@ -2947,45 +3102,6 @@ export function DocEditor({
           onSelectIcon={handleSelectIcon}
           onRemoveIcon={handleRemoveIcon}
         />
-
-        {/* Collapsible: "Información" */}
-        <div className="mb-8">
-          <button
-            type="button"
-            aria-expanded={isInfoExpanded}
-            onClick={handleToggleInfo}
-            className="w-full flex items-center gap-3 cursor-pointer group select-none"
-          >
-            <div className="flex items-center gap-1.5 text-[var(--app-text-secondary)] group-hover:text-[var(--app-text-primary)] transition">
-              <span className="text-xs font-medium">Información</span>
-              <span className="text-[var(--app-text-secondary)] group-hover:text-[var(--app-text-primary)]">
-                {isInfoExpanded ? (
-                  <ToggleDownIcon className="w-3.5 h-3.5" />
-                ) : (
-                  <ToggleRightIcon className="w-3.5 h-3.5" />
-                )}
-              </span>
-            </div>
-            <div className="flex-1 h-[1px] bg-[var(--app-divider)]" />
-          </button>
-
-          {/* Collapsible Content */}
-          {isInfoExpanded && (
-            <div className="mt-3 p-3 rounded-xl bg-[var(--affine-background-secondary-color)] border border-[var(--affine-border-color)] text-xs text-[var(--affine-text-primary-color)] animate-in fade-in duration-100">
-              <textarea
-                value={infoText}
-                onChange={(e) => handleInfoContentChange(e.target.value)}
-                placeholder="Añade notas breves, contexto o resumen sobre este documento..."
-                rows={3}
-                className="w-full bg-transparent border-none outline-none text-[var(--affine-text-primary-color)] placeholder:text-[var(--affine-placeholder-color)] resize-none font-sans leading-relaxed"
-              />
-              <div className="flex items-center justify-between pt-2 border-t border-[var(--affine-divider-color)] text-[10px] text-[var(--affine-text-secondary-color)]">
-                <span>Metadatos y resumen editable</span>
-                <span>Guardado automático</span>
-              </div>
-            </div>
-          )}
-        </div>
 
         {/* Interactive Notion Database Component Widget */}
         {databaseData?.enabled && (

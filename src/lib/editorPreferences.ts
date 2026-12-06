@@ -11,6 +11,7 @@ export interface EditorPreferences {
   defaultPrivate: boolean
   spellCheck: boolean
   reduceMotion: boolean
+  showFormattingToolbar: boolean
 }
 
 export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
@@ -21,7 +22,8 @@ export const DEFAULT_EDITOR_PREFERENCES: EditorPreferences = {
   defaultViewMode: 'doc',
   defaultPrivate: false,
   spellCheck: false,
-  reduceMotion: false
+  reduceMotion: false,
+  showFormattingToolbar: false
 }
 
 const STORAGE_KEY = 'seven_note_editor_prefs'

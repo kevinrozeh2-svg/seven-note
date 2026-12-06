@@ -23,7 +23,9 @@ import {
   ArrowsOutLineHorizontal,
   Printer,
   Sparkle,
-  ClockCounterClockwise
+  ClockCounterClockwise,
+  TextAa,
+  CaretDown
 } from '@phosphor-icons/react'
 import {
   db,
@@ -64,7 +66,6 @@ import {
 import { FindInPage } from './components/search/FindInPage'
 import { type WorkbenchTab } from './components/tabs/WorkbenchTabs'
 const ExternalShareView = lazy(() => import('./components/views/ExternalShareView').then(m => ({ default: m.ExternalShareView })))
-const CalendarPage = lazy(() => import('./components/views/CalendarPage').then(m => ({ default: m.CalendarPage })))
 import { type AppTemplate, resolveTemplateContent } from './lib/templates'
 import {
   initTeamProfilesRealtime,
@@ -96,6 +97,7 @@ import {
 } from './lib/exportUtils'
 import { toast } from './lib/toast'
 import { AppToaster } from './components/ui/AppToaster'
+import { FocusFloatingPill } from './components/ui/FocusFloatingPill'
 import { NotificationCenter } from './components/notifications/NotificationCenter'
 import {
   notificationService,
@@ -106,6 +108,8 @@ import {
 } from './lib/notificationService'
 import { type NotificationActionPayload } from './db'
 import { useAppStore } from './store/useAppStore'
+import { usePluginsStore } from './store/usePluginsStore'
+import { deriveTitleFromContent, type QuickInboxItem } from './lib/quickInboxStorage'
 import {
   type AppThemeId,
   getInitialThemeId,
@@ -118,8 +122,10 @@ import {
   type EditorPreferences,
   getEditorPreferences,
   applyEditorPreferences,
-  subscribeEditorPreferences
+  subscribeEditorPreferences,
+  updateEditorPreferences
 } from './lib/editorPreferences'
+import { renderNoteIcon } from './components/editor/NoteIconPickerModal'
 
 // Lazy-loaded heavy components for instant initial load (code-splitting)
 const DocEditor = lazy(() => import('./components/editor/DocEditor').then(m => ({ default: m.DocEditor })))
@@ -130,6 +136,9 @@ const HomePage = lazy(() => import('./components/views/HomePage').then(m => ({ d
 const KnowledgeGraphPage = lazy(() => import('./components/views/KnowledgeGraphPage').then(m => ({ default: m.KnowledgeGraphPage })))
 const TrashPage = lazy(() => import('./components/views/TrashPage').then(m => ({ default: m.TrashPage })))
 const TemplatesPage = lazy(() => import('./components/views/TemplatesPage').then(m => ({ default: m.TemplatesPage })))
+const PluginsPage = lazy(() => import('./components/views/PluginsPage').then(m => ({ default: m.PluginsPage })))
+const FocusModePage = lazy(() => import('./components/views/FocusModePage').then(m => ({ default: m.FocusModePage })))
+const QuickInboxPage = lazy(() => import('./components/views/QuickInboxPage').then(m => ({ default: m.QuickInboxPage })))
 
 import type { AuthMode } from './components/modals/AuthModal'
 
@@ -497,6 +506,7 @@ function MainApp() {
   const [isQuickCaptureOpen, setIsQuickCaptureOpen] = useState(false)
 
   const [activeDropdown, setActiveDropdown] = useState<'info' | 'more' | 'export' | 'readers' | 'privacy' | null>(null)
+  const [isExportSectionOpen, setIsExportSectionOpen] = useState(false)
   const [focusMode, setFocusMode] = useState(false)
 
   // Workbench tabs state (Browser-grade tab management)
@@ -747,7 +757,7 @@ function MainApp() {
   }, [currentSpaceId, effectiveWorkspaces, currentMember, authUser?.id])
 
   const openSpecialViewTab = (
-    viewType: 'home' | 'all-docs' | 'knowledge-graph' | 'calendar' | 'trash' | 'templates',
+    viewType: 'home' | 'all-docs' | 'knowledge-graph' | 'trash' | 'templates' | 'plugins' | 'focus-mode' | 'quick-inbox',
     title: string
   ) => {
     if (typeof window !== 'undefined' && window.innerWidth < 768) {
@@ -770,6 +780,39 @@ function MainApp() {
       return [...prev, newTab]
     })
   }
+
+  const isFocusPluginEnabled = usePluginsStore((s) => Boolean(s.enabledPlugins['focus-mode']))
+  const isQuickInboxPluginEnabled = usePluginsStore((s) => Boolean(s.enabledPlugins['quick-inbox']))
+
+  useEffect(() => {
+    if (!isFocusPluginEnabled) {
+      setTabs((prev) => {
+        const hasFocusTab = prev.some((t) => t.viewType === 'focus-mode')
+        if (!hasFocusTab) return prev
+        const filtered = prev.filter((t) => t.viewType !== 'focus-mode')
+        if (activeTabId === 'tab-focus-mode') {
+          const fallback = filtered.find((t) => t.viewType === 'plugins') || filtered[0]
+          if (fallback) setActiveTabId(fallback.id)
+        }
+        return filtered
+      })
+    }
+  }, [isFocusPluginEnabled, activeTabId])
+
+  useEffect(() => {
+    if (!isQuickInboxPluginEnabled) {
+      setTabs((prev) => {
+        const hasInboxTab = prev.some((t) => t.viewType === 'quick-inbox')
+        if (!hasInboxTab) return prev
+        const filtered = prev.filter((t) => t.viewType !== 'quick-inbox')
+        if (activeTabId === 'tab-quick-inbox') {
+          const fallback = filtered.find((t) => t.viewType === 'plugins') || filtered[0]
+          if (fallback) setActiveTabId(fallback.id)
+        }
+        return filtered
+      })
+    }
+  }, [isQuickInboxPluginEnabled, activeTabId])
 
   const handleDeleteWorkspaceWithUndo = async (targetWs: WorkspaceItem) => {
     if (!canUserDeleteWorkspace(targetWs, currentMember, authUser?.id)) {
@@ -1384,7 +1427,7 @@ function MainApp() {
   const handleTogglePrivacy = async () => {
     if (!currentWorkspace) return
     if (!canEditCurrentPrivacy) {
-      toast.error('Solo el creador original o un administrador pueden modificar la privacidad.')
+      toast.error('Solo el creador original de la nota puede cambiar su privacidad.')
       return
     }
     const nextPrivate = !currentWorkspace.isPrivate
@@ -1767,6 +1810,7 @@ function MainApp() {
       (wallpaperPrefs.fullAppBackground ||
         (wallpaperPrefs.translucentMenus && activeTab?.viewType === 'home'))
   )
+  const showFullAppWallpaper = Boolean(activeWallpaper && wallpaperPrefs.fullAppBackground)
 
   return (
     <MotionConfig reducedMotion={editorPrefs.reduceMotion ? 'always' : 'user'}>
@@ -1818,11 +1862,12 @@ function MainApp() {
           onOpenHome={() => openSpecialViewTab('home', 'Inicio')}
           onNewNote={handleNewTab}
           onOpenSearch={() => setIsSearchOpen(true)}
-          onOpenCalendar={() => openSpecialViewTab('calendar', 'Almanaque')}
-          calendarSidebarActive={activeTab?.viewType === 'calendar'}
           onOpenKnowledgeGraph={() => openSpecialViewTab('knowledge-graph', 'Vista gráfica')}
           onOpenAllDocs={() => openSpecialViewTab('all-docs', 'Todos los documentos')}
           onOpenTemplates={() => openSpecialViewTab('templates', 'Plantillas')}
+          onOpenPlugins={() => openSpecialViewTab('plugins', 'Plugins')}
+          onOpenFocusMode={() => openSpecialViewTab('focus-mode', 'Modo Focus')}
+          onOpenQuickInbox={() => openSpecialViewTab('quick-inbox', 'Bandeja de Ideas')}
           onOpenImport={() => setIsImportOpen(true)}
           onOpenShortcuts={() => setIsShortcutsOpen(true)}
           onOpenTrash={() => openSpecialViewTab('trash', 'Papelera')}
@@ -1864,7 +1909,7 @@ function MainApp() {
 
       {/* 1. Left Sidebar Navigation */}
       <AnimatePresence initial={false}>
-        {sidebarOpen && !isPresentationMode && !focusMode && activeTab?.viewType !== 'calendar' && (
+        {sidebarOpen && !isPresentationMode && !focusMode && (
           <>
             {/* Mobile backdrop overlay */}
             <motion.div
@@ -1912,6 +1957,9 @@ function MainApp() {
                 onOpenTrash={() => openSpecialViewTab('trash', 'Papelera')}
                 onOpenImport={() => setIsImportOpen(true)}
                 onOpenTemplates={() => openSpecialViewTab('templates', 'Plantillas')}
+          onOpenPlugins={() => openSpecialViewTab('plugins', 'Plugins')}
+          onOpenFocusMode={() => openSpecialViewTab('focus-mode', 'Modo Focus')}
+          onOpenQuickInbox={() => openSpecialViewTab('quick-inbox', 'Bandeja de Ideas')}
                 onOpenShortcuts={() => setIsShortcutsOpen(true)}
                 onOpenKnowledgeGraph={() => openSpecialViewTab('knowledge-graph', 'Vista gráfica')}
                 syncStatus={syncStatus}
@@ -1931,570 +1979,618 @@ function MainApp() {
           <AppErrorBoundary
             resetKey={`${activeTab?.id || ''}:${currentWorkspace?.id || ''}:${currentWorkspace?.coverUrl || ''}`}
           >
-          {/* Secondary Header for Document/Split Mode */}
+          {/* Minimalist Top Header (Notion-calm single bar) */}
           {!isPresentationMode && !focusMode && (!activeTab || !activeTab.viewType || activeTab.viewType === 'doc') && currentWorkspace && (
-            <header className={`sn-doc-header h-12 px-2 sm:px-4 flex items-center justify-between gap-1 sm:gap-2 select-none text-xs transition-colors duration-150 overflow-x-auto sm:overflow-visible [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+            <header className={`sn-doc-header h-10 px-2.5 sm:px-4 flex items-center justify-between gap-2 select-none text-xs transition-colors duration-150 overflow-x-auto sm:overflow-visible [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
               activeViewMode === 'canvas'
                 ? 'absolute top-0 left-0 right-0 z-20 pointer-events-none bg-transparent border-none'
-                : 'relative border-b border-[var(--app-border)] bg-[var(--obsidian-editor-bg)] shrink-0 z-15'
+                : 'relative bg-[var(--obsidian-editor-bg)] shrink-0 z-15'
             }`}>
-              {/* Left section: Mode Switcher, Favorite, Privacy, Readers */}
-              <div className="flex items-center gap-0.5 sm:gap-1.5 shrink-0 pointer-events-auto">
-              {/* Mode Switcher */}
-              <div className="inline-flex items-center bg-[var(--app-bg-secondary)] p-0.5 rounded-lg border border-[var(--app-border)] shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('doc')}
-                  className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-md text-xs transition cursor-pointer ${
-                    activeViewMode === 'doc'
-                      ? 'bg-[var(--app-bg-overlay)] text-[var(--app-text-primary)] font-medium shadow-xs'
-                      : 'text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)]'
-                  }`}
-                  title="Modo Nota (Alt+S)"
-                >
-                  <FileText size={15} />
-                  <span className="hidden sm:inline">Nota</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('canvas')}
-                  className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-md text-xs transition cursor-pointer ${
-                    activeViewMode === 'canvas'
-                      ? 'bg-[var(--app-bg-overlay)] text-[var(--app-text-primary)] font-medium shadow-xs'
-                      : 'text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)]'
-                  }`}
-                  title="Modo Lienzo (Alt+S)"
-                >
-                  <Kanban size={15} />
-                  <span className="hidden sm:inline">Lienzo</span>
-                </button>
+              {/* Left section: Compact Mode Switcher, Note Identity, Quiet Privacy */}
+              <div className="flex items-center gap-1 min-w-0 pointer-events-auto">
+                {/* Borderless Mode Switcher */}
+                <div className="inline-flex items-center gap-0.5 shrink-0" role="group" aria-label="Modo de vista">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('doc')}
+                    aria-pressed={activeViewMode === 'doc'}
+                    className={`h-7 px-2 rounded-md flex items-center gap-1.5 text-xs transition cursor-pointer ${
+                      activeViewMode === 'doc'
+                        ? 'bg-[var(--app-hover-filled)] text-[var(--app-text-primary)] font-medium'
+                        : 'text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
+                    }`}
+                    title="Modo Nota (Alt+S)"
+                  >
+                    <FileText size={14} />
+                    <span className="hidden md:inline">Nota</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('canvas')}
+                    aria-pressed={activeViewMode === 'canvas'}
+                    className={`h-7 px-2 rounded-md flex items-center gap-1.5 text-xs transition cursor-pointer ${
+                      activeViewMode === 'canvas'
+                        ? 'bg-[var(--app-hover-filled)] text-[var(--app-text-primary)] font-medium'
+                        : 'text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
+                    }`}
+                    title="Modo Lienzo (Alt+S)"
+                  >
+                    <Kanban size={14} />
+                    <span className="hidden md:inline">Lienzo</span>
+                  </button>
+                </div>
+
+                {/* Note Icon & Title Breadcrumb (Document / Split mode) */}
+                {activeViewMode !== 'canvas' && (
+                  <div className="hidden sm:flex items-center gap-1.5 min-w-0 ml-1 pl-2 border-l border-[var(--app-divider)]">
+                    {currentWorkspace.icon && (
+                      <span className="shrink-0 flex items-center justify-center">
+                        {renderNoteIcon(currentWorkspace.icon, 15, 'text-[var(--app-text-primary)]')}
+                      </span>
+                    )}
+                    <span className="text-[13px] font-medium text-[var(--app-text-primary)] truncate max-w-[180px] lg:max-w-[260px]">
+                      {currentWorkspace.title || 'Sin título'}
+                    </span>
+                  </div>
+                )}
+
+                {/* Read Only Indicator for Layer 2 & Layer 3 */}
+                {isCurrentWorkspaceReadOnly && (
+                  <div
+                    className="h-6 px-2 ml-1 rounded-md bg-amber-500/10 text-amber-500 flex items-center gap-1 text-[11px] font-medium select-none shrink-0"
+                    title={`Solo lectura: Creado por ${currentWorkspace?.ownerName || currentWorkspace?.createdBy || 'otro miembro'}`}
+                  >
+                    <LockKey size={13} weight="fill" />
+                    <span className="hidden sm:inline">Solo lectura</span>
+                  </div>
+                )}
+
+                {/* Quiet Privacy Toggle (label shown only when private; icon-only when public) */}
+                <div className="relative shrink-0">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      if (!canEditCurrentPrivacy) return
+                      if (currentWorkspace?.isPrivate) {
+                        setActiveDropdown(activeDropdown === 'privacy' ? null : 'privacy')
+                      } else {
+                        void handleTogglePrivacy()
+                      }
+                    }}
+                    disabled={!canEditCurrentPrivacy}
+                    aria-label={currentWorkspace?.isPrivate ? 'Nota privada, cambiar visibilidad' : 'Nota pública, hacer privada'}
+                    aria-expanded={activeDropdown === 'privacy'}
+                    className={`h-7 rounded-md flex items-center gap-1 text-xs font-medium transition select-none ${
+                      currentWorkspace?.isPrivate ? 'px-2 text-amber-400 hover:bg-amber-400/10' : 'w-7 justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
+                    } ${!canEditCurrentPrivacy ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}
+                    title={
+                      !canEditCurrentPrivacy
+                        ? `Privacidad gestionada por el autor original (${currentWorkspace?.ownerName || currentWorkspace?.createdBy || 'propietario'})`
+                        : currentWorkspace?.isPrivate
+                        ? 'Nota privada (solo tú). Pulsa para compartir con el equipo'
+                        : 'Nota pública (visible para todo el equipo). Pulsa para hacerla privada'
+                    }
+                  >
+                    {currentWorkspace?.isPrivate ? (
+                      <>
+                        <LockKey size={14} weight="fill" className="text-amber-400 shrink-0" />
+                        <span className="hidden sm:inline text-[11.5px]">Privada</span>
+                      </>
+                    ) : (
+                      <LockKeyOpen size={14} className="shrink-0" />
+                    )}
+                  </button>
+
+                  {activeDropdown === 'privacy' && currentWorkspace?.isPrivate && (
+                    <div
+                      role="dialog"
+                      aria-label="Confirmar cambio a nota pública"
+                      onClick={(e) => e.stopPropagation()}
+                      className="fixed right-3 top-12 sm:absolute sm:left-0 sm:right-auto sm:top-9 z-50 w-64 bg-[var(--app-bg-overlay)] border border-[var(--app-border-strong)] rounded-xl shadow-[var(--app-shadow-popover)] p-3 text-xs text-[var(--app-text-primary)] animate-in fade-in zoom-in-95 duration-100"
+                    >
+                      <p className="font-semibold text-[var(--app-text-primary)] mb-1">
+                        ¿Hacer pública esta nota?
+                      </p>
+                      <p className="text-[11px] text-[var(--app-text-secondary)] leading-relaxed mb-3">
+                        Pasará a ser visible para todos los miembros del equipo en este espacio.
+                      </p>
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setActiveDropdown(null)}
+                          className="px-2.5 py-1 rounded-md text-[11px] font-medium text-[var(--app-text-secondary)] hover:bg-[var(--app-hover)] transition cursor-pointer"
+                        >
+                          Cancelar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void handleTogglePrivacy()
+                            setActiveDropdown(null)
+                          }}
+                          className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[var(--app-accent)] hover:bg-[var(--app-accent-hover)] text-white transition cursor-pointer"
+                        >
+                          Hacer pública
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
 
-              {/* Star Favorite Button */}
-              <button
-                type="button"
-                onClick={handleToggleFavorite}
-                aria-label={currentWorkspace?.isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}
-                aria-pressed={!!currentWorkspace?.isFavorite}
-                className={`w-7 h-7 sm:w-8 sm:h-8 shrink-0 rounded-md flex items-center justify-center transition cursor-pointer ${
-                  currentWorkspace?.isFavorite
-                    ? 'text-amber-400 hover:text-amber-300'
-                    : 'text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
-                }`}
-                title={currentWorkspace?.isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}
-              >
-                {currentWorkspace?.isFavorite ? (
-                  <Star size={17} weight="fill" />
-                ) : (
-                  <Star size={17} />
-                )}
-              </button>
-
-              {/* Read Only Indicator for Layer 2 & Layer 3 */}
-              {isCurrentWorkspaceReadOnly && (
-                <div
-                  className="h-8 px-2.5 rounded-md bg-amber-500/10 border border-amber-500/20 text-amber-500 flex items-center gap-1.5 text-xs font-medium select-none"
-                  title={`Solo lectura: Creado por ${currentWorkspace?.ownerName || currentWorkspace?.createdBy || 'otro miembro'}`}
-                >
-                  <LockKey size={14} weight="fill" />
-                  <span className="hidden sm:inline">Solo lectura</span>
+              {/* Center: Board Title (Canvas mode only) */}
+              {activeViewMode === 'canvas' && (
+                <div className="hidden md:flex flex-1 min-w-0 items-center justify-center px-3 pointer-events-auto z-10">
+                  {isEditingBoardTitle ? (
+                    <input
+                      type="text"
+                      value={boardTitleInput}
+                      onChange={(e) => setBoardTitleInput(e.target.value)}
+                      onBlur={commitBoardTitle}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') commitBoardTitle()
+                        if (e.key === 'Escape') setIsEditingBoardTitle(false)
+                      }}
+                      autoFocus
+                      placeholder="Título del lienzo..."
+                      className="font-serif font-bold text-base md:text-lg text-center text-[var(--app-text-primary)] bg-[var(--app-bg-overlay)] px-4 py-1 rounded-lg border border-[var(--app-border-strong)] shadow-md outline-none min-w-[160px] max-w-full focus:border-[var(--app-accent)]"
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={startEditingBoardTitle}
+                      className="group flex items-center gap-2 px-3 py-1 rounded-lg hover:bg-[var(--app-hover)] transition cursor-pointer select-none tracking-tight text-center active:scale-95 max-w-full min-w-0"
+                      title="Toca para cambiar el nombre del lienzo"
+                    >
+                      <span className="font-serif font-bold text-base md:text-lg text-[var(--app-text-primary)] group-hover:text-[var(--app-accent)] transition truncate">
+                        {currentWorkspace?.title || 'Sin título'}
+                      </span>
+                      <PencilSimpleLine size={15} weight="duotone" className="text-[var(--app-text-muted)] group-hover:text-[var(--app-accent)] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition shrink-0" />
+                    </button>
+                  )}
                 </div>
               )}
 
-              {/* Privacy Selector Button (Canonical location with 2-step confirmation for Privada -> Pública) */}
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    if (!canEditCurrentPrivacy) return
-                    if (currentWorkspace?.isPrivate) {
-                      setActiveDropdown(activeDropdown === 'privacy' ? null : 'privacy')
-                    } else {
-                      void handleTogglePrivacy()
-                    }
-                  }}
-                  disabled={!canEditCurrentPrivacy}
-                  aria-label={currentWorkspace?.isPrivate ? 'Nota privada, cambiar visibilidad' : 'Nota pública, hacer privada'}
-                  aria-expanded={activeDropdown === 'privacy'}
-                  className={`h-7 px-1.5 sm:h-8 sm:px-2.5 shrink-0 rounded-md flex items-center gap-1.5 text-xs font-medium transition select-none ${
-                    !canEditCurrentPrivacy ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
-                  } ${
-                    currentWorkspace?.isPrivate
-                      ? 'text-amber-400 hover:bg-amber-400/10'
-                      : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
-                  }`}
-                  title={
-                    !canEditCurrentPrivacy
-                      ? `Privacidad gestionada por el autor original (${currentWorkspace?.ownerName || currentWorkspace?.createdBy || 'propietario'})`
-                      : currentWorkspace?.isPrivate
-                      ? 'Nota privada (solo tú). Pulsa para compartir con el equipo'
-                      : 'Nota pública (visible para todo el equipo). Pulsa para hacerla privada'
-                  }
-                >
-                  {currentWorkspace?.isPrivate ? (
-                    <LockKey size={15} weight="fill" className="text-amber-400 shrink-0" />
-                  ) : (
-                    <LockKeyOpen size={15} className="shrink-0" />
-                  )}
-                  <span className="hidden sm:inline">
-                    {currentWorkspace?.isPrivate ? 'Privada' : 'Pública'}
-                  </span>
-                </button>
-
-                {activeDropdown === 'privacy' && currentWorkspace?.isPrivate && (
-                  <div
-                    role="dialog"
-                    aria-label="Confirmar cambio a nota pública"
-                    onClick={(e) => e.stopPropagation()}
-                    className="fixed right-3 top-14 sm:absolute sm:left-0 sm:right-auto sm:top-10 z-50 w-64 bg-[var(--app-bg-overlay)] border border-[var(--app-border-strong)] rounded-xl shadow-[var(--app-shadow-popover)] p-3 text-xs text-[var(--app-text-primary)] animate-in fade-in zoom-in-95 duration-100"
-                  >
-                    <p className="font-semibold text-[var(--app-text-primary)] mb-1">
-                      ¿Hacer pública esta nota?
-                    </p>
-                    <p className="text-[11px] text-[var(--app-text-secondary)] leading-relaxed mb-3">
-                      Pasará a ser visible para todos los miembros del equipo en este espacio.
-                    </p>
-                    <div className="flex items-center justify-end gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setActiveDropdown(null)}
-                        className="px-2.5 py-1 rounded-md text-[11px] font-medium text-[var(--app-text-secondary)] hover:bg-[var(--app-hover)] transition cursor-pointer"
-                      >
-                        Cancelar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void handleTogglePrivacy()
-                          setActiveDropdown(null)
-                        }}
-                        className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[var(--app-accent)] hover:bg-[var(--app-accent-hover)] text-white transition cursor-pointer"
-                      >
-                        Hacer pública
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Admin-only Read Receipts: "Leído por X persona" */}
-              {isUserAdmin(currentMember) && currentWorkspace && (
-                <DocumentReadersBadge
-                  workspace={currentWorkspace}
-                  currentMember={currentMember}
-                  authUserId={authUser?.id}
-                  isOpen={activeDropdown === 'readers'}
-                  onToggle={() =>
-                    setActiveDropdown(activeDropdown === 'readers' ? null : 'readers')
-                  }
-                />
-              )}
-
-              {/* Ambient Sync Status Indicator */}
-              <button
-                type="button"
-                onClick={() => void syncEngine.triggerSync()}
-                aria-label={
-                  syncStatus.state === 'syncing'
-                    ? 'Sincronizando cambios'
-                    : syncStatus.state === 'error'
-                    ? 'Error de sincronización, pulsar para reintentar'
-                    : syncStatus.state === 'offline'
-                    ? 'Sin conexión, guardado localmente'
-                    : 'Cambios guardados y sincronizados'
-                }
-                className="hidden lg:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md text-xs text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)] transition cursor-pointer"
-                title="Estado de sincronización (pulsa para sincronizar)"
-              >
-                <span
-                  className={`w-1.5 h-1.5 rounded-full ${
-                    syncStatus.state === 'syncing'
-                      ? 'bg-[var(--app-accent)] animate-pulse'
-                      : syncStatus.state === 'error' || syncStatus.state === 'offline'
-                      ? 'bg-amber-400'
-                      : 'bg-emerald-500/80'
-                  }`}
-                />
-                <span>
-                  {syncStatus.state === 'syncing'
-                    ? 'Sincronizando…'
-                    : syncStatus.state === 'error'
-                    ? 'Reintentar sync'
-                    : syncStatus.state === 'offline'
-                    ? 'Sin conexión'
-                    : 'Guardado'}
-                </span>
-              </button>
-            </div>
-
-            {/* Center: Board Title (touch/click to rename) */}
-            {activeViewMode === 'canvas' && (
-              <div className="hidden md:flex flex-1 min-w-0 items-center justify-center px-3 pointer-events-auto z-10">
-                {isEditingBoardTitle ? (
-                  <input
-                    type="text"
-                    value={boardTitleInput}
-                    onChange={(e) => setBoardTitleInput(e.target.value)}
-                    onBlur={commitBoardTitle}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') commitBoardTitle()
-                      if (e.key === 'Escape') setIsEditingBoardTitle(false)
-                    }}
-                    autoFocus
-                    placeholder="Título del lienzo..."
-                    className="font-serif font-bold text-base md:text-lg text-center text-[var(--app-text-primary)] bg-[var(--app-bg-overlay)] px-4 py-1 rounded-lg border border-[var(--app-border-strong)] shadow-md outline-none min-w-[160px] max-w-full focus:border-[var(--app-accent)]"
-                  />
-                ) : (
+              {/* Right section: Readers, Sync dot, Compartir, ★, ··· (Notion-minimal rhythm) */}
+              <div className="flex items-center gap-0.5 sm:gap-1 shrink-0 pointer-events-auto">
+                {webUpdateAvailable && (
                   <button
                     type="button"
-                    onClick={startEditingBoardTitle}
-                    className="group flex items-center gap-2 px-3 py-1 rounded-lg hover:bg-[var(--app-hover)] transition cursor-pointer select-none tracking-tight text-center active:scale-95 max-w-full min-w-0"
-                    title="Toca para cambiar el nombre del lienzo"
+                    onClick={() => applyWebUpdate()}
+                    className="h-7 px-2 rounded-md bg-[var(--app-accent)] hover:bg-[var(--app-accent-hover)] text-white text-xs font-medium flex items-center gap-1 transition cursor-pointer shrink-0"
+                    title="Hay una nueva versión disponible. Haz clic para actualizar la página."
                   >
-                    <span className="font-serif font-bold text-base md:text-lg text-[var(--app-text-primary)] group-hover:text-[var(--app-accent)] transition truncate">
-                      {currentWorkspace?.title || 'Sin título'}
-                    </span>
-                    <PencilSimpleLine size={15} weight="duotone" className="text-[var(--app-text-muted)] group-hover:text-[var(--app-accent)] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition shrink-0" />
+                    <Sparkle size={13} weight="fill" />
+                    <span className="hidden sm:inline">Actualizar</span>
                   </button>
                 )}
-              </div>
-            )}
 
-            {/* Right section: Actualizar, Propiedades, Exportar, Compartir, Más acciones */}
-            <div className="flex items-center gap-0.5 sm:gap-1.5 shrink-0 pointer-events-auto">
-              {webUpdateAvailable && (
-                <button
-                  type="button"
-                  onClick={() => applyWebUpdate()}
-                  className="h-7 px-2 sm:h-8 sm:px-3 rounded-md bg-[var(--app-accent)] hover:bg-[var(--app-accent-hover)] text-white text-xs font-medium flex items-center gap-1.5 transition cursor-pointer shadow-xs shrink-0"
-                  title="Hay una nueva versión disponible. Haz clic para actualizar la página."
-                >
-                  <Sparkle size={14} weight="fill" />
-                  <span className="hidden sm:inline">Actualizar</span>
-                </button>
-              )}
-
-              {/* Exportar Dropdown (Single canonical export entry) */}
-              <div className="relative shrink-0">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    setActiveDropdown(activeDropdown === 'export' ? null : 'export')
-                  }}
-                  aria-label="Exportar nota"
-                  aria-haspopup="menu"
-                  aria-expanded={activeDropdown === 'export'}
-                  className={`h-7 px-1.5 sm:h-8 sm:px-2.5 rounded-md flex items-center gap-1.5 text-xs font-medium text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)] transition cursor-pointer select-none ${
-                    activeDropdown === 'export' ? 'bg-[var(--app-active)] text-[var(--app-text-primary)]' : ''
-                  }`}
-                  title="Exportar nota o lienzo"
-                >
-                  <DownloadSimple size={15} />
-                  <span className="hidden sm:inline">Exportar</span>
-                </button>
-
-                {activeDropdown === 'export' && (
-                  <div
-                    role="menu"
-                    className="fixed right-3 top-14 sm:absolute sm:right-0 sm:top-10 z-50 w-[calc(100vw-24px)] max-w-[240px] sm:w-56 bg-[var(--app-bg-overlay)] border border-[var(--app-border-strong)] rounded-xl shadow-[var(--app-shadow-popover)] p-1.5 text-xs text-[var(--app-text-primary)] animate-in fade-in zoom-in-95 space-y-0.5"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        if (currentWorkspace) exportDocumentAsMarkdown(currentWorkspace)
-                        setActiveDropdown(null)
-                      }}
-                      className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center gap-2 font-medium transition cursor-pointer"
-                    >
-                      <DownloadSimple size={15} weight="duotone" className="shrink-0 text-[var(--app-text-secondary)]" />
-                      <span className="truncate">Exportar como Markdown (.md)</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        if (currentWorkspace) exportDocumentAsHtml(currentWorkspace)
-                        setActiveDropdown(null)
-                      }}
-                      className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center gap-2 font-medium transition cursor-pointer"
-                    >
-                      <FileHtml size={15} weight="duotone" className="shrink-0 text-[var(--app-text-secondary)]" />
-                      <span className="truncate">Exportar como HTML (.html)</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        printDocument()
-                        setActiveDropdown(null)
-                      }}
-                      className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center gap-2 font-medium transition cursor-pointer"
-                    >
-                      <Printer size={15} weight="duotone" className="shrink-0 text-[var(--app-text-secondary)]" />
-                      <span className="truncate">Imprimir / Guardar como PDF</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={async () => {
-                        if (currentWorkspace) {
-                          const nodes = await db.canvasNodes.where('workspaceId').equals(currentWorkspace.id).and((n) => !n.isDeleted).toArray()
-                          exportDocumentAsJson(currentWorkspace, nodes)
-                        }
-                        setActiveDropdown(null)
-                      }}
-                      className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center gap-2 font-medium transition cursor-pointer"
-                    >
-                      <FileCode size={15} weight="duotone" className="shrink-0 text-[var(--app-text-secondary)]" />
-                      <span className="truncate">Exportar copia JSON (.json)</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        if (currentWorkspace) copyAsPlainText(currentWorkspace.docContent)
-                        setActiveDropdown(null)
-                      }}
-                      className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center gap-2 font-medium transition cursor-pointer"
-                    >
-                      <Copy size={15} weight="duotone" className="shrink-0 text-[var(--app-text-secondary)]" />
-                      <span className="truncate">Copiar como texto plano</span>
-                    </button>
-                  </div>
+                {/* Compact Admin Read Receipts */}
+                {isUserAdmin(currentMember) && currentWorkspace && (
+                  <DocumentReadersBadge
+                    workspace={currentWorkspace}
+                    currentMember={currentMember}
+                    authUserId={authUser?.id}
+                    isOpen={activeDropdown === 'readers'}
+                    onToggle={() =>
+                      setActiveDropdown(activeDropdown === 'readers' ? null : 'readers')
+                    }
+                  />
                 )}
-              </div>
 
-              {/* Compartir Button */}
-              <button
-                type="button"
-                onClick={() => setIsShareOpen(true)}
-                className="h-7 px-2 sm:h-8 sm:px-3 shrink-0 rounded-md text-xs font-medium text-[var(--app-text-primary)] bg-[var(--app-bg-secondary)] hover:bg-[var(--app-hover-filled)] border border-[var(--app-border-strong)] flex items-center gap-1.5 transition cursor-pointer select-none"
-                title="Compartir con colaboradores"
-              >
-                <ShareNetwork size={15} />
-                <span className="hidden sm:inline">Compartir</span>
-              </button>
-
-              {/* More options menu `...` (Distilled, zero duplicates) */}
-              <div className="relative">
+                {/* Whisper-quiet Sync Status Dot (expands label only when syncing/offline/error) */}
                 <button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    setActiveDropdown(activeDropdown === 'more' ? null : 'more')
-                  }}
-                  aria-label="Más acciones de la nota"
-                  aria-haspopup="menu"
-                  aria-expanded={activeDropdown === 'more'}
-                  className={`w-8 h-8 rounded-md flex items-center justify-center transition cursor-pointer ${
-                    activeDropdown === 'more'
-                      ? 'bg-[var(--app-active)] text-[var(--app-text-primary)]'
-                      : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
+                  onClick={() => void syncEngine.triggerSync()}
+                  aria-label={
+                    syncStatus.state === 'syncing'
+                      ? 'Sincronizando cambios'
+                      : syncStatus.state === 'error'
+                      ? 'Error de sincronización, pulsar para reintentar'
+                      : syncStatus.state === 'offline'
+                      ? 'Sin conexión, guardado localmente'
+                      : 'Cambios guardados y sincronizados'
+                  }
+                  className={`h-7 rounded-md flex items-center justify-center gap-1.5 text-[11px] text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)] transition cursor-pointer shrink-0 ${
+                    syncStatus.state === 'idle' || syncStatus.state === 'synced' ? 'w-7' : 'px-2'
                   }`}
-                  title="Más acciones de la nota"
+                  title={
+                    syncStatus.state === 'syncing'
+                      ? 'Sincronizando…'
+                      : syncStatus.state === 'error'
+                      ? 'Error de sincronización · Pulsa para reintentar'
+                      : syncStatus.state === 'offline'
+                      ? 'Sin conexión · Guardado localmente'
+                      : 'Guardado · Pulsa para sincronizar'
+                  }
                 >
-                  <DotsThree size={19} weight="bold" />
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                      syncStatus.state === 'syncing'
+                        ? 'bg-[var(--app-accent)] animate-pulse'
+                        : syncStatus.state === 'error' || syncStatus.state === 'offline'
+                        ? 'bg-amber-400'
+                        : 'bg-emerald-500/80'
+                    }`}
+                  />
+                  {syncStatus.state !== 'idle' && syncStatus.state !== 'synced' && (
+                    <span className="hidden sm:inline">
+                      {syncStatus.state === 'syncing'
+                        ? 'Sincronizando…'
+                        : syncStatus.state === 'error'
+                        ? 'Reintentar'
+                        : 'Sin conexión'}
+                    </span>
+                  )}
                 </button>
 
-                {activeDropdown === 'more' && (
-                  <div
-                    role="menu"
-                    className="fixed right-3 top-14 sm:absolute sm:right-0 sm:top-10 z-50 w-[calc(100vw-24px)] max-w-[260px] sm:w-64 bg-[var(--app-bg-overlay)] border border-[var(--app-border-strong)] rounded-xl shadow-[var(--app-shadow-popover)] p-1.5 text-xs text-[var(--app-text-primary)] animate-in fade-in zoom-in-95 duration-100 space-y-0.5 max-h-[calc(100vh-64px)] overflow-y-auto custom-scrollbar"
-                    onClick={(e) => e.stopPropagation()}
+                {/* Clean Borderless Compartir Button */}
+                <button
+                  type="button"
+                  onClick={() => setIsShareOpen(true)}
+                  className="h-7 px-2 shrink-0 rounded-md text-[13px] font-medium text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)] flex items-center gap-1.5 transition cursor-pointer select-none"
+                  title="Compartir con colaboradores"
+                >
+                  <ShareNetwork size={14} className="sm:hidden" />
+                  <span className="hidden sm:inline">Compartir</span>
+                </button>
+
+                {/* Star Favorite Button (Notion reference position: right next to Share & ...) */}
+                <button
+                  type="button"
+                  onClick={handleToggleFavorite}
+                  aria-label={currentWorkspace?.isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}
+                  aria-pressed={!!currentWorkspace?.isFavorite}
+                  className={`w-7 h-7 shrink-0 rounded-md flex items-center justify-center transition cursor-pointer ${
+                    currentWorkspace?.isFavorite
+                      ? 'text-amber-400 hover:text-amber-300 hover:bg-amber-400/10'
+                      : 'text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
+                  }`}
+                  title={currentWorkspace?.isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}
+                >
+                  {currentWorkspace?.isFavorite ? (
+                    <Star size={16} weight="fill" />
+                  ) : (
+                    <Star size={16} />
+                  )}
+                </button>
+
+                {/* More options menu `···` (includes Formatting Bar toggle & Export submenu) */}
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setIsExportSectionOpen(false)
+                      setActiveDropdown(activeDropdown === 'more' ? null : 'more')
+                    }}
+                    aria-label="Más acciones de la nota"
+                    aria-haspopup="menu"
+                    aria-expanded={activeDropdown === 'more'}
+                    className={`w-7 h-7 rounded-md flex items-center justify-center transition cursor-pointer ${
+                      activeDropdown === 'more'
+                        ? 'bg-[var(--app-active)] text-[var(--app-text-primary)]'
+                        : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
+                    }`}
+                    title="Más acciones de la nota"
                   >
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setIsVersionHistoryOpen(true)
-                        setActiveDropdown(null)
-                      }}
-                      className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center gap-2 font-medium transition cursor-pointer"
-                    >
-                      <ClockCounterClockwise size={15} weight="duotone" className="shrink-0 text-[var(--app-text-secondary)]" />
-                      <span>Historial de versiones</span>
-                    </button>
+                    <DotsThree size={18} weight="bold" />
+                  </button>
 
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setViewMode(activeViewMode === 'split' ? 'doc' : 'split')
-                        setActiveDropdown(null)
-                      }}
-                      className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center gap-2 font-medium transition cursor-pointer"
+                  {activeDropdown === 'more' && (
+                    <div
+                      role="menu"
+                      className="fixed right-3 top-12 sm:absolute sm:right-0 sm:top-9 z-50 w-[calc(100vw-24px)] max-w-[260px] sm:w-64 bg-[var(--app-bg-overlay)] border border-[var(--app-border-strong)] rounded-xl shadow-[var(--app-shadow-popover)] p-1.5 text-xs text-[var(--app-text-primary)] animate-in fade-in zoom-in-95 duration-100 space-y-0.5 max-h-[calc(100vh-64px)] overflow-y-auto custom-scrollbar"
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      <Columns size={15} weight="duotone" className="shrink-0 text-[var(--app-text-secondary)]" />
-                      <span>{activeViewMode === 'split' ? 'Cerrar vista dividida' : 'Vista dividida'}</span>
-                    </button>
+                      {/* Optional Classic Formatting Toolbar Toggle */}
+                      {activeViewMode !== 'canvas' && (
+                        <button
+                          type="button"
+                          role="menuitemcheckbox"
+                          aria-checked={editorPrefs.showFormattingToolbar}
+                          onClick={() => {
+                            updateEditorPreferences({
+                              showFormattingToolbar: !editorPrefs.showFormattingToolbar
+                            })
+                          }}
+                          className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center justify-between font-medium transition cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2 truncate">
+                            <TextAa size={15} weight="duotone" className="shrink-0 text-[var(--app-text-secondary)]" />
+                            <span className="truncate">Barra de formato</span>
+                          </div>
+                          <div
+                            className={`w-7 h-4 rounded-full transition-colors p-0.5 flex items-center shrink-0 ${
+                              editorPrefs.showFormattingToolbar
+                                ? 'bg-[var(--app-accent)] justify-end'
+                                : 'bg-[var(--app-border-strong)] justify-start'
+                            }`}
+                          >
+                            <div className="w-3 h-3 rounded-full bg-white shadow-xs" />
+                          </div>
+                        </button>
+                      )}
 
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={async () => {
-                        if (!currentWorkspace) return
-                        const isCurrentFull = (currentWorkspace.pageWidth || 'full') === 'full'
-                        const nextWidth = isCurrentFull ? 'standard' : 'full'
-                        await db.workspaces.update(currentWorkspace.id, {
-                          pageWidth: nextWidth,
-                          updatedAt: Date.now(),
-                          syncStatus: 'pending'
-                        })
-                        syncEngine.scheduleSync(500)
-                        toast.success(nextWidth === 'full' ? 'Ancho completo activado' : 'Ancho estándar activado')
-                        setActiveDropdown(null)
-                      }}
-                      className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center justify-between font-medium transition cursor-pointer"
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <ArrowsOutLineHorizontal size={15} weight="duotone" className="shrink-0 text-[var(--app-text-secondary)]" />
-                        <span className="truncate">Ancho completo</span>
-                      </div>
-                      <div
-                        className={`w-7 h-4 rounded-full transition-colors p-0.5 flex items-center ${
-                          (currentWorkspace?.pageWidth || 'full') === 'full'
-                            ? 'bg-[var(--app-accent)] justify-end'
-                            : 'bg-[var(--app-border-strong)] justify-start'
-                        }`}
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setIsVersionHistoryOpen(true)
+                          setActiveDropdown(null)
+                        }}
+                        className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center gap-2 font-medium transition cursor-pointer"
                       >
-                        <div className="w-3 h-3 rounded-full bg-white shadow-xs" />
+                        <ClockCounterClockwise size={15} weight="duotone" className="shrink-0 text-[var(--app-text-secondary)]" />
+                        <span>Historial de versiones</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setViewMode(activeViewMode === 'split' ? 'doc' : 'split')
+                          setActiveDropdown(null)
+                        }}
+                        className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center gap-2 font-medium transition cursor-pointer"
+                      >
+                        <Columns size={15} weight="duotone" className="shrink-0 text-[var(--app-text-secondary)]" />
+                        <span>{activeViewMode === 'split' ? 'Cerrar vista dividida' : 'Vista dividida'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={async () => {
+                          if (!currentWorkspace) return
+                          const isCurrentFull = (currentWorkspace.pageWidth || 'full') === 'full'
+                          const nextWidth = isCurrentFull ? 'standard' : 'full'
+                          await db.workspaces.update(currentWorkspace.id, {
+                            pageWidth: nextWidth,
+                            updatedAt: Date.now(),
+                            syncStatus: 'pending'
+                          })
+                          syncEngine.scheduleSync(500)
+                          toast.success(nextWidth === 'full' ? 'Ancho completo activado' : 'Ancho estándar activado')
+                          setActiveDropdown(null)
+                        }}
+                        className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center justify-between font-medium transition cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2 truncate">
+                          <ArrowsOutLineHorizontal size={15} weight="duotone" className="shrink-0 text-[var(--app-text-secondary)]" />
+                          <span className="truncate">Ancho completo</span>
+                        </div>
+                        <div
+                          className={`w-7 h-4 rounded-full transition-colors p-0.5 flex items-center ${
+                            (currentWorkspace?.pageWidth || 'full') === 'full'
+                              ? 'bg-[var(--app-accent)] justify-end'
+                              : 'bg-[var(--app-border-strong)] justify-start'
+                          }`}
+                        >
+                          <div className="w-3 h-3 rounded-full bg-white shadow-xs" />
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setFocusMode(true)
+                          setActiveDropdown(null)
+                        }}
+                        className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center justify-between font-medium transition cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2 truncate">
+                          <ArrowsOutLineHorizontal size={15} weight="duotone" className="shrink-0 text-[var(--app-text-secondary)]" />
+                          <span className="truncate">Modo concentración</span>
+                        </div>
+                        <kbd className="text-[10px] bg-[var(--app-bg-tertiary)] px-1.5 py-0.5 rounded text-[var(--app-text-muted)] border border-[var(--app-border)] shrink-0">
+                          Ctrl+Shift+F
+                        </kbd>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setIsPresentationMode(true)
+                          setActiveDropdown(null)
+                        }}
+                        className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center justify-between font-medium transition cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2 truncate">
+                          <Presentation size={15} weight="duotone" className="shrink-0 text-[var(--app-text-secondary)]" />
+                          <span className="truncate">Modo presentación</span>
+                        </div>
+                        <kbd className="text-[10px] bg-[var(--app-bg-tertiary)] px-1.5 py-0.5 rounded text-[var(--app-text-muted)] border border-[var(--app-border)] shrink-0">
+                          F5
+                        </kbd>
+                      </button>
+
+                      <div className="border-t border-[var(--app-divider)] my-1" />
+
+                      {/* Expandable Exportar Section (keeps all 5 export actions without cluttering top bar) */}
+                      <div>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          aria-expanded={isExportSectionOpen}
+                          onClick={() => setIsExportSectionOpen((prev) => !prev)}
+                          className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center justify-between font-medium transition cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2 truncate">
+                            <DownloadSimple size={15} weight="duotone" className="shrink-0 text-[var(--app-text-secondary)]" />
+                            <span className="truncate">Exportar</span>
+                          </div>
+                          <CaretDown
+                            size={12}
+                            className={`text-[var(--app-text-muted)] transition-transform ${
+                              isExportSectionOpen ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
+                        {isExportSectionOpen && (
+                          <div className="pl-3 mt-0.5 space-y-0.5 border-l border-[var(--app-divider)] ml-3">
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                if (currentWorkspace) exportDocumentAsMarkdown(currentWorkspace)
+                                setActiveDropdown(null)
+                              }}
+                              className="w-full text-left px-2 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center gap-2 text-[11.5px] text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] transition cursor-pointer"
+                            >
+                              <DownloadSimple size={14} className="shrink-0" />
+                              <span className="truncate">Markdown (.md)</span>
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                if (currentWorkspace) exportDocumentAsHtml(currentWorkspace)
+                                setActiveDropdown(null)
+                              }}
+                              className="w-full text-left px-2 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center gap-2 text-[11.5px] text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] transition cursor-pointer"
+                            >
+                              <FileHtml size={14} className="shrink-0" />
+                              <span className="truncate">HTML (.html)</span>
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                printDocument()
+                                setActiveDropdown(null)
+                              }}
+                              className="w-full text-left px-2 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center gap-2 text-[11.5px] text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] transition cursor-pointer"
+                            >
+                              <Printer size={14} className="shrink-0" />
+                              <span className="truncate">Imprimir / PDF</span>
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={async () => {
+                                if (currentWorkspace) {
+                                  const nodes = await db.canvasNodes.where('workspaceId').equals(currentWorkspace.id).and((n) => !n.isDeleted).toArray()
+                                  exportDocumentAsJson(currentWorkspace, nodes)
+                                }
+                                setActiveDropdown(null)
+                              }}
+                              className="w-full text-left px-2 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center gap-2 text-[11.5px] text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] transition cursor-pointer"
+                            >
+                              <FileCode size={14} className="shrink-0" />
+                              <span className="truncate">Copia JSON (.json)</span>
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                if (currentWorkspace) copyAsPlainText(currentWorkspace.docContent)
+                                setActiveDropdown(null)
+                              }}
+                              className="w-full text-left px-2 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center gap-2 text-[11.5px] text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] transition cursor-pointer"
+                            >
+                              <Copy size={14} className="shrink-0" />
+                              <span className="truncate">Copiar texto plano</span>
+                            </button>
+                          </div>
+                        )}
                       </div>
-                    </button>
 
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setFocusMode(true)
-                        setActiveDropdown(null)
-                      }}
-                      className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center justify-between font-medium transition cursor-pointer"
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <ArrowsOutLineHorizontal size={15} weight="duotone" className="shrink-0 text-[var(--app-text-secondary)]" />
-                        <span className="truncate">Modo concentración</span>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setIsQuickCaptureOpen(true)
+                          setActiveDropdown(null)
+                        }}
+                        className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center justify-between font-medium transition cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2 truncate">
+                          <Sparkle size={15} weight="duotone" className="shrink-0 text-[var(--app-text-secondary)]" />
+                          <span className="truncate">Captura rápida</span>
+                        </div>
+                        <kbd className="text-[10px] bg-[var(--app-bg-tertiary)] px-1.5 py-0.5 rounded text-[var(--app-text-muted)] border border-[var(--app-border)] shrink-0">
+                          Alt+N
+                        </kbd>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setIsFindInPageOpen(true)
+                          setActiveDropdown(null)
+                        }}
+                        className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center justify-between font-medium transition cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2 truncate">
+                          <MagnifyingGlass size={15} weight="duotone" className="shrink-0 text-[var(--app-text-secondary)]" />
+                          <span className="truncate">Buscar en nota</span>
+                        </div>
+                        <kbd className="text-[10px] bg-[var(--app-bg-tertiary)] px-1.5 py-0.5 rounded text-[var(--app-text-muted)] border border-[var(--app-border)] shrink-0">
+                          Ctrl+F
+                        </kbd>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          const targetId = currentWorkspace?.id || currentWorkspaceId
+                          const noteUrl = targetId
+                            ? `${window.location.origin}/#note=${encodeURIComponent(targetId)}`
+                            : window.location.href
+                          navigator.clipboard.writeText(noteUrl)
+                          setCopiedLink(true)
+                          toast.success('Enlace copiado al portapapeles')
+                          setTimeout(() => setCopiedLink(false), 2000)
+                          setActiveDropdown(null)
+                        }}
+                        className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center gap-2 font-medium transition cursor-pointer"
+                      >
+                        <Copy size={15} weight="duotone" className="shrink-0 text-[var(--app-text-secondary)]" />
+                        <span className="truncate">{copiedLink ? '¡Enlace copiado!' : 'Copiar enlace'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setIsShortcutsOpen(true)
+                          setActiveDropdown(null)
+                        }}
+                        className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center justify-between font-medium transition cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2 truncate">
+                          <Keyboard size={15} weight="duotone" className="shrink-0 text-[var(--app-text-secondary)]" />
+                          <span className="truncate">Atajos de teclado</span>
+                        </div>
+                        <kbd className="text-[10px] bg-[var(--app-bg-tertiary)] px-1.5 py-0.5 rounded text-[var(--app-text-muted)] border border-[var(--app-border)] shrink-0">
+                          ?
+                        </kbd>
+                      </button>
+
+                      {/* Compact inline note statistics */}
+                      <div className="border-t border-[var(--app-divider)] my-1 pt-1.5 px-2.5 flex items-center justify-between text-[11px] text-[var(--app-text-muted)] font-mono">
+                        <span>{stats.words} palabras</span>
+                        <span>~{stats.time} min</span>
                       </div>
-                      <kbd className="text-[10px] bg-[var(--app-bg-tertiary)] px-1.5 py-0.5 rounded text-[var(--app-text-muted)] border border-[var(--app-border)] shrink-0">
-                        Ctrl+Shift+F
-                      </kbd>
-                    </button>
 
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setIsPresentationMode(true)
-                        setActiveDropdown(null)
-                      }}
-                      className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center justify-between font-medium transition cursor-pointer"
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <Presentation size={15} weight="duotone" className="shrink-0 text-[var(--app-text-secondary)]" />
-                        <span className="truncate">Modo presentación</span>
-                      </div>
-                      <kbd className="text-[10px] bg-[var(--app-bg-tertiary)] px-1.5 py-0.5 rounded text-[var(--app-text-muted)] border border-[var(--app-border)] shrink-0">
-                        F5
-                      </kbd>
-                    </button>
+                      <div className="border-t border-[var(--app-divider)] my-1" />
 
-                    <div className="border-t border-[var(--app-divider)] my-1" />
-
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setIsQuickCaptureOpen(true)
-                        setActiveDropdown(null)
-                      }}
-                      className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center justify-between font-medium transition cursor-pointer"
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <Sparkle size={15} weight="duotone" className="shrink-0 text-[var(--app-text-secondary)]" />
-                        <span className="truncate">Captura rápida</span>
-                      </div>
-                      <kbd className="text-[10px] bg-[var(--app-bg-tertiary)] px-1.5 py-0.5 rounded text-[var(--app-text-muted)] border border-[var(--app-border)] shrink-0">
-                        Alt+N
-                      </kbd>
-                    </button>
-
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setIsFindInPageOpen(true)
-                        setActiveDropdown(null)
-                      }}
-                      className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center justify-between font-medium transition cursor-pointer"
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <MagnifyingGlass size={15} weight="duotone" className="shrink-0 text-[var(--app-text-secondary)]" />
-                        <span className="truncate">Buscar en nota</span>
-                      </div>
-                      <kbd className="text-[10px] bg-[var(--app-bg-tertiary)] px-1.5 py-0.5 rounded text-[var(--app-text-muted)] border border-[var(--app-border)] shrink-0">
-                        Ctrl+F
-                      </kbd>
-                    </button>
-
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        const targetId = currentWorkspace?.id || currentWorkspaceId
-                        const noteUrl = targetId
-                          ? `${window.location.origin}/#note=${encodeURIComponent(targetId)}`
-                          : window.location.href
-                        navigator.clipboard.writeText(noteUrl)
-                        setCopiedLink(true)
-                        toast.success('Enlace copiado al portapapeles')
-                        setTimeout(() => setCopiedLink(false), 2000)
-                        setActiveDropdown(null)
-                      }}
-                      className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center gap-2 font-medium transition cursor-pointer"
-                    >
-                      <Copy size={15} weight="duotone" className="shrink-0 text-[var(--app-text-secondary)]" />
-                      <span className="truncate">{copiedLink ? '¡Enlace copiado!' : 'Copiar enlace'}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setIsShortcutsOpen(true)
-                        setActiveDropdown(null)
-                      }}
-                      className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--app-hover)] flex items-center justify-between font-medium transition cursor-pointer"
-                    >
-                      <div className="flex items-center gap-2 truncate">
-                        <Keyboard size={15} weight="duotone" className="shrink-0 text-[var(--app-text-secondary)]" />
-                        <span className="truncate">Atajos de teclado</span>
-                      </div>
-                      <kbd className="text-[10px] bg-[var(--app-bg-tertiary)] px-1.5 py-0.5 rounded text-[var(--app-text-muted)] border border-[var(--app-border)] shrink-0">
-                        ?
-                      </kbd>
-                    </button>
-
-                    {/* Compact inline note statistics */}
-                    <div className="border-t border-[var(--app-divider)] my-1 pt-1.5 px-2.5 flex items-center justify-between text-[11px] text-[var(--app-text-muted)] font-mono">
-                      <span>{stats.words} palabras</span>
-                      <span>~{stats.time} min</span>
-                    </div>
-
-                    <div className="border-t border-[var(--app-divider)] my-1" />
-
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={async () => {
-                        if (currentWorkspace) {
-                          await handleDeleteWorkspaceWithUndo(currentWorkspace)
-                        }
-                        setActiveDropdown(null)
-                      }}
-                      className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-rose-500/10 text-rose-500 flex items-center gap-2 font-semibold transition cursor-pointer"
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={async () => {
+                          if (currentWorkspace) {
+                            await handleDeleteWorkspaceWithUndo(currentWorkspace)
+                          }
+                          setActiveDropdown(null)
+                        }}
+                        className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-rose-500/10 text-rose-500 flex items-center gap-2 font-semibold transition cursor-pointer"
                     >
                       <Trash size={15} weight="duotone" className="shrink-0 text-rose-500" />
                       <span className="truncate">Eliminar nota</span>
@@ -2563,6 +2659,9 @@ function MainApp() {
                 }}
                 onOpenSearch={() => setIsSearchOpen(true)}
                 onOpenTemplates={() => openSpecialViewTab('templates', 'Plantillas')}
+          onOpenPlugins={() => openSpecialViewTab('plugins', 'Plugins')}
+          onOpenFocusMode={() => openSpecialViewTab('focus-mode', 'Modo Focus')}
+          onOpenQuickInbox={() => openSpecialViewTab('quick-inbox', 'Bandeja de Ideas')}
                 onOpenAllDocs={() => openSpecialViewTab('all-docs', 'Todos los documentos')}
               />
             ) : activeTab?.viewType === 'all-docs' ? (
@@ -2685,8 +2784,6 @@ function MainApp() {
                   }
                 }}
               />
-            ) : activeTab?.viewType === 'calendar' ? (
-              <CalendarPage />
             ) : activeTab?.viewType === 'trash' ? (
               <TrashPage
                 onSelectWorkspace={(id) => selectWorkspaceWithTab(id)}
@@ -2704,6 +2801,136 @@ function MainApp() {
                 currentWorkspace={currentWorkspace}
                 isCurrentWorkspaceReadOnly={isCurrentWorkspaceReadOnly}
               />
+            ) : activeTab?.viewType === 'plugins' ? (
+              <PluginsPage
+                onOpenPlugin={(id) => {
+                  if (id === 'focus-mode') {
+                    openSpecialViewTab('focus-mode', 'Modo Focus')
+                  } else if (id === 'quick-inbox') {
+                    openSpecialViewTab('quick-inbox', 'Bandeja de Ideas')
+                  }
+                }}
+                wallpaperHandledByShell={showFullAppWallpaper}
+              />
+            ) : activeTab?.viewType === 'focus-mode' ? (
+              <FocusModePage
+                wallpaperHandledByShell={showFullAppWallpaper}
+              />
+            ) : activeTab?.viewType === 'quick-inbox' ? (
+              <QuickInboxPage
+                key={authUser?.id || currentMember?.id || 'default'}
+                userKey={authUser?.id || currentMember?.id || 'default'}
+                userDisplayName={currentMember?.name || currentMember?.fullName}
+                wallpaperHandledByShell={showFullAppWallpaper}
+                onConvertToNote={async (item: QuickInboxItem) => {
+                  const newId = crypto.randomUUID()
+                  const now = Date.now()
+                  const title = deriveTitleFromContent(item.content)
+                  const escaped = item.content
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                  const html =
+                    item.kind === 'todo'
+                      ? `<ul data-type="taskList"><li data-type="taskItem" data-checked="${item.completed ? 'true' : 'false'}"><p>${escaped}</p></li></ul>`
+                      : escaped
+                          .split(/\r?\n/)
+                          .map((line) => `<p>${line || '<br/>'}</p>`)
+                          .join('')
+                  const newWs: WorkspaceItem = {
+                    id: newId,
+                    parentId: null,
+                    spaceId: currentSpaceId || DEFAULT_SPACE_ID,
+                    folder: null,
+                    title,
+                    icon: '',
+                    color: '#7c3aed',
+                    viewMode: 'doc',
+                    pageWidth: editorPrefs.defaultPageWidth,
+                    isPrivate: true,
+                    docContent: html,
+                    createdAt: now,
+                    updatedAt: now,
+                    isFavorite: false,
+                    isDeleted: false,
+                    syncStatus: 'pending',
+                    ownerMember: currentMember.id,
+                    ownerName: currentMember.name,
+                    createdBy: currentMember.name,
+                    userId: authUser?.id || undefined,
+                    viewedBy: [currentMember.id, currentMember.fullName || currentMember.name, currentMember.email, authUser?.id].filter(Boolean) as string[],
+                    isNewItem: true
+                  }
+                  await db.workspaces.add(newWs)
+                  syncEngine.scheduleSync(500)
+                  setOptimisticWorkspace(newWs)
+                  selectWorkspaceWithTab(newId, newWs.spaceId, newWs)
+                }}
+                onConvertToCanvas={async (item: QuickInboxItem) => {
+                  const newId = crypto.randomUUID()
+                  const now = Date.now()
+                  const title = deriveTitleFromContent(item.content)
+                  const newWs: WorkspaceItem = {
+                    id: newId,
+                    parentId: null,
+                    spaceId: currentSpaceId || DEFAULT_SPACE_ID,
+                    folder: null,
+                    title,
+                    icon: '',
+                    color: '#7c3aed',
+                    viewMode: 'canvas',
+                    pageWidth: editorPrefs.defaultPageWidth,
+                    isPrivate: true,
+                    docContent: '<p></p>',
+                    createdAt: now,
+                    updatedAt: now,
+                    isFavorite: false,
+                    isDeleted: false,
+                    syncStatus: 'pending',
+                    ownerMember: currentMember.id,
+                    ownerName: currentMember.name,
+                    createdBy: currentMember.name,
+                    userId: authUser?.id || undefined,
+                    viewedBy: [currentMember.id, currentMember.fullName || currentMember.name, currentMember.email, authUser?.id].filter(Boolean) as string[],
+                    isNewItem: true
+                  }
+                  await db.workspaces.add(newWs)
+                  await db.canvasNodes.add({
+                    id: crypto.randomUUID(),
+                    workspaceId: newId,
+                    type: item.kind === 'todo' ? 'todo' : 'note',
+                    positionX: 120,
+                    positionY: 100,
+                    width: 320,
+                    height: 200,
+                    data:
+                      item.kind === 'todo'
+                        ? {
+                            title,
+                            todos: [
+                              {
+                                id: crypto.randomUUID(),
+                                text: item.content,
+                                completed: item.completed
+                              }
+                            ],
+                            color: item.color
+                          }
+                        : {
+                            title,
+                            content: item.content,
+                            color: item.color
+                          },
+                    createdAt: now,
+                    updatedAt: now,
+                    isDeleted: false,
+                    syncStatus: 'pending'
+                  })
+                  syncEngine.scheduleSync(500)
+                  setOptimisticWorkspace(newWs)
+                  selectWorkspaceWithTab(newId, newWs.spaceId, newWs)
+                }}
+              />
             ) : currentWorkspace ? (
               activeViewMode === 'doc' ? (
                 <div key={`doc-${currentWorkspace.id}`} className="flex-1 h-full overflow-hidden relative sn-view-enter">
@@ -2718,6 +2945,7 @@ function MainApp() {
                     onOpenVersionHistory={() => setIsVersionHistoryOpen(true)}
                     readOnly={isCurrentWorkspaceReadOnly}
                     hideChrome={focusMode}
+                    showFormattingToolbar={editorPrefs.showFormattingToolbar}
                   />
                   {focusMode && (
                     <button
@@ -2939,6 +3167,8 @@ function MainApp() {
           isOpen={isShareOpen}
           onClose={() => setIsShareOpen(false)}
           workspace={currentWorkspace}
+          currentMember={currentMember}
+          authUserId={authUser?.id}
         />
 
         {currentWorkspace && (
@@ -3024,7 +3254,14 @@ function MainApp() {
         authUserId={authUser?.id}
       />
 
-      {/* 7. Sileo Physics-Based Notification Toaster */}
+      {/* 7. Modo Focus Quick Pill when outside the Focus Mode view */}
+      {activeTab?.viewType !== 'focus-mode' && !isPresentationMode && (
+        <FocusFloatingPill
+          onOpenFocusMode={() => openSpecialViewTab('focus-mode', 'Modo Focus')}
+        />
+      )}
+
+      {/* 8. Sileo Physics-Based Notification Toaster */}
       <AppToaster position="top-right" theme={darkMode ? 'dark' : 'light'} />
     </div>
     </MotionConfig>

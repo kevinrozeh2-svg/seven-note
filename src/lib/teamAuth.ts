@@ -482,7 +482,8 @@ export function canUserDeleteWorkspace(
 
 /**
  * Comprueba si el usuario puede alternar la privacidad de una nota.
- * Solo el creador de la nota o los administradores pueden cambiar la privacidad.
+ * SOLO el creador original de la nota puede hacerla privada o volverla pública.
+ * Ningún otro usuario ni administrador puede cambiar la privacidad de la nota de otra persona.
  */
 export function canUserTogglePrivacy(
   workspace?: {
@@ -497,16 +498,14 @@ export function canUserTogglePrivacy(
   authUserId?: string
 ): boolean {
   if (!workspace || !currentMemberOrId) return false
-  const isOwner = isWorkspaceOwner(workspace, currentMemberOrId, authUserId)
-  if (isOwner) return true
-  // Si la nota ya es privada y no eres el dueño, no puedes cambiarla
-  if (workspace.isPrivate) return false
-  // Si es pública, un admin puede cambiarla
-  return isUserAdmin(
-    typeof currentMemberOrId === 'string'
-      ? TEAM_MEMBERS.find((m) => m.id === currentMemberOrId) || getCurrentMember()
-      : currentMemberOrId
-  )
+
+  const member = typeof currentMemberOrId === 'string'
+    ? TEAM_MEMBERS.find((m: TeamMember) => m.id === currentMemberOrId) || getCurrentMember()
+    : currentMemberOrId
+
+  if (member.status === 'suspended' || member.role === 'viewer') return false
+
+  return isWorkspaceOwner(workspace, member, authUserId)
 }
 
 /**

@@ -517,7 +517,7 @@ create policy "Modificacion de workspaces" on public.seven_workspaces
       where sp.id = space_id
         and (
           (coalesce(sp.admin_only, false) = true and not public.is_admin(auth.uid()))
-          or (coalesce(sp.is_private, false) = true and sp.user_id is distinct from auth.uid())
+          or (coalesce(sp.is_private, false) = true and (sp.user_id is distinct from auth.uid() or coalesce(seven_workspaces.user_id, auth.uid()) is distinct from auth.uid()))
         )
     )
   );
@@ -547,7 +547,7 @@ create policy "Actualizacion de workspaces" on public.seven_workspaces
       where sp.id = space_id
         and (
           (coalesce(sp.admin_only, false) = true and not public.is_admin(auth.uid()))
-          or (coalesce(sp.is_private, false) = true and sp.user_id is distinct from auth.uid())
+          or (coalesce(sp.is_private, false) = true and (sp.user_id is distinct from auth.uid() or seven_workspaces.user_id is distinct from auth.uid()))
         )
     )
   );

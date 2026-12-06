@@ -10,11 +10,14 @@ import {
   SidebarSimple,
   Bell,
   BellSlash,
-  CalendarBlank
+  PuzzlePiece,
+  Headphones,
+  Tray
 } from '@phosphor-icons/react'
 import { type SyncEngineStatus } from '../../lib/syncEngine'
 import { TeamMemberSwitcher } from './TeamMemberSwitcher'
 import { type TeamMember } from '../../lib/teamAuth'
+import { usePluginsStore } from '../../store/usePluginsStore'
 
 export interface ObsidianRibbonProps {
   sidebarOpen: boolean
@@ -22,11 +25,12 @@ export interface ObsidianRibbonProps {
   onOpenHome?: () => void
   onNewNote: () => void
   onOpenSearch: () => void
-  onOpenCalendar?: () => void
-  calendarSidebarActive?: boolean
   onOpenKnowledgeGraph: () => void
   onOpenAllDocs: () => void
   onOpenTemplates: () => void
+  onOpenPlugins?: () => void
+  onOpenFocusMode?: () => void
+  onOpenQuickInbox?: () => void
   onOpenImport: () => void
   onOpenShortcuts: () => void
   onOpenTrash: () => void
@@ -58,11 +62,12 @@ export function ObsidianRibbon({
   onOpenHome,
   onNewNote,
   onOpenSearch,
-  onOpenCalendar,
-  calendarSidebarActive: _calendarSidebarActive = false,
   onOpenKnowledgeGraph,
   onOpenAllDocs,
   onOpenTemplates,
+  onOpenPlugins,
+  onOpenFocusMode,
+  onOpenQuickInbox,
   onOpenImport: _onOpenImport,
   onOpenShortcuts: _onOpenShortcuts,
   onOpenTrash,
@@ -85,6 +90,15 @@ export function ObsidianRibbon({
   onOpenUserManagementModal,
   onSignOut
 }: ObsidianRibbonProps) {
+  const isFocusEnabled = usePluginsStore((s) => Boolean(s.enabledPlugins['focus-mode']))
+  const isQuickInboxEnabled = usePluginsStore((s) => Boolean(s.enabledPlugins['quick-inbox']))
+  const isFocusLive = usePluginsStore(
+    (s) => Boolean(s.enabledPlugins['focus-mode']) && (s.isPlaying || s.pomodoroRunning)
+  )
+  const hasAnyActivePluginShortcut =
+    (isFocusEnabled && Boolean(onOpenFocusMode)) ||
+    (isQuickInboxEnabled && Boolean(onOpenQuickInbox))
+
   return (
     <nav
       aria-label="Navegación principal"
@@ -180,24 +194,6 @@ export function ObsidianRibbon({
 
         <div className="w-6 h-px bg-[var(--app-divider)] my-1" />
 
-        {/* Calendario */}
-        {onOpenCalendar && (
-          <button
-            type="button"
-            onClick={onOpenCalendar}
-            aria-label="Calendario"
-            aria-current={activeView === 'calendar' ? 'page' : undefined}
-            className={`w-9 h-9 rounded-md flex items-center justify-center transition cursor-pointer ${
-              activeView === 'calendar'
-                ? 'text-[var(--app-text-primary)] bg-[var(--app-active)]'
-                : 'text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
-            }`}
-            title="Calendario"
-          >
-            <CalendarBlank size={20} />
-          </button>
-        )}
-
         {/* Knowledge Graph View */}
         <button
           type="button"
@@ -245,6 +241,67 @@ export function ObsidianRibbon({
         >
           <Books size={20} />
         </button>
+
+        {/* Plugins Manager */}
+        {onOpenPlugins && (
+          <button
+            type="button"
+            onClick={onOpenPlugins}
+            aria-label="Plugins"
+            aria-current={activeView === 'plugins' ? 'page' : undefined}
+            className={`w-9 h-9 rounded-md flex items-center justify-center transition cursor-pointer ${
+              activeView === 'plugins'
+                ? 'text-[var(--app-text-primary)] bg-[var(--app-active)]'
+                : 'text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
+            }`}
+            title="Plugins"
+          >
+            <PuzzlePiece size={20} weight={activeView === 'plugins' ? 'fill' : 'regular'} />
+          </button>
+        )}
+
+        {/* Active Plugin Shortcuts */}
+        {hasAnyActivePluginShortcut && (
+          <>
+            <div className="w-6 h-px bg-[var(--app-divider)] my-1" />
+            {isFocusEnabled && onOpenFocusMode && (
+              <button
+                type="button"
+                onClick={onOpenFocusMode}
+                aria-label="Modo Focus"
+                aria-current={activeView === 'focus-mode' ? 'page' : undefined}
+                className={`relative w-9 h-9 rounded-md flex items-center justify-center transition cursor-pointer ${
+                  activeView === 'focus-mode'
+                    ? 'text-[var(--app-accent)] bg-[var(--app-accent-soft)]'
+                    : 'text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
+                }`}
+                title={isFocusLive ? 'Modo Focus (En curso)' : 'Modo Focus'}
+              >
+                <Headphones size={20} weight={activeView === 'focus-mode' || isFocusLive ? 'fill' : 'regular'} />
+                {isFocusLive && (
+                  <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[var(--app-accent)] ring-2 ring-[var(--obsidian-ribbon-bg)] animate-pulse" />
+                )}
+              </button>
+            )}
+
+            {isQuickInboxEnabled && onOpenQuickInbox && (
+              <button
+                type="button"
+                onClick={onOpenQuickInbox}
+                aria-label="Bandeja de Ideas"
+                aria-current={activeView === 'quick-inbox' ? 'page' : undefined}
+                className={`w-9 h-9 rounded-md flex items-center justify-center transition cursor-pointer ${
+                  activeView === 'quick-inbox'
+                    ? 'text-[var(--app-accent)] bg-[var(--app-accent-soft)]'
+                    : 'text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
+                }`}
+                title="Bandeja de Ideas (Privado)"
+              >
+                <Tray size={20} weight={activeView === 'quick-inbox' ? 'fill' : 'regular'} />
+              </button>
+            )}
+          </>
+        )}
       </div>
 
       {/* Bottom tools: Notifications, Sync status, Theme, User Avatar, Trash, Settings */}

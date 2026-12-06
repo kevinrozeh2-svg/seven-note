@@ -12,7 +12,7 @@ import {
 import { Lock, Unlock } from 'lucide-react'
 import { db, type WorkspaceItem } from '../../db'
 import { syncEngine } from '../../lib/syncEngine'
-import { getCurrentMember, canUserTogglePrivacy, canUserEditWorkspace } from '../../lib/teamAuth'
+import { getCurrentMember, type TeamMember, canUserTogglePrivacy, canUserEditWorkspace } from '../../lib/teamAuth'
 import {
   htmlToMarkdown,
   exportDocumentAsMarkdown,
@@ -27,16 +27,18 @@ interface ShareModalProps {
   isOpen: boolean
   onClose: () => void
   workspace: WorkspaceItem | undefined
+  currentMember?: TeamMember
+  authUserId?: string
 }
 
-export function ShareModal({ isOpen, onClose, workspace }: ShareModalProps) {
+export function ShareModal({ isOpen, onClose, workspace, currentMember: propMember, authUserId }: ShareModalProps) {
   const [copiedLink, setCopiedLink] = useState(false)
   const [copiedMd, setCopiedMd] = useState(false)
   const [isPublic, setIsPublic] = useState(false)
   const [shareToken, setShareToken] = useState('')
   const [isPrivate, setIsPrivate] = useState(false)
 
-  const currentMember = getCurrentMember()
+  const currentMember = propMember || getCurrentMember()
 
   useEffect(() => {
     if (workspace && isOpen) {
@@ -47,6 +49,8 @@ export function ShareModal({ isOpen, onClose, workspace }: ShareModalProps) {
   }, [workspace, isOpen, currentMember.id])
 
   if (!isOpen || !workspace) return null
+
+  const canTogglePrivacy = canUserTogglePrivacy(workspace, currentMember, authUserId)
 
   const externalShareUrl = `${window.location.origin}/?share=${encodeURIComponent(workspace.id)}&token=${encodeURIComponent(shareToken)}`
   const internalShareUrl = `${window.location.origin}/#note=${encodeURIComponent(workspace.id)}`
@@ -60,7 +64,7 @@ export function ShareModal({ isOpen, onClose, workspace }: ShareModalProps) {
   }
 
   const handleTogglePublic = async () => {
-    if (!canUserEditWorkspace(workspace, currentMember)) {
+    if (!canUserEditWorkspace(workspace, currentMember, authUserId)) {
       toast.error('No tienes permisos para cambiar el acceso público de esta nota.')
       return
     }
@@ -91,8 +95,8 @@ export function ShareModal({ isOpen, onClose, workspace }: ShareModalProps) {
   }
 
   const handleTogglePrivate = async () => {
-    if (!canUserTogglePrivacy(workspace, currentMember)) {
-      toast.error('Solo el creador o un administrador puede cambiar la privacidad de esta nota.')
+    if (!canTogglePrivacy) {
+      toast.error('Solo el creador original de la nota puede cambiar su privacidad.')
       return
     }
     const nextPrivate = !isPrivate
@@ -198,12 +202,21 @@ export function ShareModal({ isOpen, onClose, workspace }: ShareModalProps) {
             {/* Toggle Private Button */}
             <button
               onClick={handleTogglePrivate}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border flex items-center gap-1.5 transition cursor-pointer ${
-                isPrivate
-                  ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20'
-                  : 'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-500/20'
+              disabled={!canTogglePrivacy}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border flex items-center gap-1.5 transition ${
+                !canTogglePrivacy
+                  ? 'border-[var(--app-border)] bg-[var(--app-bg-primary)] text-[var(--app-text-muted)] opacity-50 cursor-not-allowed'
+                  : isPrivate
+                    ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 cursor-pointer'
+                    : 'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-500/20 cursor-pointer'
               }`}
-              title={isPrivate ? 'Hacer accesible a todo el equipo' : 'Hacer privada solo para mí'}
+              title={
+                !canTogglePrivacy
+                  ? `Solo el autor original (${workspace.ownerName || workspace.createdBy || 'propietario'}) puede cambiar la privacidad de esta nota`
+                  : isPrivate
+                    ? 'Hacer accesible a todo el equipo'
+                    : 'Hacer privada solo para mí'
+              }
             >
               {isPrivate ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
               <span>{isPrivate ? 'Hacer Pública' : 'Hacer Privada'}</span>

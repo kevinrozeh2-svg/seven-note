@@ -8,6 +8,7 @@ import {
   Folder,
   FolderSimplePlus,
   CaretDown,
+  CaretUpDown,
   CaretRight,
   CalendarBlank,
   Tag,
@@ -63,6 +64,7 @@ import {
   getCurrentMember,
   type TeamMember,
   isUserAdmin,
+  isWorkspaceOwner,
   isWorkspaceVisible,
   isSpaceVisible,
   canUserEditWorkspace,
@@ -804,7 +806,7 @@ export function Sidebar({
   const handleTogglePrivateWorkspace = async (e: React.MouseEvent, ws: WorkspaceItem) => {
     e.stopPropagation()
     if (!canUserTogglePrivacy(ws, activeMember, authUser?.id)) {
-      toast.error('Solo el creador original o un administrador pueden modificar la privacidad.')
+      toast.error('Solo el creador original de la nota puede cambiar su privacidad.')
       return
     }
     const nextPrivate = !ws.isPrivate
@@ -2023,6 +2025,14 @@ export function Sidebar({
     }
 
     const descendants = sourceDocs.filter((w) => descendantIds.has(w.id))
+    if (
+      targetSpace.isPrivate &&
+      (!isWorkspaceOwner(doc, activeMember, authUser?.id) ||
+        descendants.some((d) => !isWorkspaceOwner(d, activeMember, authUser?.id)))
+    ) {
+      toast.error('No puedes mover notas de otros usuarios a un espacio privado.')
+      return
+    }
     if (!isUserAdmin(activeMember) && descendants.some((d) => !canUserEditWorkspace(d, activeMember, authUser?.id))) {
       toast.error('Este archivo contiene subpáginas de otros miembros que no puedes mover.')
       return
@@ -2130,6 +2140,14 @@ export function Sidebar({
     }
 
     const allMovedDocs = sourceDocs.filter((w) => movedIds.has(w.id))
+
+    if (
+      targetSpace.isPrivate &&
+      allMovedDocs.some((w) => !isWorkspaceOwner(w, activeMember, authUser?.id))
+    ) {
+      toast.error('Esta carpeta contiene notas de otros usuarios y no se puede mover a un espacio privado.')
+      return
+    }
 
     if (!isUserAdmin(activeMember)) {
       if (allMovedDocs.length === 0) {
@@ -2832,7 +2850,18 @@ export function Sidebar({
             className="flex-1 min-w-0 flex items-center justify-between px-2.5 py-2 rounded-md hover:bg-[var(--app-hover)] cursor-pointer transition text-left group"
             title="Cambiar espacio de trabajo"
           >
-            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              {currentSpace.icon && isEmoji(currentSpace.icon) ? (
+                <AppleEmoji emoji={currentSpace.icon} size={16} className="shrink-0" />
+              ) : currentSpace.icon ? (
+                <span className="text-[15px] leading-none select-none shrink-0">{currentSpace.icon}</span>
+              ) : (
+                <AppleEmoji
+                  emoji={isCurrentSpacePrivate ? '🔒' : currentSpace.adminOnly ? '🛡️' : '💼'}
+                  size={16}
+                  className="shrink-0"
+                />
+              )}
               <span className="font-semibold text-[var(--app-text-primary)] truncate text-sm tracking-tight">
                 {currentSpace.name}
               </span>
@@ -2851,7 +2880,7 @@ export function Sidebar({
               {visibleSpaces.some((s) => s.id !== currentSpace.id && isItemUnread(s, 'space', activeMember, authUser?.id)) && (
                 <NewDot title="Nuevos espacios de trabajo disponibles" />
               )}
-              <CaretDown size={12} className="text-neutral-400 group-hover:text-neutral-700 dark:group-hover:text-neutral-300 transition shrink-0" />
+              <CaretUpDown size={14} className="text-neutral-400 group-hover:text-neutral-700 dark:group-hover:text-neutral-300 transition shrink-0" />
             </div>
           </button>
           <button
@@ -2936,7 +2965,18 @@ export function Sidebar({
                           : 'text-neutral-300 hover:text-white hover:bg-white/5'
                       }`}
                     >
-                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        {sp.icon && isEmoji(sp.icon) ? (
+                          <AppleEmoji emoji={sp.icon} size={15} className="shrink-0" />
+                        ) : sp.icon ? (
+                          <span className="text-[14px] leading-none select-none shrink-0">{sp.icon}</span>
+                        ) : (
+                          <AppleEmoji
+                            emoji={sp.isPrivate ? '🔒' : sp.adminOnly ? '🛡️' : '💼'}
+                            size={15}
+                            className="shrink-0"
+                          />
+                        )}
                         <span className="truncate text-left text-[13px]">{sp.name}</span>
                         {isItemUnread(sp, 'space', activeMember, authUser?.id) && (
                           <NewBadge className="ml-1" />
@@ -3790,7 +3830,14 @@ export function Sidebar({
       {activeItemMenu && typeof document !== 'undefined' && createPortal(
         (() => {
           const targetSpaces = visibleSpaces.filter((s) => s.id !== currentSpace.id)
-          const renderMoveSpaceSection = (onPickSpace: (targetSpaceId: string) => void) => (
+          const renderMoveSpaceSection = (
+            onPickSpace: (targetSpaceId: string) => void,
+            allowPrivateSpaces: boolean = true
+          ) => {
+            const filteredTargetSpaces = allowPrivateSpaces
+              ? targetSpaces
+              : targetSpaces.filter((sp) => !sp.isPrivate)
+            return (
             <div>
               <button
                 onClick={() => setIsMoveSpaceExpanded((prev) => !prev)}
@@ -3809,12 +3856,12 @@ export function Sidebar({
 
               {isMoveSpaceExpanded && (
                 <div className="mt-0.5 ml-2 pl-2 border-l border-white/10 space-y-0.5 max-h-44 overflow-y-auto">
-                  {targetSpaces.length === 0 ? (
+                  {filteredTargetSpaces.length === 0 ? (
                     <div className="px-2.5 py-1.5 text-[11px] text-white/40 italic">
                       No hay otros espacios
                     </div>
                   ) : (
-                    targetSpaces.map((sp) => (
+                    filteredTargetSpaces.map((sp) => (
                       <button
                         key={sp.id}
                         onClick={() => {
@@ -3842,7 +3889,8 @@ export function Sidebar({
                 </div>
               )}
             </div>
-          )
+            )
+          }
 
           return (
         <div
@@ -4076,7 +4124,7 @@ export function Sidebar({
                           if (activeItemMenu.id) {
                             handleMoveDocToSpace(activeItemMenu.id, targetSpaceId)
                           }
-                        })}
+                        }, canTogglePriv)}
                       </>
                     )}
 

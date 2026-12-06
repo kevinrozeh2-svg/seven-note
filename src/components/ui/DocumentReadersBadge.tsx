@@ -137,38 +137,38 @@ export function DocumentReadersBadge({
         }}
         aria-label={summaryText}
         aria-expanded={isOpen}
-        className={`h-7 px-1.5 sm:h-8 sm:px-2.5 rounded-md flex items-center gap-1 sm:gap-1.5 text-xs transition cursor-pointer select-none border shrink-0 ${
+        className={`h-7 px-1.5 rounded-md flex items-center gap-1.5 text-xs transition cursor-pointer select-none shrink-0 ${
           isOpen
-            ? 'bg-[var(--app-active)] border-[var(--app-border-strong)] text-[var(--app-text-primary)]'
-            : reads.length > 0
-            ? 'bg-[var(--app-bg-secondary)] border-[var(--app-border)] text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
-            : 'bg-transparent border-transparent text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
+            ? 'bg-[var(--app-active)] text-[var(--app-text-primary)]'
+            : 'text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
         }`}
         title={`Solo administradores · ${summaryText}`}
       >
-        <Eye size={15} weight={reads.length > 0 ? 'duotone' : 'regular'} className="shrink-0" />
-        {reads.length > 0 && (
-          <span className="hidden md:flex items-center -space-x-1.5 shrink-0">
-            {reads.slice(0, 3).map((reader) => (
-              <UserMiniAvatar
-                key={`${reader.userId}-${reader.userEmail || ''}`}
-                name={reader.userName}
-                color={reader.userColor}
-                avatarUrl={reader.userAvatarUrl}
-                size="xs"
-              />
-            ))}
-          </span>
+        {reads.length > 0 ? (
+          <>
+            <span className="flex items-center -space-x-1.5 shrink-0">
+              {reads.slice(0, 3).map((reader) => (
+                <UserMiniAvatar
+                  key={`${reader.userId}-${reader.userEmail || ''}`}
+                  name={reader.userName}
+                  color={reader.userColor}
+                  avatarUrl={reader.userAvatarUrl}
+                  size="xs"
+                />
+              ))}
+            </span>
+            <span className="text-[11px] font-medium tabular-nums text-[var(--app-text-secondary)]">
+              {reads.length}
+            </span>
+          </>
+        ) : (
+          <Eye size={15} className="shrink-0" />
         )}
-        <span className="hidden sm:inline max-w-[170px] truncate font-medium">
-          {summaryText}
-        </span>
-        <span className="sm:hidden font-semibold tabular-nums">{reads.length}</span>
       </button>
 
       {isOpen && (
         <div
-          className="fixed right-3 top-12 sm:absolute sm:left-0 sm:right-auto sm:top-9 z-50 w-[calc(100vw-24px)] max-w-[310px] sm:w-80 sm:max-w-none bg-white/95 dark:bg-[#1a1b1e]/95 border border-black/[0.08] dark:border-white/[0.1] rounded-2xl shadow-2xl backdrop-blur-2xl p-3 text-xs text-[var(--app-text-primary)] animate-in fade-in zoom-in-95 duration-100 max-h-[calc(100vh-72px)] overflow-y-auto custom-scrollbar"
+          className="fixed right-3 top-12 sm:absolute sm:right-0 sm:left-auto sm:top-9 z-50 w-[calc(100vw-24px)] max-w-[310px] sm:w-80 sm:max-w-none bg-[var(--app-bg-overlay)] border border-[var(--app-border-strong)] rounded-xl shadow-[var(--app-shadow-popover)] backdrop-blur-xl p-3 text-xs text-[var(--app-text-primary)] animate-in fade-in zoom-in-95 duration-100 max-h-[calc(100vh-72px)] overflow-y-auto custom-scrollbar"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Header */}

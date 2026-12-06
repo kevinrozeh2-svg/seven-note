@@ -18,7 +18,6 @@ import {
   X,
   PanelLeft,
   Network,
-  Calendar,
   Home
 } from 'lucide-react'
 import { type WorkspaceItem } from '../../db'
@@ -28,7 +27,7 @@ export interface WorkbenchTab {
   id: string
   workspaceId: string
   pinned?: boolean
-  viewType?: 'doc' | 'home' | 'all-docs' | 'knowledge-graph' | 'calendar' | 'trash' | 'templates'
+  viewType?: 'doc' | 'home' | 'all-docs' | 'knowledge-graph' | 'trash' | 'templates' | 'plugins' | 'focus-mode' | 'quick-inbox'
   title?: string
   icon?: string
   spaceId?: string
@@ -165,12 +164,16 @@ export function WorkbenchTabs({
       return { title: 'Todos los documentos', icon: '📑', viewMode: 'doc' }
     } else if (tab.viewType === 'knowledge-graph') {
       return { title: 'Vista gráfica', icon: '', viewMode: 'doc' }
-    } else if (tab.viewType === 'calendar') {
-      return { title: 'Almanaque', icon: '', viewMode: 'doc' }
     } else if (tab.viewType === 'trash') {
       return { title: 'Papelera', icon: '🗑️', viewMode: 'doc' }
     } else if (tab.viewType === 'templates') {
       return { title: 'Plantillas', icon: '📋', viewMode: 'doc' }
+    } else if (tab.viewType === 'plugins') {
+      return { title: 'Plugins', icon: '🧩', viewMode: 'doc' }
+    } else if (tab.viewType === 'focus-mode') {
+      return { title: 'Modo Focus', icon: '🎧', viewMode: 'doc' }
+    } else if (tab.viewType === 'quick-inbox') {
+      return { title: 'Bandeja de Ideas', icon: '📥', viewMode: 'doc' }
     }
 
     const ws = (allWorkspaces.length > 0 ? allWorkspaces : workspaces).find(
@@ -357,8 +360,6 @@ export function WorkbenchTabs({
                   <Home className="w-3.5 h-3.5 text-[var(--app-accent)]" />
                 ) : tab.viewType === 'knowledge-graph' ? (
                   <Network className="w-3.5 h-3.5 text-[var(--app-text-secondary)]" />
-                ) : tab.viewType === 'calendar' ? (
-                  <Calendar className="w-3.5 h-3.5 text-[var(--app-accent)]" />
                 ) : meta.icon ? (
                   <span className="text-sm shrink-0 flex items-center justify-center">
                     <AppleEmoji emoji={meta.icon} size={15} />
@@ -425,8 +426,6 @@ export function WorkbenchTabs({
                   <Home className="w-3.5 h-3.5 text-[var(--app-accent)]" />
                 ) : tab.viewType === 'knowledge-graph' ? (
                   <Network className="w-3.5 h-3.5 text-[var(--app-text-secondary)]" />
-                ) : tab.viewType === 'calendar' ? (
-                  <Calendar className="w-3.5 h-3.5 text-[var(--app-accent)]" />
                 ) : meta.icon ? (
                   <AppleEmoji emoji={meta.icon} size={14} className="shrink-0" />
                 ) : meta.viewMode === 'canvas' ? (
