@@ -9,6 +9,7 @@ import {
   searchEmojis,
   getRandomEmoji
 } from '../../lib/emojiData'
+import { getCustomEmojiBrand, LinkBrandLogo } from '../../lib/linkBrands'
 
 export interface EmojiPickerPopoverProps {
   currentIcon?: string
@@ -208,11 +209,17 @@ export function EmojiPickerPopover({
         style={{ borderColor: 'var(--affine-border-color, rgba(0, 0, 0, 0.08))' }}
       >
         <div className="flex items-center gap-2 min-w-0">
-          {currentIcon ? (
-            <span className="font-emoji text-base leading-none">{currentIcon}</span>
-          ) : (
-            <span className="font-emoji text-base leading-none">✨</span>
-          )}
+          {(() => {
+            const currentBrand = getCustomEmojiBrand(currentIcon)
+            if (currentBrand) {
+              return <LinkBrandLogo brand={currentBrand} size={18} />
+            }
+            return (
+              <span className="font-emoji text-base leading-none">
+                {currentIcon || '✨'}
+              </span>
+            )
+          })()}
           <span className="text-xs font-semibold tracking-tight truncate">
             {title}
           </span>
@@ -333,21 +340,32 @@ export function EmojiPickerPopover({
             No se encontraron emojis para &ldquo;{search}&rdquo;
           </div>
         ) : (
-          visibleEmojis.map((item, index) => (
-            <button
-              key={`${item.id}-${index}`}
-              role="gridcell"
-              type="button"
-              onClick={() => handleSelect(item.emoji)}
-              className="h-8 w-8 sm:h-9 sm:w-9 rounded-xl flex items-center justify-center cursor-pointer outline-none transition-colors duration-75 hover:bg-black/[0.06] dark:hover:bg-white/[0.1] active:scale-90 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:bg-blue-500/10"
-              title={item.name}
-              aria-label={item.name}
-            >
-              <span className="font-emoji select-none text-[20px] sm:text-[22px] leading-none pointer-events-none">
-                {item.emoji}
-              </span>
-            </button>
-          ))
+          visibleEmojis.map((item, index) => {
+            const customBrand = getCustomEmojiBrand(item.emoji)
+            return (
+              <button
+                key={`${item.id}-${index}`}
+                role="gridcell"
+                type="button"
+                onClick={() => handleSelect(item.emoji)}
+                className="h-8 w-8 sm:h-9 sm:w-9 rounded-xl flex items-center justify-center cursor-pointer outline-none transition-colors duration-75 hover:bg-black/[0.06] dark:hover:bg-white/[0.1] active:scale-90 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:bg-blue-500/10"
+                title={item.name}
+                aria-label={item.name}
+              >
+                {customBrand ? (
+                  <LinkBrandLogo
+                    brand={customBrand}
+                    size={22}
+                    className="pointer-events-none select-none"
+                  />
+                ) : (
+                  <span className="font-emoji select-none text-[20px] sm:text-[22px] leading-none pointer-events-none">
+                    {item.emoji}
+                  </span>
+                )}
+              </button>
+            )
+          })
         )}
       </div>
 

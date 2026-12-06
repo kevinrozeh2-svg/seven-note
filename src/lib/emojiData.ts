@@ -1,4 +1,5 @@
 import emojiDataset from './emojiDataset.json'
+import { CUSTOM_BRAND_EMOJI_TOKENS } from './linkBrands'
 
 export interface EmojiEntry {
   id: string
@@ -23,10 +24,28 @@ export const EMOJI_CATEGORIES: EmojiCategory[] = [
   { id: 'places', name: 'Viajes', icon: '✈️' },
   { id: 'objects', name: 'Objetos', icon: '💡' },
   { id: 'symbols', name: 'Símbolos', icon: '🔣' },
-  { id: 'flags', name: 'Banderas', icon: '🏁' }
+  { id: 'flags', name: 'Banderas', icon: '🏁' },
+  { id: 'brands', name: 'Marcas', icon: '🏷️' }
 ]
 
-const ALL_EMOJIS_RAW: EmojiEntry[] = emojiDataset as EmojiEntry[]
+export const CUSTOM_BRAND_EMOJIS: EmojiEntry[] = [
+  {
+    id: 'brand_airbnb',
+    name: 'Airbnb',
+    emoji: CUSTOM_BRAND_EMOJI_TOKENS.airbnb,
+    category: 'brands',
+    keywords: ['airbnb', 'abnb', 'alojamiento', 'viaje', 'hospedaje', 'casa', 'hotel', 'renta', 'logo', 'marca']
+  },
+  {
+    id: 'brand_instagram',
+    name: 'Instagram',
+    emoji: CUSTOM_BRAND_EMOJI_TOKENS.instagram,
+    category: 'brands',
+    keywords: ['instagram', 'ig', 'insta', 'social', 'red', 'fotos', 'reels', 'stories', 'perfil', 'logo', 'marca']
+  }
+]
+
+const ALL_EMOJIS_RAW: EmojiEntry[] = [...CUSTOM_BRAND_EMOJIS, ...(emojiDataset as EmojiEntry[])]
 
 // Normalize search text (lowercase, strip diacritics/accents)
 function normalizeText(text: string): string {
@@ -65,7 +84,8 @@ export const EMOJIS_BY_CATEGORY: Record<string, IndexedEmojiEntry[]> = {
   places: ALL_EMOJIS.filter((e) => e.category === 'places'),
   objects: ALL_EMOJIS.filter((e) => e.category === 'objects'),
   symbols: ALL_EMOJIS.filter((e) => e.category === 'symbols'),
-  flags: ALL_EMOJIS.filter((e) => e.category === 'flags')
+  flags: ALL_EMOJIS.filter((e) => e.category === 'flags'),
+  brands: ALL_EMOJIS.filter((e) => e.category === 'brands')
 }
 
 const RECENT_KEY = 'seven_note_recent_emojis'

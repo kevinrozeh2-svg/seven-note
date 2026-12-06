@@ -46,6 +46,7 @@ import {
   getRandomEmoji
 } from '../../lib/emojiData'
 import { AppleEmoji } from '../ui/AppleEmoji'
+import { getCustomEmojiBrand, LinkBrandLogo } from '../../lib/linkBrands'
 
 export interface NoteIconEntry {
   id: string
@@ -526,20 +527,31 @@ export function NoteIconPickerModal({
               </div>
             ) : (
               <div className="grid grid-cols-8 gap-1">
-                {visibleEmojis.map((item, index) => (
-                  <button
-                    key={`${item.id}-${index}`}
-                    type="button"
-                    onClick={() => handleSelectEmoji(item.emoji)}
-                    className="h-8 w-8 sm:h-9 sm:w-9 rounded-xl flex items-center justify-center transition-colors duration-75 hover:bg-neutral-100 dark:hover:bg-neutral-800/80 active:scale-90 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                    title={item.name}
-                    aria-label={item.name}
-                  >
-                    <span className="font-emoji text-[20px] sm:text-[22px] leading-none pointer-events-none select-none">
-                      {item.emoji}
-                    </span>
-                  </button>
-                ))}
+                {visibleEmojis.map((item, index) => {
+                  const customBrand = getCustomEmojiBrand(item.emoji)
+                  return (
+                    <button
+                      key={`${item.id}-${index}`}
+                      type="button"
+                      onClick={() => handleSelectEmoji(item.emoji)}
+                      className="h-8 w-8 sm:h-9 sm:w-9 rounded-xl flex items-center justify-center transition-colors duration-75 hover:bg-neutral-100 dark:hover:bg-neutral-800/80 active:scale-90 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                      title={item.name}
+                      aria-label={item.name}
+                    >
+                      {customBrand ? (
+                        <LinkBrandLogo
+                          brand={customBrand}
+                          size={22}
+                          className="pointer-events-none select-none"
+                        />
+                      ) : (
+                        <span className="font-emoji text-[20px] sm:text-[22px] leading-none pointer-events-none select-none">
+                          {item.emoji}
+                        </span>
+                      )}
+                    </button>
+                  )
+                })}
               </div>
             )
           )}

@@ -1,17 +1,18 @@
 import React, { useState, useEffect } from 'react'
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
+import { getCustomEmojiBrand, getBrandLogoDataUri, LinkBrandLogo } from '../../lib/linkBrands'
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
 export const SINGLE_EMOJI_REGEX =
-  /^(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:[\uFE0E\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]|\p{Extended_Pictographic})*)$/u
+  /^(?::(?:airbnb|instagram):|\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:[\uFE0E\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]|\p{Extended_Pictographic})*)$/u
 export const EMOJI_MATCH_REGEX =
-  /(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:[\uFE0E\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]|\p{Extended_Pictographic})*)/gu
+  /(?::(?:airbnb|instagram):|\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:[\uFE0E\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]|\p{Extended_Pictographic})*)/gu
 export const HAS_EMOJI_REGEX =
-  /(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:[\uFE0E\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]|\p{Extended_Pictographic})*)/u
+  /(?::(?:airbnb|instagram):|\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:[\uFE0E\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]|\p{Extended_Pictographic})*)/u
 
 // Global connection state tracking for zero-lag offline detection
 let isNetworkOnline = typeof navigator !== 'undefined' ? navigator.onLine : true
@@ -64,6 +65,11 @@ export function isSingleEmoji(val: unknown): val is string {
  * Converts an emoji character into the unified hexadecimal sequence used by emoji-datasource-apple
  */
 export function getAppleEmojiUrl(emoji: string, forceVariant?: 'with-fe0f' | 'without-fe0f'): string {
+  const customBrand = getCustomEmojiBrand(emoji)
+  if (customBrand) {
+    return getBrandLogoDataUri(customBrand)
+  }
+
   let codePoints = Array.from(emoji.trim()).map((char) =>
     char.codePointAt(0)!.toString(16).toLowerCase()
   )
@@ -176,6 +182,19 @@ export function AppleEmoji({
   // render it with renderWithAppleEmoji!
   if (!isSingleEmoji(emoji)) {
     return <>{renderWithAppleEmoji(emoji, size, className)}</>
+  }
+
+  const customBrand = getCustomEmojiBrand(emoji)
+  if (customBrand) {
+    return (
+      <LinkBrandLogo
+        brand={customBrand}
+        size={size}
+        className={cn('align-middle select-none pointer-events-none', className)}
+        style={style}
+        title={typeof alt === 'string' ? alt : undefined}
+      />
+    )
   }
 
   const initialUrl = getAppleEmojiUrl(emoji)

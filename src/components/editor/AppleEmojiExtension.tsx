@@ -5,6 +5,7 @@ import {
   isEmojiImageElement,
   extractEmojiFromImageElement
 } from '../ui/AppleEmoji'
+import { getCustomEmojiBrand } from '../../lib/linkBrands'
 
 let isConvertingEmojis = false
 
@@ -78,7 +79,8 @@ function createEmojiDom(emoji: string): HTMLElement {
       '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Segoe UI Symbol", emoji, sans-serif'
   }
 
-  if (!emoji || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+  const customBrand = getCustomEmojiBrand(emoji)
+  if (!emoji || (!customBrand && typeof navigator !== 'undefined' && !navigator.onLine)) {
     renderFallback()
     return wrapper
   }
