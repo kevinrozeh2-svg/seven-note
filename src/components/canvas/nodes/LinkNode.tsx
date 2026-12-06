@@ -3,6 +3,7 @@ import { ExternalLink, Trash2, Play, Globe } from 'lucide-react'
 import { db } from '../../../db'
 import { syncEngine } from '../../../lib/syncEngine'
 import { toSafeExternalUrl } from '../../../lib/securityUtils'
+import { detectLinkBrand, LinkBrandLogo } from '../../../lib/linkBrands'
 import { areNodePropsEqual, NodeHandles, SourceNodeBadge, getCardCustomStyle, isColorDark, CardSelectionOverlay } from './nodeUtils'
 
 export const LinkNode = memo(({ id, data, selected }: any) => {
@@ -40,6 +41,7 @@ export const LinkNode = memo(({ id, data, selected }: any) => {
 
   const safeHref = toSafeExternalUrl(url, { defaultHttps: true })
   const safeImageUrl = toSafeExternalUrl(imageUrl)
+  const brand = detectLinkBrand(url)
   const isYouTube = url.includes('youtube') || url.includes('youtu.be')
   const isConnectorActive = Boolean(data?.isConnectorActive)
   const isConnectSource = Boolean(data?.isConnectSource)
@@ -99,7 +101,9 @@ export const LinkNode = memo(({ id, data, selected }: any) => {
       <div className="p-3">
         {/* Domain / Favicon */}
         <div className="flex items-center gap-1.5 mb-1.5">
-          {isYouTube ? (
+          {brand ? (
+            <LinkBrandLogo brand={brand.id} size={16} />
+          ) : isYouTube ? (
             <div className="w-4 h-3 rounded bg-red-600 flex items-center justify-center shrink-0">
               <Play className="w-2 h-2 text-white fill-current ml-0.5" />
             </div>

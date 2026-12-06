@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import DOMPurify from 'dompurify'
 import { escapeHtml, toSafeExternalUrl } from '../../lib/securityUtils'
+import { detectLinkBrand, LinkBrandLogo } from '../../lib/linkBrands'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
   CloseIcon,
@@ -1240,6 +1241,7 @@ export function PresentationViewer({
       const title = n.data?.title ?? 'Enlace'
       const description = n.data?.description ?? ''
       const imageUrl = n.data?.imageUrl ?? ''
+      const brand = detectLinkBrand(url)
       const isYouTube = url.includes('youtube') || url.includes('youtu.be')
       const isVideo = n.data?.isVideo ?? isYouTube
 
@@ -1265,7 +1267,9 @@ export function PresentationViewer({
 
           <div className="p-3">
             <div className="flex items-center gap-1.5 mb-1.5">
-              {isYouTube ? (
+              {brand ? (
+                <LinkBrandLogo brand={brand.id} size={16} />
+              ) : isYouTube ? (
                 <div className="w-4 h-3 rounded bg-red-600 flex items-center justify-center shrink-0">
                   <Play className="w-2 h-2 text-white fill-current ml-0.5" />
                 </div>

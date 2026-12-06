@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import type { Editor } from '@tiptap/react'
 import { CellSelection } from '@tiptap/pm/tables'
 import { toSafeExternalUrl } from '../../lib/securityUtils'
+import { detectLinkBrand, LinkBrandLogo } from '../../lib/linkBrands'
 import {
   Highlighter,
   ChevronDown,
@@ -1279,15 +1280,20 @@ export const FloatingSelectionMenu: React.FC<FloatingSelectionMenuProps> = ({
                     if (!safeLinkHref) {
                       return <span className="text-[var(--app-text-muted)] truncate max-w-[155px]">Enlace no válido</span>
                     }
+                    const linkBrand = detectLinkBrand(safeLinkHref)
                     return (
                       <a
                         href={safeLinkHref}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex items-center gap-1 text-[var(--app-accent)] hover:underline truncate max-w-[155px]"
+                        className="flex items-center gap-1.5 text-[var(--app-accent)] hover:underline truncate max-w-[165px]"
                       >
-                        <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
-                        <span className="truncate">Abrir enlace</span>
+                        {linkBrand ? (
+                          <LinkBrandLogo brand={linkBrand.id} size={14} />
+                        ) : (
+                          <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        )}
+                        <span className="truncate">{linkBrand ? `Abrir en ${linkBrand.name}` : 'Abrir enlace'}</span>
                       </a>
                     )
                   })()}

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Node, mergeAttributes } from '@tiptap/core'
 import { ReactNodeViewRenderer, NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
 import { ArrowUpRight, Globe, Link2, Trash2 } from 'lucide-react'
+import { detectLinkBrand, LinkBrandLogo } from '../../lib/linkBrands'
 
 export interface LinkPreviewMetadata {
   url: string
@@ -170,8 +171,9 @@ const LinkPreviewCardView: React.FC<NodeViewProps> = ({
 
   const safeUrl = sanitizeExternalHttpUrl(url)
   const { host, favicon: fallbackFavicon } = getHostnameFallback(safeUrl)
-  const displayTitle = title || host
-  const displaySite = siteName || host
+  const brand = detectLinkBrand(safeUrl)
+  const displayTitle = title || (brand ? brand.name : host)
+  const displaySite = siteName && siteName !== host ? siteName : brand ? brand.name : host
   const displayFavicon = favicon || fallbackFavicon
   const readOnly = !editor.isEditable
 
@@ -299,7 +301,9 @@ const LinkPreviewCardView: React.FC<NodeViewProps> = ({
           </div>
 
           <div className="flex items-center gap-2 min-w-0 pt-0.5">
-            {displayFavicon && !faviconFailed ? (
+            {brand ? (
+              <LinkBrandLogo brand={brand.id} size={16} />
+            ) : displayFavicon && !faviconFailed ? (
               <img
                 src={displayFavicon}
                 alt=""
