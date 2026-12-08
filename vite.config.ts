@@ -168,6 +168,21 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         runtimeCaching: [
           {
+            // Focus ambient sound loops - Cache-First on demand so they work offline after first play
+            urlPattern: /\/focus-sounds\/.*\.mp3$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'focus-sounds-cache',
+              expiration: {
+                maxEntries: 24,
+                maxAgeSeconds: 365 * 24 * 60 * 60 // 1 year
+              },
+              cacheableResponse: {
+                statuses: [0, 200]
+              }
+            }
+          },
+          {
             // Home wallpapers (Antigua Roma) - Cache-First on demand to keep initial PWA install light
             urlPattern: /\/wallpapers\/.*\.webp$/i,
             handler: 'CacheFirst',

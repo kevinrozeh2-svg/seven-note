@@ -55,6 +55,7 @@ export interface FocusTrackDefinition {
   subtitle: string
   kind: FocusTrackKind
   coverUrl?: string
+  audioUrl?: string
   streamUrls?: string[]
 }
 
@@ -101,12 +102,48 @@ export const FOCUS_TRACKS: readonly FocusTrackDefinition[] = [
     kind: 'synth',
     coverUrl: '/focus-covers/white.jpg'
   },
-  { id: 'ocean', label: 'Océano', subtitle: 'Olas suaves · Offline', kind: 'synth' },
-  { id: 'river', label: 'Río', subtitle: 'Agua corriendo · Offline', kind: 'synth' },
-  { id: 'city', label: 'Ciudad', subtitle: 'Tráfico lejano · Offline', kind: 'synth' },
-  { id: 'field', label: 'Campo', subtitle: 'Brisa y pájaros · Offline', kind: 'synth' },
-  { id: 'dawn', label: 'Amanecer', subtitle: 'Canto de aves · Offline', kind: 'synth' },
-  { id: 'night', label: 'Noche', subtitle: 'Grillos tranquilos · Offline', kind: 'synth' },
+  {
+    id: 'ocean',
+    label: 'Océano',
+    subtitle: 'Olas suaves · Offline',
+    kind: 'synth',
+    audioUrl: '/focus-sounds/ocean.mp3'
+  },
+  {
+    id: 'river',
+    label: 'Río',
+    subtitle: 'Agua corriendo · Offline',
+    kind: 'synth',
+    audioUrl: '/focus-sounds/river.mp3'
+  },
+  {
+    id: 'city',
+    label: 'Ciudad',
+    subtitle: 'Tráfico lejano · Offline',
+    kind: 'synth',
+    audioUrl: '/focus-sounds/city.mp3'
+  },
+  {
+    id: 'field',
+    label: 'Campo',
+    subtitle: 'Viento entre árboles · Offline',
+    kind: 'synth',
+    audioUrl: '/focus-sounds/field.mp3'
+  },
+  {
+    id: 'dawn',
+    label: 'Amanecer',
+    subtitle: 'Canto de aves · Offline',
+    kind: 'synth',
+    audioUrl: '/focus-sounds/dawn.mp3'
+  },
+  {
+    id: 'night',
+    label: 'Noche',
+    subtitle: 'Pueblo nocturno · Offline',
+    kind: 'synth',
+    audioUrl: '/focus-sounds/night.mp3'
+  },
   {
     id: 'lofi-radio',
     label: 'Lo-Fi Radio',
