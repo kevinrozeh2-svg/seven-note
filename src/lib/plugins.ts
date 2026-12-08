@@ -39,6 +39,12 @@ export type FocusTrackId =
   | 'fireplace'
   | 'binaural'
   | 'white'
+  | 'ocean'
+  | 'river'
+  | 'city'
+  | 'field'
+  | 'dawn'
+  | 'night'
   | 'lofi-radio'
   | 'ambient-radio'
   | 'custom'
@@ -95,6 +101,12 @@ export const FOCUS_TRACKS: readonly FocusTrackDefinition[] = [
     kind: 'synth',
     coverUrl: '/focus-covers/white.jpg'
   },
+  { id: 'ocean', label: 'Océano', subtitle: 'Olas suaves · Offline', kind: 'synth' },
+  { id: 'river', label: 'Río', subtitle: 'Agua corriendo · Offline', kind: 'synth' },
+  { id: 'city', label: 'Ciudad', subtitle: 'Tráfico lejano · Offline', kind: 'synth' },
+  { id: 'field', label: 'Campo', subtitle: 'Brisa y pájaros · Offline', kind: 'synth' },
+  { id: 'dawn', label: 'Amanecer', subtitle: 'Canto de aves · Offline', kind: 'synth' },
+  { id: 'night', label: 'Noche', subtitle: 'Grillos tranquilos · Offline', kind: 'synth' },
   {
     id: 'lofi-radio',
     label: 'Lo-Fi Radio',

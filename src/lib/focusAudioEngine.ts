@@ -115,10 +115,13 @@ function buildSourceKey(trackId: FocusTrackId, customStreamUrl?: string): string
  * Singleton audio engine for the Modo Focus plugin.
  * Supports true pause/resume without resetting YouTube or stream playback position.
  */
+const SCAPES: FocusTrackId[] = ['ocean', 'river', 'city', 'field', 'dawn', 'night']
+
 class FocusAudioEngine {
   private ctx: AudioContext | null = null
   private masterGain: GainNode | null = null
   private activeNodes: AudioNode[] = []
+  private synthTimers: ReturnType<typeof setTimeout>[] = []
   private audioEl: HTMLAudioElement | null = null
   private ytPlayer: YTPlayerInstance | null = null
   private ytHostEl: HTMLDivElement | null = null
@@ -246,6 +249,9 @@ class FocusAudioEngine {
       this.masterGain.gain.cancelScheduledValues(now)
       this.masterGain.gain.setTargetAtTime(0, now, 0.04)
     }
+
+    for (const t of this.synthTimers) clearTimeout(t)
+    this.synthTimers = []
 
     const nodesToClean = this.activeNodes
     this.activeNodes = []
@@ -830,11 +836,210 @@ class FocusAudioEngine {
       nodes.push(leftOsc, rightOsc, leftPan, rightPan, toneGain)
     }
 
+    else if (SCAPES.includes(trackId)) {
+      this.buildScape(ctx, trackId, nodes)
+    }
+
     this.activeNodes = nodes
     const now = ctx.currentTime
     this.masterGain.gain.cancelScheduledValues(now)
     this.masterGain.gain.setValueAtTime(0.0001, now)
     this.masterGain.gain.setTargetAtTime(this.getEffectiveVolume() * 0.42, now, 0.25)
+  }
+
+  /** Filtered looping noise routed into masterGain (or a given destination). */
+  private addNoiseLayer(
+    ctx: AudioContext,
+    nodes: AudioNode[],
+    opts: {
+      type: 'white' | 'pink' | 'brown'
+      filter: BiquadFilterType
+      freq: number
+      q?: number
+      gain: number
+      lfoRate?: number
+      lfoDepth?: number
+      lfoTarget?: 'freq' | 'gain'
+    }
+  ): void {
+    const source = ctx.createBufferSource()
+    source.buffer = this.createNoiseBuffer(ctx, opts.type)
+    source.loop = true
+    const filter = ctx.createBiquadFilter()
+    filter.type = opts.filter
+    filter.frequency.value = opts.freq
+    if (opts.q) filter.Q.value = opts.q
+    const gain = ctx.createGain()
+    gain.gain.value = opts.gain
+    source.connect(filter)
+    filter.connect(gain)
+    gain.connect(this.masterGain as GainNode)
+    source.start()
+    nodes.push(source, filter, gain)
+
+    if (opts.lfoRate && opts.lfoDepth) {
+      const lfo = ctx.createOscillator()
+      lfo.frequency.value = opts.lfoRate
+      const lfoGain = ctx.createGain()
+      lfoGain.gain.value = opts.lfoDepth
+      lfo.connect(lfoGain)
+      lfoGain.connect(opts.lfoTarget === 'gain' ? gain.gain : filter.frequency)
+      lfo.start()
+      nodes.push(lfo, lfoGain)
+    }
+  }
+
+  /** Randomly scheduled short bird chirps. */
+  private startBirds(ctx: AudioContext, minGap: number, maxGap: number, baseFreq: number): void {
+    const schedule = () => {
+      const t = setTimeout(() => {
+        if (this.ctx === ctx && this.masterGain && !this.isPaused && ctx.state === 'running') {
+          const notes = 2 + Math.floor(Math.random() * 4)
+          const f0 = baseFreq * (0.85 + Math.random() * 0.5)
+          const start = ctx.currentTime
+          for (let i = 0; i < notes; i++) {
+            const s = start + i * 0.12
+            const osc = ctx.createOscillator()
+            const g = ctx.createGain()
+            osc.type = 'sine'
+            const f = f0 * (1 + (Math.random() - 0.3) * 0.25)
+            osc.frequency.setValueAtTime(f, s)
+            osc.frequency.exponentialRampToValueAtTime(f * (1.15 + Math.random() * 0.3), s + 0.08)
+            g.gain.setValueAtTime(0.0001, s)
+            g.gain.exponentialRampToValueAtTime(0.09, s + 0.02)
+            g.gain.exponentialRampToValueAtTime(0.0001, s + 0.1)
+            osc.connect(g)
+            g.connect(this.masterGain)
+            osc.start(s)
+            osc.stop(s + 0.12)
+          }
+        }
+        schedule()
+      }, (minGap + Math.random() * (maxGap - minGap)) * 1000)
+      this.synthTimers.push(t)
+    }
+    schedule()
+  }
+
+  /** Randomly scheduled low horn / distant sound for city ambience. */
+  private startDistantHorns(ctx: AudioContext): void {
+    const schedule = () => {
+      const t = setTimeout(() => {
+        if (this.ctx === ctx && this.masterGain && !this.isPaused && ctx.state === 'running') {
+          const s = ctx.currentTime
+          const f = 280 + Math.random() * 120
+          const osc = ctx.createOscillator()
+          const lp = ctx.createBiquadFilter()
+          const g = ctx.createGain()
+          osc.type = 'sawtooth'
+          osc.frequency.value = f
+          lp.type = 'lowpass'
+          lp.frequency.value = 700
+          g.gain.setValueAtTime(0.0001, s)
+          g.gain.exponentialRampToValueAtTime(0.025, s + 0.15)
+          g.gain.exponentialRampToValueAtTime(0.0001, s + 0.7)
+          osc.connect(lp)
+          lp.connect(g)
+          g.connect(this.masterGain)
+          osc.start(s)
+          osc.stop(s + 0.8)
+        }
+        schedule()
+      }, (6 + Math.random() * 14) * 1000)
+      this.synthTimers.push(t)
+    }
+    schedule()
+  }
+
+  private addCrickets(ctx: AudioContext, nodes: AudioNode[], freq: number, level: number): void {
+    const osc = ctx.createOscillator()
+    osc.type = 'sine'
+    osc.frequency.value = freq
+    const am = ctx.createGain()
+    am.gain.value = 0
+    // fast pulse (chirp trill)
+    const pulse = ctx.createOscillator()
+    pulse.type = 'square'
+    pulse.frequency.value = 16
+    const pulseGain = ctx.createGain()
+    pulseGain.gain.value = level
+    pulse.connect(pulseGain)
+    pulseGain.connect(am.gain)
+    // slow gating so the trill comes and goes
+    const gate = ctx.createOscillator()
+    gate.frequency.value = 0.35 + Math.random() * 0.2
+    const gateGain = ctx.createGain()
+    gateGain.gain.value = level * 0.8
+    gate.connect(gateGain)
+    gateGain.connect(am.gain)
+    osc.connect(am)
+    am.connect(this.masterGain as GainNode)
+    osc.start()
+    pulse.start()
+    gate.start()
+    nodes.push(osc, am, pulse, pulseGain, gate, gateGain)
+  }
+
+  private buildScape(ctx: AudioContext, id: FocusTrackId, nodes: AudioNode[]): void {
+    switch (id) {
+      case 'ocean':
+        // Slow swelling waves
+        this.addNoiseLayer(ctx, nodes, {
+          type: 'pink', filter: 'lowpass', freq: 900, gain: 0.55,
+          lfoRate: 0.1, lfoDepth: 0.45, lfoTarget: 'gain'
+        })
+        this.addNoiseLayer(ctx, nodes, {
+          type: 'white', filter: 'highpass', freq: 2500, gain: 0.05,
+          lfoRate: 0.1, lfoDepth: 0.04, lfoTarget: 'gain'
+        })
+        break
+      case 'river':
+        this.addNoiseLayer(ctx, nodes, {
+          type: 'pink', filter: 'bandpass', freq: 1400, q: 0.7, gain: 0.7,
+          lfoRate: 0.23, lfoDepth: 500
+        })
+        this.addNoiseLayer(ctx, nodes, { type: 'brown', filter: 'lowpass', freq: 300, gain: 0.25 })
+        break
+      case 'city':
+        // Distant traffic hum + soft air + occasional far horns
+        this.addNoiseLayer(ctx, nodes, {
+          type: 'brown', filter: 'lowpass', freq: 350, gain: 0.9,
+          lfoRate: 0.07, lfoDepth: 0.2, lfoTarget: 'gain'
+        })
+        this.addNoiseLayer(ctx, nodes, {
+          type: 'pink', filter: 'bandpass', freq: 1100, q: 0.5, gain: 0.12,
+          lfoRate: 0.13, lfoDepth: 0.06, lfoTarget: 'gain'
+        })
+        this.startDistantHorns(ctx)
+        break
+      case 'field':
+        // Soft breeze + birds + faint crickets
+        this.addNoiseLayer(ctx, nodes, {
+          type: 'pink', filter: 'bandpass', freq: 450, q: 0.9, gain: 0.35,
+          lfoRate: 0.08, lfoDepth: 160
+        })
+        this.addCrickets(ctx, nodes, 4300, 0.012)
+        this.startBirds(ctx, 2, 6, 3000)
+        break
+      case 'dawn':
+        // Very gentle breeze with frequent birdsong
+        this.addNoiseLayer(ctx, nodes, {
+          type: 'pink', filter: 'lowpass', freq: 700, gain: 0.2,
+          lfoRate: 0.06, lfoDepth: 0.08, lfoTarget: 'gain'
+        })
+        this.startBirds(ctx, 0.8, 3, 3600)
+        break
+      case 'night':
+        this.addNoiseLayer(ctx, nodes, {
+          type: 'pink', filter: 'lowpass', freq: 500, gain: 0.18,
+          lfoRate: 0.05, lfoDepth: 0.06, lfoTarget: 'gain'
+        })
+        this.addCrickets(ctx, nodes, 4600, 0.03)
+        this.addCrickets(ctx, nodes, 5100, 0.02)
+        break
+      default:
+        break
+    }
   }
 
   public playChime(): void {

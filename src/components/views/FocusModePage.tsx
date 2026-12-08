@@ -14,6 +14,12 @@ import {
   WaveSine,
   Wind,
   Fire,
+  Waves,
+  Drop,
+  Buildings,
+  Plant,
+  SunHorizon,
+  MoonStars,
   Brain,
   Radio,
   Planet,
@@ -82,6 +88,18 @@ function TrackIcon({ id, active, size = 16 }: { id: FocusTrackId; active: boolea
       return <Wind size={size} weight={weight} className="shrink-0" />
     case 'fireplace':
       return <Fire size={size} weight={weight} className="shrink-0" />
+    case 'ocean':
+      return <Waves size={size} weight={weight} className="shrink-0" />
+    case 'river':
+      return <Drop size={size} weight={weight} className="shrink-0" />
+    case 'city':
+      return <Buildings size={size} weight={weight} className="shrink-0" />
+    case 'field':
+      return <Plant size={size} weight={weight} className="shrink-0" />
+    case 'dawn':
+      return <SunHorizon size={size} weight={weight} className="shrink-0" />
+    case 'night':
+      return <MoonStars size={size} weight={weight} className="shrink-0" />
     case 'binaural':
       return <Brain size={size} weight={weight} className="shrink-0" />
     case 'white':
