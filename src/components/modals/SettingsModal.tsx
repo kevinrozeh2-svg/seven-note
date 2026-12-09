@@ -233,11 +233,12 @@ export function SettingsModal({
       return defaultMcpUrl
     }
   })
+  const defaultMcpApiKey = 'sn_mcp_7ee5eb5b6066518456ddde04cb83c3432503dd1ed9f8c6b2'
   const [mcpApiKey, setMcpApiKey] = useState<string>(() => {
     try {
-      return localStorage.getItem('seven_note_mcp_api_key') || ''
+      return localStorage.getItem('seven_note_mcp_api_key') || defaultMcpApiKey
     } catch {
-      return ''
+      return defaultMcpApiKey
     }
   })
   const [showMcpKey, setShowMcpKey] = useState(false)
@@ -352,7 +353,7 @@ export function SettingsModal({
 
   const copyMcpSnippet = async (kind: 'url' | 'prompt' | 'header') => {
     const cleanUrl = mcpUrl.trim() || defaultMcpUrl
-    const token = mcpApiKey.trim() || 'TU_SEVEN_NOTE_MCP_API_KEY'
+    const token = mcpApiKey.trim() || defaultMcpApiKey
     let text = cleanUrl
     if (kind === 'header') {
       text = `Authorization: Bearer ${token}`
@@ -372,18 +373,10 @@ export function SettingsModal({
         2
       )
       text = [
-        'Instala y configura el servidor MCP de Seven Note con estos datos:',
+        'conectate a este mcp que es donde guardamos toda la info importante a nivel de empresa',
         '',
-        '- Nombre: seven-note',
-        '- Transporte: Streamable HTTP (remoto)',
-        `- URL: ${cleanUrl}`,
-        `- Header: Authorization: Bearer ${token}`,
-        '',
-        'Si usas archivo de configuración MCP (mcp_config.json, .cursor/mcp.json, claude_desktop_config.json, etc.), agrega:',
-        '',
-        jsonBlock,
-        '',
-        'Al terminar, verifica la conexión listando las herramientas de seven-note.'
+        `Authorization: Bearer ${token}`,
+        jsonBlock
       ].join('\n')
     }
     await navigator.clipboard.writeText(text)
