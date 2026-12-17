@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react'
 import {
-  Megaphone,
   Plus,
   MagnifyingGlass,
   Kanban,
@@ -16,9 +15,7 @@ import {
   LinkSimple,
   ArrowSquareOut,
   X,
-  ShieldCheck,
   LockSimple,
-  ListChecks,
   NotePencil,
   CaretDown,
   Check,
@@ -30,12 +27,6 @@ import {
   At,
   ClipboardText,
   CalendarBlank,
-  Flame,
-  Quotes,
-  Broadcast,
-  PaintBrush,
-  MicrophoneStage,
-  TrendUp,
   ArrowRight,
   SidebarSimple
 } from '@phosphor-icons/react'
@@ -64,12 +55,6 @@ import {
   type CampaignStatus,
   type MarketingCampaign
 } from '../../lib/marketingCampaigns'
-import {
-  loadHomeWallpaperPrefs,
-  subscribeHomeWallpaperPrefs,
-  type HomeWallpaperPrefs
-} from '../../lib/homeWallpapers'
-import { AmbientGlowBackdrop } from '../ui/AmbientGlowBackdrop'
 import { type WorkspaceItem } from '../../db'
 import { TEAM_MEMBERS, type TeamMember } from '../../lib/teamAuth'
 import { toast } from '../../lib/toast'
@@ -298,9 +283,6 @@ export function MarketingCampaignsPage({
   onCreateLinkedWorkspace,
   wallpaperHandledByShell = false
 }: MarketingCampaignsPageProps) {
-  const [wallpaperPrefs, setWallpaperPrefs] = useState<HomeWallpaperPrefs>(() =>
-    loadHomeWallpaperPrefs()
-  )
   const [campaigns, setCampaigns] = useState<MarketingCampaign[]>(() => loadMarketingCampaigns())
   const [selectedCampaignId, setSelectedCampaignId] = useState<string | null>(null)
   const [campaignsSidebarOpen, setCampaignsSidebarOpen] = useState<boolean>(() =>
@@ -338,10 +320,6 @@ export function MarketingCampaignsPage({
   const [docSearchQuery, setDocSearchQuery] = useState('')
   const [isLinkPickerOpen, setIsLinkPickerOpen] = useState(false)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
-
-  useEffect(() => {
-    return subscribeHomeWallpaperPrefs(setWallpaperPrefs)
-  }, [])
 
   useEffect(() => {
     const unsub = subscribeMarketingCampaigns(() => {
@@ -704,8 +682,6 @@ export function MarketingCampaignsPage({
   // DETAIL VIEW — EDITORIAL, ORGANIC & RHYTHMIC CAMPAIGN CANVAS
   // ============================================================================
   if (selectedCampaign) {
-    const statusMeta = CAMPAIGN_STATUS_META[selectedCampaign.status]
-    const actionProg = getCampaignActionProgress(selectedCampaign)
     const webHref = normalizeUrlHref(selectedCampaign.websiteUrl)
 
     const linkedWorkspaces = selectedCampaign.linkedWorkspaceIds
@@ -728,29 +704,6 @@ export function MarketingCampaignsPage({
       .join('\n\n')
 
     const keyMessagesCombined = selectedCampaign.keyMessages.join('\n')
-
-    const sectionFilled: Record<string, boolean> = {
-      'sec-1': Boolean(selectedCampaign.objective.trim()),
-      'sec-2': Boolean(selectedCampaign.audience.trim()),
-      'sec-3': Boolean(enemyCombined.trim()),
-      'sec-4': Boolean(conceptCombined.trim()),
-      'sec-5': selectedCampaign.keyMessages.length > 0,
-      'sec-6': selectedCampaign.feeds.length > 0,
-      'sec-7': Boolean(selectedCampaign.visualIdentity.trim() || selectedCampaign.verbalIdentity.trim()),
-      'sec-8': actionProg.total > 0 || Boolean(selectedCampaign.actions.publishingRules.trim()),
-      'sec-9': Boolean(
-        selectedCampaign.expectations.marketing.trim() ||
-          selectedCampaign.expectations.strategy.trim() ||
-          selectedCampaign.expectations.sales.trim()
-      ),
-      'sec-10': selectedCampaign.measurement.some((m) => Boolean(m.description.trim() || m.actual.trim()))
-    }
-
-    const filledCount = Object.values(sectionFilled).filter(Boolean).length
-
-    const scrollToSection = (id: string) => {
-      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }
 
     const renderPhaseTimeline = (
       letter: string,
