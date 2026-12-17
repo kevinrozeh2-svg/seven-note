@@ -13,9 +13,43 @@ import {
   PuzzlePiece,
   Headphones,
   Tray,
-  Megaphone,
-  Robot
+  Megaphone
 } from '@phosphor-icons/react'
+
+function BotEyesIcon({ size = 20, active = false }: { size?: number; active?: boolean }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      {active ? (
+        <>
+          <rect x="3" y="4" width="18" height="16" rx="6" fill="currentColor" />
+          <rect x="7.5" y="9" width="2.8" height="6" rx="1.4" fill="var(--obsidian-ribbon-bg)" />
+          <rect x="13.7" y="9" width="2.8" height="6" rx="1.4" fill="var(--obsidian-ribbon-bg)" />
+        </>
+      ) : (
+        <>
+          <rect
+            x="3.75"
+            y="4.75"
+            width="16.5"
+            height="14.5"
+            rx="5.25"
+            stroke="currentColor"
+            strokeWidth="1.7"
+          />
+          <rect x="8.2" y="9.2" width="2.5" height="5.6" rx="1.25" fill="currentColor" />
+          <rect x="13.3" y="9.2" width="2.5" height="5.6" rx="1.25" fill="currentColor" />
+        </>
+      )}
+    </svg>
+  )
+}
 import { type SyncEngineStatus } from '../../lib/syncEngine'
 import { TeamMemberSwitcher } from './TeamMemberSwitcher'
 import { type TeamMember } from '../../lib/teamAuth'
@@ -300,7 +334,7 @@ export function ObsidianRibbon({
             }
             title="Agentes · Skills y Contextos (Público)"
           >
-            <Robot size={20} weight={activeView === 'agents' ? 'fill' : 'regular'} />
+            <BotEyesIcon size={20} active={activeView === 'agents'} />
           </button>
         )}
 

@@ -20,7 +20,25 @@ import {
   Network,
   Home
 } from 'lucide-react'
-import { Megaphone, Robot } from '@phosphor-icons/react'
+import { Megaphone } from '@phosphor-icons/react'
+
+function BotEyesTabIcon({ size = 14, className = '' }: { size?: number; className?: string }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect x="3" y="4" width="18" height="16" rx="6" fill="currentColor" />
+      <rect x="7.5" y="9" width="2.8" height="6" rx="1.4" fill="var(--app-bg-secondary)" />
+      <rect x="13.7" y="9" width="2.8" height="6" rx="1.4" fill="var(--app-bg-secondary)" />
+    </svg>
+  )
+}
 import { type WorkspaceItem } from '../../db'
 import { AppleEmoji, renderWithAppleEmoji } from '../ui/AppleEmoji'
 
@@ -366,7 +384,7 @@ export function WorkbenchTabs({
                 ) : tab.viewType === 'marketing' ? (
                   <Megaphone size={14} weight="duotone" className="text-[var(--app-accent)]" />
                 ) : tab.viewType === 'agents' ? (
-                  <Robot size={14} weight="duotone" className="text-[var(--app-accent)]" />
+                  <BotEyesTabIcon size={14} className="text-[var(--app-accent)]" />
                 ) : tab.viewType === 'knowledge-graph' ? (
                   <Network className="w-3.5 h-3.5 text-[var(--app-text-secondary)]" />
                 ) : meta.icon ? (
@@ -436,7 +454,7 @@ export function WorkbenchTabs({
                 ) : tab.viewType === 'marketing' ? (
                   <Megaphone size={14} weight="duotone" className="text-[var(--app-accent)]" />
                 ) : tab.viewType === 'agents' ? (
-                  <Robot size={14} weight="duotone" className="text-[var(--app-accent)]" />
+                  <BotEyesTabIcon size={14} className="text-[var(--app-accent)]" />
                 ) : tab.viewType === 'knowledge-graph' ? (
                   <Network className="w-3.5 h-3.5 text-[var(--app-text-secondary)]" />
                 ) : meta.icon ? (
