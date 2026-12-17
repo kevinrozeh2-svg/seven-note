@@ -2816,7 +2816,7 @@ Las campañas en Seven Note son documentos estratégicos públicos para todo el 
 
 function setCorsHeaders(res: any): void {
   res.setHeader('Access-Control-Allow-Origin', '*')
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS')
+  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, DELETE, OPTIONS')
   res.setHeader(
     'Access-Control-Allow-Headers',
     'Content-Type, Authorization, x-api-key, mcp-session-id, mcp-protocol-version, Last-Event-ID'
@@ -2834,17 +2834,59 @@ export default async function handler(req: any, res: any) {
     return
   }
 
-  // Health/discovery info for GET requests (spec-compliant 405 for SSE streams)
+  if (req.method === 'HEAD') {
+    res.status(200).end()
+    return
+  }
+
+  // Health/discovery info for GET requests, and lightweight SSE stream for MCP clients
   if (req.method === 'GET') {
     const accept = String(req.headers?.accept || '').toLowerCase()
     if (accept.includes('text/event-stream')) {
-      res.status(405).json({
-        jsonrpc: '2.0',
-        error: {
-          code: -32000,
-          message: 'Method not allowed. This MCP server runs in stateless Streamable HTTP mode (use POST).',
-        },
-        id: null,
+      const auth = isAuthorized(req)
+      if (!auth.ok) {
+        res.status(auth.status || 401).json({
+          jsonrpc: '2.0',
+          error: {
+            code: -32001,
+            message: auth.error,
+          },
+          id: null,
+        })
+        return
+      }
+
+      res.statusCode = 200
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8')
+      res.setHeader('Cache-Control', 'no-cache, no-transform')
+      res.setHeader('Connection', 'keep-alive')
+      if (typeof res.flushHeaders === 'function') {
+        res.flushHeaders()
+      }
+      res.write(': connected\n\n')
+
+      await new Promise<void>((resolve) => {
+        const heartbeat = setInterval(() => {
+          if (!res.writableEnded) {
+            res.write(': ping\n\n')
+          }
+        }, 15_000)
+
+        const maxDuration = setTimeout(() => {
+          cleanup()
+        }, 50_000)
+
+        const cleanup = () => {
+          clearInterval(heartbeat)
+          clearTimeout(maxDuration)
+          if (!res.writableEnded) {
+            res.end()
+          }
+          resolve()
+        }
+
+        req.on('close', cleanup)
+        res.on('close', cleanup)
       })
       return
     }
