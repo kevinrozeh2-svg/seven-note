@@ -1364,3 +1364,62 @@ begin
 exception when others then
   null;
 end $$;
+
+-- ========================================================
+-- CAMPAÑAS DE MARKETING (public.marketing_campaigns)
+-- Públicas para todo el equipo activo; edición exclusiva para Admins y MCP
+-- ========================================================
+create table if not exists public.marketing_campaigns (
+  id text primary key,
+  payload jsonb not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_marketing_campaigns_updated_at
+  on public.marketing_campaigns (updated_at desc);
+
+alter table public.marketing_campaigns enable row level security;
+
+drop policy if exists "marketing_campaigns_select_team" on public.marketing_campaigns;
+create policy "marketing_campaigns_select_team"
+  on public.marketing_campaigns
+  for select
+  to authenticated
+  using (public.is_user_active(auth.uid()));
+
+drop policy if exists "marketing_campaigns_insert_admin" on public.marketing_campaigns;
+create policy "marketing_campaigns_insert_admin"
+  on public.marketing_campaigns
+  for insert
+  to authenticated
+  with check (public.is_admin(auth.uid()));
+
+drop policy if exists "marketing_campaigns_update_admin" on public.marketing_campaigns;
+create policy "marketing_campaigns_update_admin"
+  on public.marketing_campaigns
+  for update
+  to authenticated
+  using (public.is_admin(auth.uid()))
+  with check (public.is_admin(auth.uid()));
+
+drop policy if exists "marketing_campaigns_delete_admin" on public.marketing_campaigns;
+create policy "marketing_campaigns_delete_admin"
+  on public.marketing_campaigns
+  for delete
+  to authenticated
+  using (public.is_admin(auth.uid()));
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'marketing_campaigns'
+  ) then
+    alter publication supabase_realtime add table public.marketing_campaigns;
+  end if;
+exception when others then
+  null;
+end $$;

@@ -12,7 +12,8 @@ import {
   BellSlash,
   PuzzlePiece,
   Headphones,
-  Tray
+  Tray,
+  Megaphone
 } from '@phosphor-icons/react'
 import { type SyncEngineStatus } from '../../lib/syncEngine'
 import { TeamMemberSwitcher } from './TeamMemberSwitcher'
@@ -28,6 +29,7 @@ export interface ObsidianRibbonProps {
   onOpenKnowledgeGraph: () => void
   onOpenAllDocs: () => void
   onOpenTemplates: () => void
+  onOpenMarketing?: () => void
   onOpenPlugins?: () => void
   onOpenFocusMode?: () => void
   onOpenQuickInbox?: () => void
@@ -65,6 +67,7 @@ export function ObsidianRibbon({
   onOpenKnowledgeGraph,
   onOpenAllDocs,
   onOpenTemplates,
+  onOpenMarketing,
   onOpenPlugins,
   onOpenFocusMode,
   onOpenQuickInbox,
@@ -241,6 +244,34 @@ export function ObsidianRibbon({
         >
           <Books size={20} />
         </button>
+
+        {/* Campañas de Marketing */}
+        {onOpenMarketing && (
+          <button
+            type="button"
+            onClick={onOpenMarketing}
+            aria-label="Campañas de Marketing"
+            aria-current={activeView === 'marketing' ? 'page' : undefined}
+            className={`w-9 h-9 rounded-md flex items-center justify-center transition cursor-pointer ${
+              activeView === 'marketing'
+                ? 'text-[var(--app-accent)]'
+                : 'text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
+            }`}
+            style={
+              activeView === 'marketing'
+                ? {
+                    background:
+                      'linear-gradient(135deg, color-mix(in srgb, var(--prism-1) 20%, transparent), color-mix(in srgb, var(--prism-3) 18%, transparent))',
+                    boxShadow:
+                      'inset 0 0 0 1px color-mix(in srgb, var(--prism-1) 38%, transparent), 0 0 12px -3px color-mix(in srgb, var(--prism-1) 45%, transparent)'
+                  }
+                : undefined
+            }
+            title="Campañas de Marketing"
+          >
+            <Megaphone size={20} weight={activeView === 'marketing' ? 'fill' : 'regular'} />
+          </button>
+        )}
 
         {/* Plugins Manager */}
         {onOpenPlugins && (

@@ -1977,6 +1977,570 @@ function createSevenNoteMcpServer(supabase: SupabaseClient): McpServer {
     }
   )
 
+  // ==========================================================================
+  // MARKETING CAMPAIGNS TOOLS & AI GUIDE
+  // ==========================================================================
+
+  const CAMPAIGN_STATUSES = ['idea', 'planning', 'active', 'paused', 'completed'] as const
+  const CAMPAIGN_SCOPES = ['internal', 'client'] as const
+
+  const defaultCampaignMeasurement = () => [
+    { id: crypto.randomUUID(), stage: 'reach', title: 'Alcance', description: 'Gente nueva (no seguidores) que descubre los videos.', target: '', actual: '' },
+    { id: crypto.randomUUID(), stage: 'interest', title: 'Interés y viralidad', description: 'Envíos por DM, guardados y visitas al perfil.', target: '', actual: '' },
+    { id: crypto.randomUUID(), stage: 'action', title: 'Acción', description: 'Comentarios con palabra clave, DMs y registros web.', target: '', actual: '' },
+    { id: crypto.randomUUID(), stage: 'business', title: 'Negocio', description: 'Reuniones agendadas y clientes nuevos cerrados.', target: '', actual: '' }
+  ]
+
+  const normalizeMcpCampaign = (raw: any) => {
+    const now = Date.now()
+    return {
+      id: typeof raw?.id === 'string' && raw.id.trim() ? raw.id.trim() : crypto.randomUUID(),
+      title: typeof raw?.title === 'string' && raw.title.trim() ? raw.title.trim() : 'Nueva campaña',
+      subtitle: typeof raw?.subtitle === 'string' ? raw.subtitle : '',
+      status: CAMPAIGN_STATUSES.includes(raw?.status) ? raw.status : 'planning',
+      ownerScope: raw?.ownerScope === 'client' ? 'client' : 'internal',
+      clientName:
+        typeof raw?.clientName === 'string' && raw.clientName.trim()
+          ? raw.clientName.trim()
+          : raw?.ownerScope === 'client'
+          ? 'Cliente'
+          : 'Estudio Seven',
+      accountHandle: typeof raw?.accountHandle === 'string' ? raw.accountHandle : '',
+      websiteUrl: typeof raw?.websiteUrl === 'string' ? raw.websiteUrl : '',
+      durationLabel: typeof raw?.durationLabel === 'string' ? raw.durationLabel : '',
+      channels: Array.isArray(raw?.channels) && raw.channels.length > 0 ? raw.channels : ['instagram'],
+      ownerName: typeof raw?.ownerName === 'string' && raw.ownerName.trim() ? raw.ownerName.trim() : 'Equipo',
+      startDate: typeof raw?.startDate === 'string' ? raw.startDate : '',
+      endDate: typeof raw?.endDate === 'string' ? raw.endDate : '',
+      objective: typeof raw?.objective === 'string' ? raw.objective : '',
+      audience: typeof raw?.audience === 'string' ? raw.audience : '',
+      enemySummary: typeof raw?.enemySummary === 'string' ? raw.enemySummary : '',
+      enemyPoints: Array.isArray(raw?.enemyPoints) ? raw.enemyPoints : [],
+      conceptQuote: typeof raw?.conceptQuote === 'string' ? raw.conceptQuote : '',
+      conceptDescription: typeof raw?.conceptDescription === 'string' ? raw.conceptDescription : '',
+      keyMessages: Array.isArray(raw?.keyMessages) ? raw.keyMessages : [],
+      feeds: Array.isArray(raw?.feeds) ? raw.feeds : [],
+      visualIdentity: typeof raw?.visualIdentity === 'string' ? raw.visualIdentity : '',
+      verbalIdentity: typeof raw?.verbalIdentity === 'string' ? raw.verbalIdentity : '',
+      actions: {
+        preparation: Array.isArray(raw?.actions?.preparation) ? raw.actions.preparation : [],
+        weeklyExecution: Array.isArray(raw?.actions?.weeklyExecution) ? raw.actions.weeklyExecution : [],
+        publishingRules: typeof raw?.actions?.publishingRules === 'string' ? raw.actions.publishingRules : '',
+        conversionFollowUp: Array.isArray(raw?.actions?.conversionFollowUp) ? raw.actions.conversionFollowUp : []
+      },
+      deliverables: Array.isArray(raw?.deliverables) ? raw.deliverables : [],
+      expectations: {
+        marketing: typeof raw?.expectations?.marketing === 'string' ? raw.expectations.marketing : '',
+        strategy: typeof raw?.expectations?.strategy === 'string' ? raw.expectations.strategy : '',
+        sales: typeof raw?.expectations?.sales === 'string' ? raw.expectations.sales : ''
+      },
+      measurement:
+        Array.isArray(raw?.measurement) && raw.measurement.length > 0
+          ? raw.measurement
+          : defaultCampaignMeasurement(),
+      learnings: typeof raw?.learnings === 'string' ? raw.learnings : '',
+      customBlocks: Array.isArray(raw?.customBlocks) ? raw.customBlocks : [],
+      linkedWorkspaceIds: Array.isArray(raw?.linkedWorkspaceIds) ? raw.linkedWorkspaceIds : [],
+      createdAt: typeof raw?.createdAt === 'number' ? raw.createdAt : now,
+      updatedAt: typeof raw?.updatedAt === 'number' ? raw.updatedAt : now,
+      createdBy: typeof raw?.createdBy === 'string' ? raw.createdBy : 'AI Bot'
+    }
+  }
+
+  server.tool(
+    'list_marketing_campaigns',
+    'Lista todas las campañas de marketing públicas del equipo en Seven Note (propias de Estudio Seven y de clientes). Usa este tool primero para obtener los IDs y ver qué campañas existen.',
+    {
+      owner_scope: z.enum(CAMPAIGN_SCOPES).optional().describe("Filtra por 'internal' (Estudio Seven) o 'client' (clientes externos)."),
+      client_name: z.string().optional().describe('Filtra por nombre de cliente o marca (búsqueda parcial).'),
+      status: z.enum(CAMPAIGN_STATUSES).optional().describe('Filtra por estado: idea, planning, active, paused, completed.'),
+    },
+    async ({ owner_scope, client_name, status }) => {
+      const { data, error } = await supabase
+        .from('marketing_campaigns')
+        .select('id, payload, updated_at')
+        .order('updated_at', { ascending: false })
+
+      if (error) {
+        return {
+          content: [{ type: 'text', text: `Error leyendo marketing_campaigns: ${error.message}. Asegúrate de haber ejecutado la migración SQL de marketing_campaigns en Supabase.` }],
+          isError: true,
+        }
+      }
+
+      let list = (data || [])
+        .map((row: any) => (row?.payload ? normalizeMcpCampaign(row.payload) : null))
+        .filter((c): c is NonNullable<typeof c> => Boolean(c))
+
+      if (owner_scope) list = list.filter((c) => c.ownerScope === owner_scope)
+      if (status) list = list.filter((c) => c.status === status)
+      if (client_name) {
+        const q = client_name.toLowerCase().trim()
+        list = list.filter((c) => c.clientName.toLowerCase().includes(q))
+      }
+
+      const summary = list.map((c) => ({
+        id: c.id,
+        title: c.title,
+        subtitle: c.subtitle,
+        status: c.status,
+        ownerScope: c.ownerScope,
+        clientName: c.clientName,
+        accountHandle: c.accountHandle,
+        websiteUrl: c.websiteUrl,
+        durationLabel: c.durationLabel,
+        feedsCount: c.feeds.length,
+        customBlocksCount: c.customBlocks.length,
+        deliverablesCount: c.deliverables.length,
+        updatedAt: c.updatedAt,
+      }))
+
+      return {
+        content: [{ type: 'text', text: JSON.stringify(summary, null, 2) }],
+      }
+    }
+  )
+
+  server.tool(
+    'get_marketing_campaign',
+    'Obtiene el documento estratégico completo de una campaña de marketing (los 10 bloques: Objetivo, Público, El Enemigo, Concepto, Mensajes Clave, The Feeds, Identidad, Acciones, Qué se espera, Medición + bloques personalizados y entregables).',
+    {
+      id: z.string().optional().describe('ID exacto de la campaña.'),
+      title_query: z.string().optional().describe('Si no tienes el ID, busca la primera campaña cuyo título contenga este texto.'),
+    },
+    async ({ id, title_query }) => {
+      if (!id && !title_query) {
+        return {
+          content: [{ type: 'text', text: 'Proporciona id o title_query para buscar la campaña.' }],
+          isError: true,
+        }
+      }
+
+      let found: any = null
+      if (id) {
+        const { data, error } = await supabase
+          .from('marketing_campaigns')
+          .select('id, payload')
+          .eq('id', id)
+          .maybeSingle()
+        if (error) {
+          return { content: [{ type: 'text', text: `Error: ${error.message}` }], isError: true }
+        }
+        found = data?.payload ? normalizeMcpCampaign(data.payload) : null
+      } else if (title_query) {
+        const { data, error } = await supabase
+          .from('marketing_campaigns')
+          .select('id, payload')
+          .order('updated_at', { ascending: false })
+        if (error) {
+          return { content: [{ type: 'text', text: `Error: ${error.message}` }], isError: true }
+        }
+        const q = title_query.toLowerCase().trim()
+        const match = (data || []).find((r: any) => String(r?.payload?.title || '').toLowerCase().includes(q))
+        found = match?.payload ? normalizeMcpCampaign(match.payload) : null
+      }
+
+      if (!found) {
+        return { content: [{ type: 'text', text: 'No se encontró ninguna campaña con ese criterio.' }], isError: true }
+      }
+
+      return {
+        content: [{ type: 'text', text: JSON.stringify(found, null, 2) }],
+      }
+    }
+  )
+
+  server.tool(
+    'create_marketing_campaign',
+    'Crea una nueva campaña de marketing en Seven Note. Define owner_scope ("internal" para Estudio Seven o "client" para un cliente) y rellena cualquiera de los 10 bloques estratégicos o bloques personalizados (custom_blocks). Lee el recurso seven-note://marketing-campaigns-guide si necesitas ver la estructura exacta.',
+    {
+      title: z.string().min(1).describe('Nombre de la campaña (ej. "REVOLUCIÓN DEL TURISMO").'),
+      subtitle: z.string().optional().describe('Subtítulo o tipo (ej. "Campaña de Lanzamiento").'),
+      owner_scope: z.enum(CAMPAIGN_SCOPES).default('internal').describe("'internal' para Estudio Seven, 'client' para un cliente externo."),
+      client_name: z.string().optional().describe('Nombre de la marca o cliente (por defecto "Estudio Seven" si es internal).'),
+      account_handle: z.string().optional().describe('Cuenta principal (ej. "@estudio_seven").'),
+      website_url: z.string().optional().describe('Sitio web asociado (ej. "https://www.sevenestudio.com/").'),
+      duration_label: z.string().optional().describe('Duración (ej. "3 meses (con revisión mensual de resultados)").'),
+      status: z.enum(CAMPAIGN_STATUSES).optional().default('planning'),
+      owner_name: z.string().optional().describe('Responsable interno del equipo.'),
+      objective: z.string().optional().describe('Bloque 01: Objetivo principal.'),
+      audience: z.string().optional().describe('Bloque 02: Público objetivo.'),
+      enemy_summary: z.string().optional().describe('Bloque 03: Resumen de El Enemigo.'),
+      enemy_points: z.array(z.string()).optional().describe('Bloque 03: Puntos concretos de El Enemigo.'),
+      concept_quote: z.string().optional().describe('Bloque 04: Frase gancho del Concepto.'),
+      concept_description: z.string().optional().describe('Bloque 04: Desarrollo del Concepto.'),
+      key_messages: z.array(z.string()).optional().describe('Bloque 05: Lista de Mensajes Clave / hooks.'),
+      feeds: z
+        .array(
+          z.object({
+            name: z.string(),
+            owner: z.string().optional(),
+            topic: z.string().optional(),
+            description: z.string().optional(),
+            kind: z.enum(['pillar', 'irl']).optional(),
+          })
+        )
+        .optional()
+        .describe('Bloque 06: The Feeds (pilares/Rooms y formatos IRL).'),
+      visual_identity: z.string().optional().describe('Bloque 07A: Identidad Visual.'),
+      verbal_identity: z.string().optional().describe('Bloque 07B: Identidad Verbal.'),
+      actions: z
+        .object({
+          preparation: z.array(z.object({ text: z.string(), done: z.boolean().optional() })).optional(),
+          weeklyExecution: z.array(z.object({ text: z.string(), done: z.boolean().optional() })).optional(),
+          publishingRules: z.string().optional(),
+          conversionFollowUp: z.array(z.object({ text: z.string(), done: z.boolean().optional() })).optional(),
+        })
+        .optional()
+        .describe('Bloque 08: Acciones por fases A, B, C y reglas de publicación.'),
+      expectations: z
+        .object({
+          marketing: z.string().optional(),
+          strategy: z.string().optional(),
+          sales: z.string().optional(),
+        })
+        .optional()
+        .describe('Bloque 09: Qué se espera en Marketing, Estrategia y Ventas.'),
+      custom_blocks: z
+        .array(z.object({ title: z.string(), content: z.string() }))
+        .optional()
+        .describe('Bloques personalizados adicionales (11, 12...).'),
+      author_name: z.string().optional().describe('Nombre del bot o autor que crea la campaña.'),
+    },
+    async (args) => {
+      const now = Date.now()
+      const payload = normalizeMcpCampaign({
+        id: crypto.randomUUID(),
+        title: args.title,
+        subtitle: args.subtitle || 'Campaña de Marketing',
+        ownerScope: args.owner_scope,
+        clientName: args.client_name || (args.owner_scope === 'internal' ? 'Estudio Seven' : 'Cliente'),
+        accountHandle: args.account_handle || '',
+        websiteUrl: args.website_url || '',
+        durationLabel: args.duration_label || '',
+        status: args.status || 'planning',
+        ownerName: args.owner_name || 'Equipo',
+        objective: args.objective || '',
+        audience: args.audience || '',
+        enemySummary: args.enemy_summary || '',
+        enemyPoints: args.enemy_points || [],
+        conceptQuote: args.concept_quote || '',
+        conceptDescription: args.concept_description || '',
+        keyMessages: args.key_messages || [],
+        feeds: (args.feeds || []).map((f) => ({
+          id: crypto.randomUUID(),
+          name: f.name,
+          owner: f.owner || 'Equipo',
+          topic: f.topic || '',
+          description: f.description || '',
+          kind: f.kind || 'pillar',
+        })),
+        visualIdentity: args.visual_identity || '',
+        verbalIdentity: args.verbal_identity || '',
+        actions: {
+          preparation: (args.actions?.preparation || []).map((a) => ({
+            id: crypto.randomUUID(),
+            text: a.text,
+            done: Boolean(a.done),
+          })),
+          weeklyExecution: (args.actions?.weeklyExecution || []).map((a) => ({
+            id: crypto.randomUUID(),
+            text: a.text,
+            done: Boolean(a.done),
+          })),
+          publishingRules: args.actions?.publishingRules || '',
+          conversionFollowUp: (args.actions?.conversionFollowUp || []).map((a) => ({
+            id: crypto.randomUUID(),
+            text: a.text,
+            done: Boolean(a.done),
+          })),
+        },
+        expectations: {
+          marketing: args.expectations?.marketing || '',
+          strategy: args.expectations?.strategy || '',
+          sales: args.expectations?.sales || '',
+        },
+        customBlocks: (args.custom_blocks || []).map((b) => ({
+          id: crypto.randomUUID(),
+          title: b.title,
+          content: b.content,
+        })),
+        createdAt: now,
+        updatedAt: now,
+        createdBy: args.author_name || 'AI Bot',
+      })
+
+      const { error } = await supabase.from('marketing_campaigns').upsert({
+        id: payload.id,
+        payload,
+        updated_at: new Date(now).toISOString(),
+      })
+
+      if (error) {
+        return { content: [{ type: 'text', text: `Error guardando campaña: ${error.message}` }], isError: true }
+      }
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({ ok: true, id: payload.id, title: payload.title, campaign: payload }, null, 2),
+          },
+        ],
+      }
+    }
+  )
+
+  server.tool(
+    'update_marketing_campaign',
+    'Edita parcialmente una campaña de marketing existente por su ID. Solo envía los campos o bloques que quieras modificar; el resto se conserva intacto. También permite añadir un bloque personalizado con add_custom_block.',
+    {
+      id: z.string().min(1).describe('ID exacto de la campaña a actualizar.'),
+      title: z.string().optional(),
+      subtitle: z.string().optional(),
+      status: z.enum(CAMPAIGN_STATUSES).optional(),
+      owner_scope: z.enum(CAMPAIGN_SCOPES).optional(),
+      client_name: z.string().optional(),
+      account_handle: z.string().optional(),
+      website_url: z.string().optional(),
+      duration_label: z.string().optional(),
+      owner_name: z.string().optional(),
+      objective: z.string().optional().describe('Bloque 01: Objetivo.'),
+      audience: z.string().optional().describe('Bloque 02: Público.'),
+      enemy_summary: z.string().optional().describe('Bloque 03: Resumen de El Enemigo.'),
+      enemy_points: z.array(z.string()).optional().describe('Bloque 03: Lista de puntos de El Enemigo.'),
+      concept_quote: z.string().optional().describe('Bloque 04: Frase de Concepto.'),
+      concept_description: z.string().optional().describe('Bloque 04: Desarrollo del Concepto.'),
+      key_messages: z.array(z.string()).optional().describe('Bloque 05: Mensajes Clave.'),
+      feeds: z
+        .array(
+          z.object({
+            id: z.string().optional(),
+            name: z.string(),
+            owner: z.string().optional(),
+            topic: z.string().optional(),
+            description: z.string().optional(),
+            kind: z.enum(['pillar', 'irl']).optional(),
+          })
+        )
+        .optional()
+        .describe('Bloque 06: Reemplaza la lista de The Feeds.'),
+      visual_identity: z.string().optional().describe('Bloque 07A: Identidad Visual.'),
+      verbal_identity: z.string().optional().describe('Bloque 07B: Identidad Verbal.'),
+      actions: z
+        .object({
+          preparation: z.array(z.object({ id: z.string().optional(), text: z.string(), done: z.boolean().optional() })).optional(),
+          weeklyExecution: z.array(z.object({ id: z.string().optional(), text: z.string(), done: z.boolean().optional() })).optional(),
+          publishingRules: z.string().optional(),
+          conversionFollowUp: z.array(z.object({ id: z.string().optional(), text: z.string(), done: z.boolean().optional() })).optional(),
+        })
+        .optional()
+        .describe('Bloque 08: Actualiza las fases indicadas de Acciones.'),
+      expectations: z
+        .object({
+          marketing: z.string().optional(),
+          strategy: z.string().optional(),
+          sales: z.string().optional(),
+        })
+        .optional()
+        .describe('Bloque 09: Actualiza Marketing, Estrategia y/o Ventas.'),
+      measurement: z
+        .array(
+          z.object({
+            id: z.string().optional(),
+            stage: z.enum(['reach', 'interest', 'action', 'business']),
+            title: z.string(),
+            description: z.string().optional(),
+            target: z.string().optional(),
+            actual: z.string().optional(),
+          })
+        )
+        .optional()
+        .describe('Bloque 10: Actualiza el funnel de Medición.'),
+      learnings: z.string().optional().describe('Notas de revisión mensual y aprendizajes.'),
+      add_custom_block: z
+        .object({ title: z.string(), content: z.string() })
+        .optional()
+        .describe('Añade un nuevo bloque personalizado al final del mapa de la campaña.'),
+      custom_blocks: z
+        .array(z.object({ id: z.string().optional(), title: z.string(), content: z.string() }))
+        .optional()
+        .describe('Reemplaza la lista completa de bloques personalizados.'),
+      linked_workspace_ids: z.array(z.string()).optional().describe('IDs de notas o lienzos de Seven Note vinculados.'),
+    },
+    async (args) => {
+      const { data: existingRow, error: readErr } = await supabase
+        .from('marketing_campaigns')
+        .select('id, payload')
+        .eq('id', args.id)
+        .maybeSingle()
+
+      if (readErr) {
+        return { content: [{ type: 'text', text: `Error leyendo campaña: ${readErr.message}` }], isError: true }
+      }
+      if (!existingRow?.payload) {
+        return { content: [{ type: 'text', text: `No existe ninguna campaña con id "${args.id}".` }], isError: true }
+      }
+
+      const prev = normalizeMcpCampaign(existingRow.payload)
+      const now = Date.now()
+
+      const nextActions = {
+        preparation: args.actions?.preparation
+          ? args.actions.preparation.map((a) => ({ id: a.id || crypto.randomUUID(), text: a.text, done: Boolean(a.done) }))
+          : prev.actions.preparation,
+        weeklyExecution: args.actions?.weeklyExecution
+          ? args.actions.weeklyExecution.map((a) => ({ id: a.id || crypto.randomUUID(), text: a.text, done: Boolean(a.done) }))
+          : prev.actions.weeklyExecution,
+        publishingRules:
+          args.actions?.publishingRules !== undefined ? args.actions.publishingRules : prev.actions.publishingRules,
+        conversionFollowUp: args.actions?.conversionFollowUp
+          ? args.actions.conversionFollowUp.map((a) => ({ id: a.id || crypto.randomUUID(), text: a.text, done: Boolean(a.done) }))
+          : prev.actions.conversionFollowUp,
+      }
+
+      let nextCustomBlocks = args.custom_blocks
+        ? args.custom_blocks.map((b) => ({ id: b.id || crypto.randomUUID(), title: b.title, content: b.content }))
+        : [...prev.customBlocks]
+
+      if (args.add_custom_block) {
+        nextCustomBlocks = [
+          ...nextCustomBlocks,
+          { id: crypto.randomUUID(), title: args.add_custom_block.title, content: args.add_custom_block.content },
+        ]
+      }
+
+      const updated = normalizeMcpCampaign({
+        ...prev,
+        title: args.title !== undefined ? args.title : prev.title,
+        subtitle: args.subtitle !== undefined ? args.subtitle : prev.subtitle,
+        status: args.status !== undefined ? args.status : prev.status,
+        ownerScope: args.owner_scope !== undefined ? args.owner_scope : prev.ownerScope,
+        clientName: args.client_name !== undefined ? args.client_name : prev.clientName,
+        accountHandle: args.account_handle !== undefined ? args.account_handle : prev.accountHandle,
+        websiteUrl: args.website_url !== undefined ? args.website_url : prev.websiteUrl,
+        durationLabel: args.duration_label !== undefined ? args.duration_label : prev.durationLabel,
+        ownerName: args.owner_name !== undefined ? args.owner_name : prev.ownerName,
+        objective: args.objective !== undefined ? args.objective : prev.objective,
+        audience: args.audience !== undefined ? args.audience : prev.audience,
+        enemySummary: args.enemy_summary !== undefined ? args.enemy_summary : prev.enemySummary,
+        enemyPoints: args.enemy_points !== undefined ? args.enemy_points : prev.enemyPoints,
+        conceptQuote: args.concept_quote !== undefined ? args.concept_quote : prev.conceptQuote,
+        conceptDescription: args.concept_description !== undefined ? args.concept_description : prev.conceptDescription,
+        keyMessages: args.key_messages !== undefined ? args.key_messages : prev.keyMessages,
+        feeds: args.feeds
+          ? args.feeds.map((f) => ({
+              id: f.id || crypto.randomUUID(),
+              name: f.name,
+              owner: f.owner || 'Equipo',
+              topic: f.topic || '',
+              description: f.description || '',
+              kind: f.kind || 'pillar',
+            }))
+          : prev.feeds,
+        visualIdentity: args.visual_identity !== undefined ? args.visual_identity : prev.visualIdentity,
+        verbalIdentity: args.verbal_identity !== undefined ? args.verbal_identity : prev.verbalIdentity,
+        actions: nextActions,
+        expectations: {
+          marketing: args.expectations?.marketing !== undefined ? args.expectations.marketing : prev.expectations.marketing,
+          strategy: args.expectations?.strategy !== undefined ? args.expectations.strategy : prev.expectations.strategy,
+          sales: args.expectations?.sales !== undefined ? args.expectations.sales : prev.expectations.sales,
+        },
+        measurement: args.measurement
+          ? args.measurement.map((m) => ({
+              id: m.id || crypto.randomUUID(),
+              stage: m.stage,
+              title: m.title,
+              description: m.description || '',
+              target: m.target || '',
+              actual: m.actual || '',
+            }))
+          : prev.measurement,
+        learnings: args.learnings !== undefined ? args.learnings : prev.learnings,
+        customBlocks: nextCustomBlocks,
+        linkedWorkspaceIds:
+          args.linked_workspace_ids !== undefined ? args.linked_workspace_ids : prev.linkedWorkspaceIds,
+        updatedAt: now,
+      })
+
+      const { error: writeErr } = await supabase.from('marketing_campaigns').upsert({
+        id: updated.id,
+        payload: updated,
+        updated_at: new Date(now).toISOString(),
+      })
+
+      if (writeErr) {
+        return { content: [{ type: 'text', text: `Error actualizando campaña: ${writeErr.message}` }], isError: true }
+      }
+
+      return {
+        content: [{ type: 'text', text: JSON.stringify({ ok: true, id: updated.id, campaign: updated }, null, 2) }],
+      }
+    }
+  )
+
+  server.tool(
+    'delete_marketing_campaign',
+    'Elimina una campaña de marketing por su ID. Las notas o lienzos de Seven Note vinculados no se borran.',
+    {
+      id: z.string().min(1).describe('ID exacto de la campaña a eliminar.'),
+    },
+    async ({ id }) => {
+      const { error } = await supabase.from('marketing_campaigns').delete().eq('id', id)
+      if (error) {
+        return { content: [{ type: 'text', text: `Error eliminando campaña: ${error.message}` }], isError: true }
+      }
+      return { content: [{ type: 'text', text: JSON.stringify({ ok: true, deleted_id: id }) }] }
+    }
+  )
+
+  server.resource(
+    'marketing-campaigns-guide',
+    'seven-note://marketing-campaigns-guide',
+    {
+      description: 'Guía oficial para que la IA o bots entiendan cómo estructurar, crear y editar campañas de marketing en Seven Note.',
+      mimeType: 'text/markdown',
+    },
+    async () => {
+      const guide = `# Guía de Campañas de Marketing — Seven Note MCP
+
+Las campañas en Seven Note son documentos estratégicos públicos para todo el equipo (editables por administradores y vía MCP).
+
+## 1. De quién es la campaña
+- \`owner_scope: "internal"\` → Campañas propias de **Estudio Seven** (\`client_name: "Estudio Seven"\`, \`account_handle: "@estudio_seven"\`).
+- \`owner_scope: "client"\` → Campañas de clientes externos (indicar \`client_name\`, \`account_handle\` y \`website_url\`).
+
+## 2. Estructura estándar de 10 bloques + bloques personalizados
+1. **Objetivo** (\`objective\`)
+2. **Público** (\`audience\`)
+3. **El Enemigo** (\`enemy_summary\`, \`enemy_points[]\`)
+4. **Concepto** (\`concept_quote\`, \`concept_description\`)
+5. **Mensajes Clave** (\`key_messages[]\`)
+6. **The Feeds** (\`feeds[]\`: \`{ name, owner, topic, description, kind: "pillar" | "irl" }\`)
+7. **Identidad** (\`visual_identity\`, \`verbal_identity\`)
+8. **Acciones de la Campaña** (\`actions: { preparation[], weeklyExecution[], publishingRules, conversionFollowUp[] }\`)
+9. **Qué se espera** (\`expectations: { marketing, strategy, sales }\`)
+10. **Medición** (\`measurement[]\`: etapas \`reach\`, \`interest\`, \`action\`, \`business\` con \`target\` y \`actual\`)
+11+. **Bloques personalizados** (\`custom_blocks[]\`: \`{ title, content }\`, o usar \`add_custom_block\` en \`update_marketing_campaign\`).
+
+## 3. Flujo recomendado para bots / IA
+1. Llama primero a \`list_marketing_campaigns\` para ver campañas existentes y sus IDs.
+2. Usa \`get_marketing_campaign\` antes de editar si necesitas conservar listas existentes (\`feeds\`, \`actions\`, \`custom_blocks\`).
+3. Usa \`update_marketing_campaign\` enviando únicamente los campos que deseas cambiar (es un merge parcial seguro).
+4. Usa \`create_marketing_campaign\` para crear una campaña nueva completa o en borrador (\`status: "planning"\`).
+`
+      return {
+        contents: [
+          {
+            uri: 'seven-note://marketing-campaigns-guide',
+            mimeType: 'text/markdown',
+            text: guide,
+          },
+        ],
+      }
+    }
+  )
+
   return server
 }
 

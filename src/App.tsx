@@ -136,6 +136,7 @@ const HomePage = lazy(() => import('./components/views/HomePage').then(m => ({ d
 const KnowledgeGraphPage = lazy(() => import('./components/views/KnowledgeGraphPage').then(m => ({ default: m.KnowledgeGraphPage })))
 const TrashPage = lazy(() => import('./components/views/TrashPage').then(m => ({ default: m.TrashPage })))
 const TemplatesPage = lazy(() => import('./components/views/TemplatesPage').then(m => ({ default: m.TemplatesPage })))
+const MarketingCampaignsPage = lazy(() => import('./components/views/MarketingCampaignsPage').then(m => ({ default: m.MarketingCampaignsPage })))
 const PluginsPage = lazy(() => import('./components/views/PluginsPage').then(m => ({ default: m.PluginsPage })))
 const FocusModePage = lazy(() => import('./components/views/FocusModePage').then(m => ({ default: m.FocusModePage })))
 const QuickInboxPage = lazy(() => import('./components/views/QuickInboxPage').then(m => ({ default: m.QuickInboxPage })))
@@ -757,7 +758,7 @@ function MainApp() {
   }, [currentSpaceId, effectiveWorkspaces, currentMember, authUser?.id])
 
   const openSpecialViewTab = (
-    viewType: 'home' | 'all-docs' | 'knowledge-graph' | 'trash' | 'templates' | 'plugins' | 'focus-mode' | 'quick-inbox',
+    viewType: 'home' | 'all-docs' | 'knowledge-graph' | 'trash' | 'templates' | 'marketing' | 'plugins' | 'focus-mode' | 'quick-inbox',
     title: string
   ) => {
     if (typeof window !== 'undefined' && window.innerWidth < 768) {
@@ -1865,6 +1866,7 @@ function MainApp() {
           onOpenKnowledgeGraph={() => openSpecialViewTab('knowledge-graph', 'Vista gráfica')}
           onOpenAllDocs={() => openSpecialViewTab('all-docs', 'Todos los documentos')}
           onOpenTemplates={() => openSpecialViewTab('templates', 'Plantillas')}
+          onOpenMarketing={() => openSpecialViewTab('marketing', 'Campañas')}
           onOpenPlugins={() => openSpecialViewTab('plugins', 'Plugins')}
           onOpenFocusMode={() => openSpecialViewTab('focus-mode', 'Modo Focus')}
           onOpenQuickInbox={() => openSpecialViewTab('quick-inbox', 'Bandeja de Ideas')}
@@ -2794,6 +2796,50 @@ function MainApp() {
                 onCreateFromTemplate={handleCreateFromTemplate}
                 currentWorkspace={currentWorkspace}
                 isCurrentWorkspaceReadOnly={isCurrentWorkspaceReadOnly}
+              />
+            ) : activeTab?.viewType === 'marketing' ? (
+              <MarketingCampaignsPage
+                isAdmin={isUserAdmin(currentMember)}
+                currentMember={currentMember}
+                workspaces={effectiveWorkspaces}
+                onOpenWorkspace={(id) => selectWorkspaceWithTab(id)}
+                wallpaperHandledByShell={showFullAppWallpaper}
+                onCreateLinkedWorkspace={async (campaignTitle, mode) => {
+                  const newId = crypto.randomUUID()
+                  const now = Date.now()
+                  const title =
+                    mode === 'canvas'
+                      ? `${campaignTitle} — Moodboard`
+                      : `${campaignTitle} — Guión y Copy`
+                  const newWs: WorkspaceItem = {
+                    id: newId,
+                    parentId: null,
+                    spaceId: currentSpaceId || DEFAULT_SPACE_ID,
+                    folder: null,
+                    title,
+                    icon: '',
+                    color: '#7c3aed',
+                    viewMode: mode,
+                    pageWidth: editorPrefs.defaultPageWidth,
+                    isPrivate: false,
+                    docContent: mode === 'doc' ? `<h1>${campaignTitle}</h1><p></p>` : '',
+                    createdAt: now,
+                    updatedAt: now,
+                    isFavorite: false,
+                    isDeleted: false,
+                    syncStatus: 'pending',
+                    ownerMember: currentMember.id,
+                    ownerName: currentMember.name,
+                    createdBy: currentMember.name,
+                    userId: authUser?.id || undefined,
+                    viewedBy: [currentMember.id, currentMember.fullName || currentMember.name, currentMember.email, authUser?.id].filter(Boolean) as string[],
+                    isNewItem: true
+                  }
+                  await db.workspaces.add(newWs)
+                  syncEngine.scheduleSync(500)
+                  setOptimisticWorkspace(newWs)
+                  return newWs
+                }}
               />
             ) : activeTab?.viewType === 'plugins' ? (
               <PluginsPage

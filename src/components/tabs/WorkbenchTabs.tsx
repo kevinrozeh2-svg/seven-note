@@ -20,6 +20,7 @@ import {
   Network,
   Home
 } from 'lucide-react'
+import { Megaphone } from '@phosphor-icons/react'
 import { type WorkspaceItem } from '../../db'
 import { AppleEmoji, renderWithAppleEmoji } from '../ui/AppleEmoji'
 
@@ -27,7 +28,7 @@ export interface WorkbenchTab {
   id: string
   workspaceId: string
   pinned?: boolean
-  viewType?: 'doc' | 'home' | 'all-docs' | 'knowledge-graph' | 'trash' | 'templates' | 'plugins' | 'focus-mode' | 'quick-inbox'
+  viewType?: 'doc' | 'home' | 'all-docs' | 'knowledge-graph' | 'trash' | 'templates' | 'marketing' | 'plugins' | 'focus-mode' | 'quick-inbox'
   title?: string
   icon?: string
   spaceId?: string
@@ -168,6 +169,8 @@ export function WorkbenchTabs({
       return { title: 'Papelera', icon: '🗑️', viewMode: 'doc' }
     } else if (tab.viewType === 'templates') {
       return { title: 'Plantillas', icon: '📋', viewMode: 'doc' }
+    } else if (tab.viewType === 'marketing') {
+      return { title: 'Campañas', icon: '', viewMode: 'doc' }
     } else if (tab.viewType === 'plugins') {
       return { title: 'Plugins', icon: '🧩', viewMode: 'doc' }
     } else if (tab.viewType === 'focus-mode') {
@@ -358,6 +361,8 @@ export function WorkbenchTabs({
               >
                 {tab.viewType === 'home' ? (
                   <Home className="w-3.5 h-3.5 text-[var(--app-accent)]" />
+                ) : tab.viewType === 'marketing' ? (
+                  <Megaphone size={14} weight="duotone" className="text-[var(--app-accent)]" />
                 ) : tab.viewType === 'knowledge-graph' ? (
                   <Network className="w-3.5 h-3.5 text-[var(--app-text-secondary)]" />
                 ) : meta.icon ? (
@@ -424,6 +429,8 @@ export function WorkbenchTabs({
               <span className="shrink-0 text-xs flex items-center justify-center">
                 {tab.viewType === 'home' ? (
                   <Home className="w-3.5 h-3.5 text-[var(--app-accent)]" />
+                ) : tab.viewType === 'marketing' ? (
+                  <Megaphone size={14} weight="duotone" className="text-[var(--app-accent)]" />
                 ) : tab.viewType === 'knowledge-graph' ? (
                   <Network className="w-3.5 h-3.5 text-[var(--app-text-secondary)]" />
                 ) : meta.icon ? (
