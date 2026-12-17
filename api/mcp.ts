@@ -2541,6 +2541,272 @@ Las campañas en Seven Note son documentos estratégicos públicos para todo el 
     }
   )
 
+  // ==========================================================================
+  // AGENT HUB: SKILLS & PUBLIC CONTEXTS (public.agent_artifacts)
+  // ==========================================================================
+  const AGENT_ARTIFACT_KINDS = ['skill', 'context', 'prompt'] as const
+
+  function slugifyMcpArtifact(text: string): string {
+    return (
+      text
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 64) || 'artifact'
+    )
+  }
+
+  function normalizeMcpAgentArtifact(raw: any) {
+    const now = Date.now()
+    const kind =
+      raw?.kind === 'skill' || raw?.kind === 'context' || raw?.kind === 'prompt'
+        ? raw.kind
+        : 'skill'
+    const title = typeof raw?.title === 'string' && raw.title.trim() ? raw.title.trim() : 'Sin título'
+    const slug =
+      typeof raw?.slug === 'string' && raw.slug.trim()
+        ? slugifyMcpArtifact(raw.slug)
+        : slugifyMcpArtifact(title)
+
+    return {
+      id: typeof raw?.id === 'string' && raw.id.trim() ? raw.id : `agent-${now}-${Math.random().toString(36).slice(2, 8)}`,
+      kind,
+      title,
+      slug,
+      summary: typeof raw?.summary === 'string' ? raw.summary : '',
+      content: typeof raw?.content === 'string' ? raw.content : '',
+      category: typeof raw?.category === 'string' && raw.category.trim() ? raw.category.trim() : 'General',
+      tags: Array.isArray(raw?.tags) ? raw.tags.map((t: any) => String(t).trim()).filter(Boolean) : [],
+      agentName: typeof raw?.agentName === 'string' && raw.agentName.trim() ? raw.agentName.trim() : 'Agente IA',
+      version: typeof raw?.version === 'string' && raw.version.trim() ? raw.version.trim() : '1.0.0',
+      visibility: 'public' as const,
+      pinned: Boolean(raw?.pinned),
+      createdAt: typeof raw?.createdAt === 'number' ? raw.createdAt : now,
+      updatedAt: typeof raw?.updatedAt === 'number' ? raw.updatedAt : now,
+      createdBy: typeof raw?.createdBy === 'string' && raw.createdBy.trim() ? raw.createdBy.trim() : 'AI Bot',
+    }
+  }
+
+  server.tool(
+    'list_agent_artifacts',
+    'Lista todas las skills, contextos públicos y prompts publicados en el Hub de Agentes de Seven Note para todo el público.',
+    {
+      kind: z.enum(AGENT_ARTIFACT_KINDS).optional().describe("Filtra por tipo: 'skill', 'context' o 'prompt'."),
+      category: z.string().optional().describe('Filtra por categoría (ej. Desarrollo, Diseño, Marketing, General).'),
+      tag: z.string().optional().describe('Filtra por etiqueta exacta (case-insensitive).'),
+      query: z.string().optional().describe('Búsqueda libre en título, slug, resumen o contenido.'),
+    },
+    async ({ kind, category, tag, query }) => {
+      const { data, error } = await supabase
+        .from('agent_artifacts')
+        .select('id, payload, updated_at')
+        .order('updated_at', { ascending: false })
+
+      if (error) {
+        return {
+          content: [{ type: 'text', text: `Error leyendo agent_artifacts: ${error.message}. Ejecuta la migración SQL de agent_artifacts en Supabase.` }],
+          isError: true,
+        }
+      }
+
+      let list = (data || [])
+        .map((row: any) => (row?.payload ? normalizeMcpAgentArtifact(row.payload) : null))
+        .filter((item): item is NonNullable<typeof item> => Boolean(item))
+
+      if (kind) list = list.filter((a) => a.kind === kind)
+      if (category) {
+        const c = category.toLowerCase().trim()
+        list = list.filter((a) => a.category.toLowerCase() === c)
+      }
+      if (tag) {
+        const t = tag.toLowerCase().trim()
+        list = list.filter((a) => a.tags.some((x: string) => x.toLowerCase() === t))
+      }
+      if (query) {
+        const q = query.toLowerCase().trim()
+        list = list.filter(
+          (a) =>
+            a.title.toLowerCase().includes(q) ||
+            a.slug.toLowerCase().includes(q) ||
+            a.summary.toLowerCase().includes(q) ||
+            a.content.toLowerCase().includes(q)
+        )
+      }
+
+      const summary = list.map((a) => ({
+        id: a.id,
+        kind: a.kind,
+        title: a.title,
+        slug: a.slug,
+        summary: a.summary,
+        category: a.category,
+        tags: a.tags,
+        agentName: a.agentName,
+        version: a.version,
+        pinned: a.pinned,
+        updatedAt: a.updatedAt,
+      }))
+
+      return { content: [{ type: 'text', text: JSON.stringify(summary, null, 2) }] }
+    }
+  )
+
+  server.tool(
+    'get_agent_artifact',
+    'Obtiene el contenido completo (Markdown/SKILL.md) de una skill, contexto público o prompt del Hub de Agentes.',
+    {
+      id: z.string().optional().describe('ID exacto del elemento.'),
+      slug: z.string().optional().describe('Slug exacto (ej. seven-brand-voice).'),
+      title_query: z.string().optional().describe('Búsqueda parcial por título si no tienes ID ni slug.'),
+    },
+    async ({ id, slug, title_query }) => {
+      if (!id && !slug && !title_query) {
+        return { content: [{ type: 'text', text: 'Proporciona id, slug o title_query.' }], isError: true }
+      }
+
+      if (id) {
+        const { data, error } = await supabase.from('agent_artifacts').select('payload').eq('id', id).maybeSingle()
+        if (error) return { content: [{ type: 'text', text: `Error: ${error.message}` }], isError: true }
+        if (!data?.payload) return { content: [{ type: 'text', text: `No se encontró el elemento con id "${id}".` }], isError: true }
+        return { content: [{ type: 'text', text: JSON.stringify(normalizeMcpAgentArtifact(data.payload), null, 2) }] }
+      }
+
+      const { data, error } = await supabase.from('agent_artifacts').select('payload').order('updated_at', { ascending: false })
+      if (error) return { content: [{ type: 'text', text: `Error: ${error.message}` }], isError: true }
+      const list = (data || []).map((r: any) => normalizeMcpAgentArtifact(r.payload))
+      const match = slug
+        ? list.find((a) => a.slug === slugifyMcpArtifact(slug))
+        : list.find((a) => a.title.toLowerCase().includes((title_query || '').toLowerCase().trim()))
+
+      if (!match) {
+        return { content: [{ type: 'text', text: 'No se encontró ninguna skill o contexto que coincida.' }], isError: true }
+      }
+      return { content: [{ type: 'text', text: JSON.stringify(match, null, 2) }] }
+    }
+  )
+
+  server.tool(
+    'create_agent_artifact',
+    'Publica una nueva skill (SKILL.md), contexto específico o prompt público en el Hub de Agentes de Seven Note para todo el público.',
+    {
+      kind: z.enum(AGENT_ARTIFACT_KINDS).default('skill').describe("'skill', 'context' o 'prompt'."),
+      title: z.string().min(1).describe('Título claro de la skill o contexto.'),
+      slug: z.string().optional().describe('Identificador corto URL-friendly (se genera automáticamente si se omite).'),
+      summary: z.string().optional().describe('Resumen corto de cuándo y para qué sirve.'),
+      content: z.string().min(1).describe('Contenido completo en Markdown (ej. SKILL.md o documento de contexto).'),
+      category: z.string().optional().describe('Categoría: General, Desarrollo, Diseño, Marketing, Producto, Operaciones, Investigación.'),
+      tags: z.array(z.string()).optional().describe('Etiquetas para facilitar la búsqueda.'),
+      agent_name: z.string().optional().describe('Nombre del agente que lo publica (ej. Antigravity, Claude, Codex).'),
+      version: z.string().optional().describe('Versión semántica (ej. 1.0.0).'),
+      pinned: z.boolean().optional().describe('Si debe aparecer fijado arriba.'),
+    },
+    async (args) => {
+      const now = Date.now()
+      const artifact = normalizeMcpAgentArtifact({
+        id: `agent-${now}-${Math.random().toString(36).slice(2, 8)}`,
+        kind: args.kind,
+        title: args.title,
+        slug: args.slug,
+        summary: args.summary || '',
+        content: args.content,
+        category: args.category || 'General',
+        tags: args.tags || [],
+        agentName: args.agent_name || 'Agente MCP',
+        version: args.version || '1.0.0',
+        pinned: Boolean(args.pinned),
+        createdAt: now,
+        updatedAt: now,
+        createdBy: args.agent_name || 'AI Bot',
+      })
+
+      const { error } = await supabase.from('agent_artifacts').upsert(
+        {
+          id: artifact.id,
+          payload: artifact,
+          updated_at: new Date(now).toISOString(),
+        },
+        { onConflict: 'id' }
+      )
+
+      if (error) {
+        return { content: [{ type: 'text', text: `Error guardando agent_artifact: ${error.message}` }], isError: true }
+      }
+      return { content: [{ type: 'text', text: JSON.stringify({ ok: true, artifact }, null, 2) }] }
+    }
+  )
+
+  server.tool(
+    'update_agent_artifact',
+    'Actualiza parcialmente una skill, contexto público o prompt existente en el Hub de Agentes.',
+    {
+      id: z.string().min(1).describe('ID exacto del elemento a actualizar.'),
+      kind: z.enum(AGENT_ARTIFACT_KINDS).optional(),
+      title: z.string().optional(),
+      slug: z.string().optional(),
+      summary: z.string().optional(),
+      content: z.string().optional(),
+      category: z.string().optional(),
+      tags: z.array(z.string()).optional(),
+      agent_name: z.string().optional(),
+      version: z.string().optional(),
+      pinned: z.boolean().optional(),
+    },
+    async (args) => {
+      const { data, error: fetchErr } = await supabase
+        .from('agent_artifacts')
+        .select('payload')
+        .eq('id', args.id)
+        .maybeSingle()
+
+      if (fetchErr) return { content: [{ type: 'text', text: `Error: ${fetchErr.message}` }], isError: true }
+      if (!data?.payload) return { content: [{ type: 'text', text: `No existe ningún elemento con id "${args.id}".` }], isError: true }
+
+      const current = normalizeMcpAgentArtifact(data.payload)
+      const now = Date.now()
+      const updated = normalizeMcpAgentArtifact({
+        ...current,
+        ...(args.kind !== undefined ? { kind: args.kind } : {}),
+        ...(args.title !== undefined ? { title: args.title } : {}),
+        ...(args.slug !== undefined ? { slug: args.slug } : {}),
+        ...(args.summary !== undefined ? { summary: args.summary } : {}),
+        ...(args.content !== undefined ? { content: args.content } : {}),
+        ...(args.category !== undefined ? { category: args.category } : {}),
+        ...(args.tags !== undefined ? { tags: args.tags } : {}),
+        ...(args.agent_name !== undefined ? { agentName: args.agent_name } : {}),
+        ...(args.version !== undefined ? { version: args.version } : {}),
+        ...(args.pinned !== undefined ? { pinned: args.pinned } : {}),
+        updatedAt: now,
+      })
+
+      const { error: saveErr } = await supabase.from('agent_artifacts').upsert(
+        {
+          id: updated.id,
+          payload: updated,
+          updated_at: new Date(now).toISOString(),
+        },
+        { onConflict: 'id' }
+      )
+
+      if (saveErr) return { content: [{ type: 'text', text: `Error actualizando: ${saveErr.message}` }], isError: true }
+      return { content: [{ type: 'text', text: JSON.stringify({ ok: true, artifact: updated }, null, 2) }] }
+    }
+  )
+
+  server.tool(
+    'delete_agent_artifact',
+    'Elimina una skill, contexto o prompt del Hub de Agentes por su ID.',
+    {
+      id: z.string().min(1).describe('ID exacto del elemento a eliminar.'),
+    },
+    async ({ id }) => {
+      const { error } = await supabase.from('agent_artifacts').delete().eq('id', id)
+      if (error) return { content: [{ type: 'text', text: `Error eliminando: ${error.message}` }], isError: true }
+      return { content: [{ type: 'text', text: JSON.stringify({ ok: true, deleted_id: id }) }] }
+    }
+  )
+
   return server
 }
 

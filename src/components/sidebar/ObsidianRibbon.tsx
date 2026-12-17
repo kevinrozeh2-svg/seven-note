@@ -13,7 +13,8 @@ import {
   PuzzlePiece,
   Headphones,
   Tray,
-  Megaphone
+  Megaphone,
+  Robot
 } from '@phosphor-icons/react'
 import { type SyncEngineStatus } from '../../lib/syncEngine'
 import { TeamMemberSwitcher } from './TeamMemberSwitcher'
@@ -30,6 +31,7 @@ export interface ObsidianRibbonProps {
   onOpenAllDocs: () => void
   onOpenTemplates: () => void
   onOpenMarketing?: () => void
+  onOpenAgents?: () => void
   onOpenPlugins?: () => void
   onOpenFocusMode?: () => void
   onOpenQuickInbox?: () => void
@@ -68,6 +70,7 @@ export function ObsidianRibbon({
   onOpenAllDocs,
   onOpenTemplates,
   onOpenMarketing,
+  onOpenAgents,
   onOpenPlugins,
   onOpenFocusMode,
   onOpenQuickInbox,
@@ -270,6 +273,34 @@ export function ObsidianRibbon({
             title="Campañas de Marketing"
           >
             <Megaphone size={20} weight={activeView === 'marketing' ? 'fill' : 'regular'} />
+          </button>
+        )}
+
+        {/* Agentes: Skills y Contextos Públicos */}
+        {onOpenAgents && (
+          <button
+            type="button"
+            onClick={onOpenAgents}
+            aria-label="Agentes · Skills y Contextos"
+            aria-current={activeView === 'agents' ? 'page' : undefined}
+            className={`w-9 h-9 rounded-md flex items-center justify-center transition cursor-pointer ${
+              activeView === 'agents'
+                ? 'text-[var(--app-accent)]'
+                : 'text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
+            }`}
+            style={
+              activeView === 'agents'
+                ? {
+                    background:
+                      'linear-gradient(135deg, color-mix(in srgb, var(--prism-1) 20%, transparent), color-mix(in srgb, var(--prism-3) 18%, transparent))',
+                    boxShadow:
+                      'inset 0 0 0 1px color-mix(in srgb, var(--prism-1) 38%, transparent), 0 0 12px -3px color-mix(in srgb, var(--prism-1) 45%, transparent)'
+                  }
+                : undefined
+            }
+            title="Agentes · Skills y Contextos (Público)"
+          >
+            <Robot size={20} weight={activeView === 'agents' ? 'fill' : 'regular'} />
           </button>
         )}
 

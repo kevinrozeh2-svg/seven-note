@@ -1423,3 +1423,62 @@ begin
 exception when others then
   null;
 end $$;
+
+-- ========================================================
+-- HUB DE AGENTES: SKILLS Y CONTEXTOS PÚBLICOS (public.agent_artifacts)
+-- Lectura abierta para todo el público y equipo; escritura para usuarios activos y MCP
+-- ========================================================
+create table if not exists public.agent_artifacts (
+  id text primary key,
+  payload jsonb not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_agent_artifacts_updated_at
+  on public.agent_artifacts (updated_at desc);
+
+alter table public.agent_artifacts enable row level security;
+
+drop policy if exists "agent_artifacts_select_public" on public.agent_artifacts;
+create policy "agent_artifacts_select_public"
+  on public.agent_artifacts
+  for select
+  to anon, authenticated
+  using (true);
+
+drop policy if exists "agent_artifacts_insert_active" on public.agent_artifacts;
+create policy "agent_artifacts_insert_active"
+  on public.agent_artifacts
+  for insert
+  to authenticated
+  with check (public.is_user_active(auth.uid()));
+
+drop policy if exists "agent_artifacts_update_active" on public.agent_artifacts;
+create policy "agent_artifacts_update_active"
+  on public.agent_artifacts
+  for update
+  to authenticated
+  using (public.is_user_active(auth.uid()))
+  with check (public.is_user_active(auth.uid()));
+
+drop policy if exists "agent_artifacts_delete_active" on public.agent_artifacts;
+create policy "agent_artifacts_delete_active"
+  on public.agent_artifacts
+  for delete
+  to authenticated
+  using (public.is_user_active(auth.uid()));
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'agent_artifacts'
+  ) then
+    alter publication supabase_realtime add table public.agent_artifacts;
+  end if;
+exception when others then
+  null;
+end $$;

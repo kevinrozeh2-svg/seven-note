@@ -137,6 +137,7 @@ const KnowledgeGraphPage = lazy(() => import('./components/views/KnowledgeGraphP
 const TrashPage = lazy(() => import('./components/views/TrashPage').then(m => ({ default: m.TrashPage })))
 const TemplatesPage = lazy(() => import('./components/views/TemplatesPage').then(m => ({ default: m.TemplatesPage })))
 const MarketingCampaignsPage = lazy(() => import('./components/views/MarketingCampaignsPage').then(m => ({ default: m.MarketingCampaignsPage })))
+const AgentHubPage = lazy(() => import('./components/views/AgentHubPage').then(m => ({ default: m.AgentHubPage })))
 const PluginsPage = lazy(() => import('./components/views/PluginsPage').then(m => ({ default: m.PluginsPage })))
 const FocusModePage = lazy(() => import('./components/views/FocusModePage').then(m => ({ default: m.FocusModePage })))
 const QuickInboxPage = lazy(() => import('./components/views/QuickInboxPage').then(m => ({ default: m.QuickInboxPage })))
@@ -758,7 +759,7 @@ function MainApp() {
   }, [currentSpaceId, effectiveWorkspaces, currentMember, authUser?.id])
 
   const openSpecialViewTab = (
-    viewType: 'home' | 'all-docs' | 'knowledge-graph' | 'trash' | 'templates' | 'marketing' | 'plugins' | 'focus-mode' | 'quick-inbox',
+    viewType: 'home' | 'all-docs' | 'knowledge-graph' | 'trash' | 'templates' | 'marketing' | 'agents' | 'plugins' | 'focus-mode' | 'quick-inbox',
     title: string
   ) => {
     if (typeof window !== 'undefined' && window.innerWidth < 768) {
@@ -1867,6 +1868,7 @@ function MainApp() {
           onOpenAllDocs={() => openSpecialViewTab('all-docs', 'Todos los documentos')}
           onOpenTemplates={() => openSpecialViewTab('templates', 'Plantillas')}
           onOpenMarketing={() => openSpecialViewTab('marketing', 'Campañas')}
+          onOpenAgents={() => openSpecialViewTab('agents', 'Agentes')}
           onOpenPlugins={() => openSpecialViewTab('plugins', 'Plugins')}
           onOpenFocusMode={() => openSpecialViewTab('focus-mode', 'Modo Focus')}
           onOpenQuickInbox={() => openSpecialViewTab('quick-inbox', 'Bandeja de Ideas')}
@@ -2796,6 +2798,11 @@ function MainApp() {
                 onCreateFromTemplate={handleCreateFromTemplate}
                 currentWorkspace={currentWorkspace}
                 isCurrentWorkspaceReadOnly={isCurrentWorkspaceReadOnly}
+              />
+            ) : activeTab?.viewType === 'agents' ? (
+              <AgentHubPage
+                currentMember={currentMember}
+                wallpaperHandledByShell={showFullAppWallpaper}
               />
             ) : activeTab?.viewType === 'marketing' ? (
               <MarketingCampaignsPage
