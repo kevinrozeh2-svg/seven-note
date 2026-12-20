@@ -3116,6 +3116,458 @@ Las campañas en Seven Note son documentos estratégicos públicos para todo el 
     }
   )
 
+  // ==========================================================================
+  // AIRBNB MARKET INTELLIGENCE PAGE (public.airbnb_market_studies)
+  // ==========================================================================
+  const DEFAULT_AIRBNB_STUDY_ID = 'cuba-airdna-2026'
+
+  async function fetchAirbnbStudy(studyId = DEFAULT_AIRBNB_STUDY_ID): Promise<{
+    study: any | null
+    error?: string
+  }> {
+    const { data, error } = await supabase
+      .from('airbnb_market_studies')
+      .select('id, payload, updated_at')
+      .eq('id', studyId)
+      .maybeSingle()
+    if (error) return { study: null, error: error.message }
+    if (!data?.payload) {
+      return {
+        study: null,
+        error: `No se encontró el estudio '${studyId}' en public.airbnb_market_studies. Abre la página de Mercado Airbnb una vez o usa update_airbnb_market_study.`
+      }
+    }
+    return { study: data.payload }
+  }
+
+  async function saveAirbnbStudy(study: any, studyId = DEFAULT_AIRBNB_STUDY_ID): Promise<string | null> {
+    const now = Date.now()
+    const payload = {
+      ...study,
+      id: studyId,
+      updatedAt: now,
+      updatedBy: study.updatedBy || 'AI Bot (MCP)',
+    }
+    const { error } = await supabase.from('airbnb_market_studies').upsert(
+      {
+        id: studyId,
+        payload,
+        updated_at: new Date(now).toISOString(),
+      },
+      { onConflict: 'id' }
+    )
+    return error ? error.message : null
+  }
+
+  server.tool(
+    'get_airbnb_market_study',
+    'Lee el Estudio de Mercado Airbnb (página dedicada con icono Airbnb en la sidebar de Seven Note). Permite leer todo el estudio o filtrar por sección (overview, markets, submarkets, seasonality, listings, strategy).',
+    {
+      study_id: z.string().optional().describe("ID del estudio (por defecto 'cuba-airdna-2026')."),
+      section: z
+        .enum(['all', 'overview', 'markets', 'submarkets', 'seasonality', 'listings', 'strategy'])
+        .optional()
+        .describe('Sección específica a leer para ahorrar tokens. Por defecto "all".'),
+    },
+    async ({ study_id, section }) => {
+      const id = (study_id || DEFAULT_AIRBNB_STUDY_ID).trim()
+      const { study, error } = await fetchAirbnbStudy(id)
+      if (error || !study) {
+        return { content: [{ type: 'text', text: error || 'Estudio no encontrado.' }], isError: true }
+      }
+
+      const sec = section || 'all'
+      let out: any = study
+      if (sec === 'overview') {
+        out = {
+          id: study.id,
+          title: study.title,
+          subtitle: study.subtitle,
+          preparedBy: study.preparedBy,
+          updatedLabel: study.updatedLabel,
+          executiveSummary: study.executiveSummary,
+          methodology: study.methodology,
+          updatedAt: study.updatedAt,
+          updatedBy: study.updatedBy,
+        }
+      } else if (sec === 'markets') {
+        out = {
+          markets: study.markets,
+          marketComparisons: study.marketComparisons,
+          excludedMarketsNote: study.excludedMarketsNote,
+        }
+      } else if (sec === 'submarkets') {
+        out = {
+          submarkets: study.submarkets,
+          submarketsFootnote: study.submarketsFootnote,
+          amenityPremiums: study.amenityPremiums,
+        }
+      } else if (sec === 'seasonality') {
+        out = {
+          monthlySeasonality: study.monthlySeasonality,
+          seasonTiers: study.seasonTiers,
+        }
+      } else if (sec === 'listings') {
+        out = {
+          count: Array.isArray(study.listings) ? study.listings.length : 0,
+          listings: study.listings,
+        }
+      } else if (sec === 'strategy') {
+        out = {
+          operationalRisks: study.operationalRisks,
+          actionPlan: study.actionPlan,
+          customNotes: study.customNotes || [],
+        }
+      }
+
+      return { content: [{ type: 'text', text: JSON.stringify(out, null, 2) }] }
+    }
+  )
+
+  server.tool(
+    'update_airbnb_market_study',
+    'Actualiza parcialmente los metadatos, resumen ejecutivo, metodología, estacionalidad, comparativas, riesgos, plan 30/60/90 o añade una nota nueva en la página de Mercado Airbnb. Los cambios se reflejan en tiempo real en la app.',
+    {
+      study_id: z.string().optional().describe("ID del estudio (por defecto 'cuba-airdna-2026')."),
+      title: z.string().optional(),
+      subtitle: z.string().optional(),
+      updated_label: z.string().optional().describe('Texto de fecha de actualización visible en el encabezado.'),
+      updated_by: z.string().optional().describe('Quién realiza el cambio (ej. "Juana (Bot)").'),
+      executive_summary: z.array(z.string()).optional().describe('Párrafos del resumen ejecutivo.'),
+      excluded_markets_note: z.string().optional(),
+      submarkets_footnote: z.string().optional(),
+      amenity_premiums: z.array(z.any()).optional().describe('Lista completa de primas por comodidades.'),
+      market_comparisons: z.array(z.any()).optional().describe('Filas de comparativa interna entre mercados.'),
+      monthly_seasonality: z.array(z.any()).optional().describe('12 meses con month, score (0-100), tier (alta|media|baja) e info.'),
+      season_tiers: z.array(z.any()).optional().describe('Temporadas alta/media/baja con months, demand y strategy.'),
+      operational_risks: z.array(z.any()).optional().describe('Riesgos operativos con id, title, description, severity (high|medium).'),
+      action_plan: z.array(z.any()).optional().describe('Fases del plan 30/60/90 días con id, horizon, title, description, status (pending|in_progress|done).'),
+      add_custom_note: z
+        .object({
+          title: z.string().min(1),
+          content: z.string().min(1),
+        })
+        .optional()
+        .describe('Añade una nota/actualización visible en la pestaña de Prospección y Plan.'),
+    },
+    async (args) => {
+      const id = (args.study_id || DEFAULT_AIRBNB_STUDY_ID).trim()
+      const { study, error } = await fetchAirbnbStudy(id)
+      if (error || !study) {
+        return { content: [{ type: 'text', text: error || 'Estudio no encontrado.' }], isError: true }
+      }
+
+      const next: any = {
+        ...study,
+        ...(args.title !== undefined ? { title: args.title } : {}),
+        ...(args.subtitle !== undefined ? { subtitle: args.subtitle } : {}),
+        ...(args.updated_label !== undefined ? { updatedLabel: args.updated_label } : {}),
+        ...(args.executive_summary !== undefined ? { executiveSummary: args.executive_summary } : {}),
+        ...(args.excluded_markets_note !== undefined ? { excludedMarketsNote: args.excluded_markets_note } : {}),
+        ...(args.submarkets_footnote !== undefined ? { submarketsFootnote: args.submarkets_footnote } : {}),
+        ...(args.amenity_premiums !== undefined ? { amenityPremiums: args.amenity_premiums } : {}),
+        ...(args.market_comparisons !== undefined ? { marketComparisons: args.market_comparisons } : {}),
+        ...(args.monthly_seasonality !== undefined ? { monthlySeasonality: args.monthly_seasonality } : {}),
+        ...(args.season_tiers !== undefined ? { seasonTiers: args.season_tiers } : {}),
+        ...(args.operational_risks !== undefined ? { operationalRisks: args.operational_risks } : {}),
+        ...(args.action_plan !== undefined ? { actionPlan: args.action_plan } : {}),
+        updatedBy: args.updated_by || 'AI Bot (MCP)',
+      }
+
+      if (args.add_custom_note) {
+        const existingNotes = Array.isArray(next.customNotes) ? next.customNotes : []
+        next.customNotes = [
+          {
+            id: `note-${Date.now()}`,
+            title: args.add_custom_note.title.trim(),
+            content: args.add_custom_note.content.trim(),
+            updatedAt: Date.now(),
+          },
+          ...existingNotes,
+        ]
+      }
+
+      const saveErr = await saveAirbnbStudy(next, id)
+      if (saveErr) {
+        return { content: [{ type: 'text', text: `Error guardando estudio Airbnb: ${saveErr}` }], isError: true }
+      }
+      return { content: [{ type: 'text', text: JSON.stringify({ ok: true, study_id: id, updatedAt: Date.now() }) }] }
+    }
+  )
+
+  server.tool(
+    'upsert_airbnb_market',
+    'Crea o actualiza parcialmente un mercado específico (ej. habana, varadero, cienfuegos, trinidad, vinales o una nueva ciudad) en la página de Mercado Airbnb.',
+    {
+      study_id: z.string().optional().describe("ID del estudio (por defecto 'cuba-airdna-2026')."),
+      id: z.string().min(1).describe('ID slug del mercado (ej. "habana", "varadero", "cienfuegos", "trinidad", "vinales").'),
+      rank: z.number().optional(),
+      name: z.string().optional(),
+      subname: z.string().optional(),
+      region: z.string().optional(),
+      score: z.number().optional(),
+      annualRevenue: z.number().optional(),
+      revenueYoY: z.string().optional(),
+      revenueYoYPositive: z.boolean().optional(),
+      activeListings: z.number().optional(),
+      activeNote: z.string().optional(),
+      supplyDropPct: z.number().optional(),
+      adrLabel: z.string().optional(),
+      adrNumeric: z.number().optional(),
+      top25Range: z.string().optional(),
+      occupancyLabel: z.string().optional(),
+      occupancyNumeric: z.number().optional(),
+      leadsActive: z.number().optional(),
+      leadsDiscarded: z.number().optional(),
+      leadsSummary: z.string().optional(),
+      priority: z.string().optional(),
+      priorityTone: z.enum(['success', 'accent', 'warning', 'muted']).optional(),
+      guestProfile: z.string().optional(),
+      stayLength: z.string().optional(),
+      bookingWindow: z.string().optional(),
+      idealOffer: z.string().optional(),
+      operationalRisk: z.string().optional(),
+      presetAdr: z.number().optional(),
+      presetOcc: z.number().optional(),
+      presetOpex: z.number().optional(),
+    },
+    async ({ study_id, id, ...patch }) => {
+      const sid = (study_id || DEFAULT_AIRBNB_STUDY_ID).trim()
+      const { study, error } = await fetchAirbnbStudy(sid)
+      if (error || !study) {
+        return { content: [{ type: 'text', text: error || 'Estudio no encontrado.' }], isError: true }
+      }
+
+      const markets = Array.isArray(study.markets) ? [...study.markets] : []
+      const idx = markets.findIndex((m: any) => m.id === id)
+      const cleanPatch = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined))
+
+      let resultMarket: any
+      if (idx >= 0) {
+        resultMarket = { ...markets[idx], ...cleanPatch, id }
+        markets[idx] = resultMarket
+      } else {
+        resultMarket = {
+          id,
+          rank: markets.length + 1,
+          name: patch.name || id,
+          subname: patch.subname || 'Mercado',
+          region: patch.region || 'Cuba',
+          score: patch.score ?? 50,
+          annualRevenue: patch.annualRevenue ?? 0,
+          revenueYoY: patch.revenueYoY || '0%',
+          revenueYoYPositive: patch.revenueYoYPositive ?? true,
+          activeListings: patch.activeListings ?? 0,
+          activeNote: patch.activeNote || '',
+          supplyDropPct: patch.supplyDropPct ?? 0,
+          adrLabel: patch.adrLabel || '$0 USD',
+          adrNumeric: patch.adrNumeric ?? 0,
+          top25Range: patch.top25Range || '',
+          occupancyLabel: patch.occupancyLabel || '',
+          occupancyNumeric: patch.occupancyNumeric ?? 0,
+          leadsActive: patch.leadsActive ?? 0,
+          leadsDiscarded: patch.leadsDiscarded ?? 0,
+          leadsSummary: patch.leadsSummary || '',
+          priority: patch.priority || 'Selectivo',
+          priorityTone: patch.priorityTone || 'muted',
+          guestProfile: patch.guestProfile || '',
+          stayLength: patch.stayLength || '',
+          bookingWindow: patch.bookingWindow || '',
+          idealOffer: patch.idealOffer || '',
+          operationalRisk: patch.operationalRisk || '',
+          ...cleanPatch,
+        }
+        markets.push(resultMarket)
+      }
+
+      const saveErr = await saveAirbnbStudy({ ...study, markets, updatedBy: 'AI Bot (MCP)' }, sid)
+      if (saveErr) {
+        return { content: [{ type: 'text', text: `Error actualizando mercado: ${saveErr}` }], isError: true }
+      }
+      return { content: [{ type: 'text', text: JSON.stringify({ ok: true, market: resultMarket }, null, 2) }] }
+    }
+  )
+
+  server.tool(
+    'upsert_airbnb_submarket',
+    'Crea o actualiza un submercado o barrio (ej. Vedado, Miramar, Habana Vieja, o nuevos submercados de Varadero/Trinidad/Cienfuegos) en la página de Mercado Airbnb.',
+    {
+      study_id: z.string().optional(),
+      id: z.string().min(1).describe('ID slug del submercado (ej. "vedado", "varadero-peninsula").'),
+      marketId: z.string().min(1).describe('ID del mercado padre (ej. "habana", "varadero").'),
+      marketName: z.string().min(1).describe('Nombre del mercado padre (ej. "La Habana", "Varadero").'),
+      name: z.string().min(1).describe('Nombre del barrio o submercado.'),
+      propertyTypes: z.string().optional(),
+      guestProfile: z.string().optional(),
+      targetAdrRange: z.string().optional(),
+      bookingDynamics: z.string().optional(),
+      activeLeads: z.number().optional(),
+      highlight: z.string().optional(),
+    },
+    async ({ study_id, id, ...patch }) => {
+      const sid = (study_id || DEFAULT_AIRBNB_STUDY_ID).trim()
+      const { study, error } = await fetchAirbnbStudy(sid)
+      if (error || !study) {
+        return { content: [{ type: 'text', text: error || 'Estudio no encontrado.' }], isError: true }
+      }
+
+      const submarkets = Array.isArray(study.submarkets) ? [...study.submarkets] : []
+      const idx = submarkets.findIndex((s: any) => s.id === id)
+      const cleanPatch = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined))
+
+      let resultSub: any
+      if (idx >= 0) {
+        resultSub = { ...submarkets[idx], ...cleanPatch, id }
+        submarkets[idx] = resultSub
+      } else {
+        resultSub = {
+          id,
+          marketId: patch.marketId,
+          marketName: patch.marketName,
+          name: patch.name,
+          propertyTypes: patch.propertyTypes || '',
+          guestProfile: patch.guestProfile || '',
+          targetAdrRange: patch.targetAdrRange || '',
+          bookingDynamics: patch.bookingDynamics || '',
+          activeLeads: patch.activeLeads ?? 0,
+          highlight: patch.highlight || '',
+        }
+        submarkets.push(resultSub)
+      }
+
+      const saveErr = await saveAirbnbStudy({ ...study, submarkets, updatedBy: 'AI Bot (MCP)' }, sid)
+      if (saveErr) {
+        return { content: [{ type: 'text', text: `Error actualizando submercado: ${saveErr}` }], isError: true }
+      }
+      return { content: [{ type: 'text', text: JSON.stringify({ ok: true, submarket: resultSub }, null, 2) }] }
+    }
+  )
+
+  server.tool(
+    'upsert_airbnb_listing',
+    'Añade o actualiza un alojamiento líder en la tabla de comparables AirDNA de la página de Mercado Airbnb.',
+    {
+      study_id: z.string().optional(),
+      id: z.string().optional().describe('ID del alojamiento (si se omite, crea uno nuevo).'),
+      name: z.string().min(1).describe('Nombre del alojamiento en Airbnb.'),
+      marketId: z.string().min(1).describe('ID del mercado (habana, varadero, cienfuegos, trinidad, vinales).'),
+      market: z.string().min(1).describe('Nombre visible de la ciudad (ej. "La Habana", "Varadero").'),
+      beds: z.number().min(0),
+      guests: z.number().min(1),
+      rating: z.number().min(0).max(5).optional(),
+      reviews: z.number().nullable().optional(),
+      adr: z.number().min(1).describe('Precio promedio por noche en USD.'),
+      feat: z.string().describe('Qué destaca (ej. "Luz 24h · Piscina", "Frente al mar").'),
+      tone: z.enum(['success', 'accent', 'muted']).optional(),
+      url: z.string().optional(),
+      notes: z.string().optional(),
+    },
+    async ({ study_id, id, ...payload }) => {
+      const sid = (study_id || DEFAULT_AIRBNB_STUDY_ID).trim()
+      const { study, error } = await fetchAirbnbStudy(sid)
+      if (error || !study) {
+        return { content: [{ type: 'text', text: error || 'Estudio no encontrado.' }], isError: true }
+      }
+
+      const listings = Array.isArray(study.listings) ? [...study.listings] : []
+      const targetId = id?.trim() || `lst-${Date.now()}`
+      const idx = listings.findIndex((l: any) => l.id === targetId || l.name.toLowerCase() === payload.name.toLowerCase())
+
+      const item = {
+        id: idx >= 0 ? listings[idx].id : targetId,
+        name: payload.name.trim(),
+        marketId: payload.marketId,
+        market: payload.market,
+        beds: payload.beds,
+        guests: payload.guests,
+        rating: payload.rating ?? 0,
+        reviews: payload.reviews ?? null,
+        adr: payload.adr,
+        feat: payload.feat,
+        tone: payload.tone || 'muted',
+        ...(payload.url ? { url: payload.url } : {}),
+        ...(payload.notes ? { notes: payload.notes } : {}),
+      }
+
+      if (idx >= 0) listings[idx] = { ...listings[idx], ...item }
+      else listings.unshift(item)
+
+      const saveErr = await saveAirbnbStudy({ ...study, listings, updatedBy: 'AI Bot (MCP)' }, sid)
+      if (saveErr) {
+        return { content: [{ type: 'text', text: `Error guardando alojamiento: ${saveErr}` }], isError: true }
+      }
+      return { content: [{ type: 'text', text: JSON.stringify({ ok: true, listing: item, totalListings: listings.length }, null, 2) }] }
+    }
+  )
+
+  server.tool(
+    'delete_airbnb_listing',
+    'Elimina un alojamiento líder de la tabla de comparables AirDNA por su ID o nombre exacto.',
+    {
+      study_id: z.string().optional(),
+      id: z.string().optional(),
+      name: z.string().optional(),
+    },
+    async ({ study_id, id, name }) => {
+      const sid = (study_id || DEFAULT_AIRBNB_STUDY_ID).trim()
+      const { study, error } = await fetchAirbnbStudy(sid)
+      if (error || !study) {
+        return { content: [{ type: 'text', text: error || 'Estudio no encontrado.' }], isError: true }
+      }
+
+      const listings = Array.isArray(study.listings) ? study.listings : []
+      const next = listings.filter((l: any) => {
+        if (id && l.id === id) return false
+        if (name && l.name.toLowerCase() === name.toLowerCase()) return false
+        return true
+      })
+
+      if (next.length === listings.length) {
+        return { content: [{ type: 'text', text: 'No se encontró ningún alojamiento con ese ID o nombre.' }], isError: true }
+      }
+
+      const saveErr = await saveAirbnbStudy({ ...study, listings: next, updatedBy: 'AI Bot (MCP)' }, sid)
+      if (saveErr) {
+        return { content: [{ type: 'text', text: `Error eliminando alojamiento: ${saveErr}` }], isError: true }
+      }
+      return { content: [{ type: 'text', text: JSON.stringify({ ok: true, remainingListings: next.length }) }] }
+    }
+  )
+
+  server.resource(
+    'airbnb-market-guide',
+    'seven-note://airbnb-market-guide',
+    {
+      description: 'Guía oficial para que bots e IA lean y actualicen la página de Estudio de Mercado Airbnb (Cuba · AirDNA) en Seven Note.',
+      mimeType: 'text/markdown',
+    },
+    async () => {
+      const guide = `# Guía de Estudio de Mercado Airbnb — Seven Note MCP
+
+La página de **Mercado Airbnb** (icono de Airbnb en la barra lateral de Seven Note) está respaldada por la tabla \`public.airbnb_market_studies\` con sincronización en tiempo real (Supabase Realtime).
+
+## ID del estudio principal
+- \`cuba-airdna-2026\` — Estudio de Mercado en Cuba (AirDNA): Varadero, La Habana, Cienfuegos, Trinidad y Viñales.
+
+## Herramientas disponibles para el Bot
+1. \`get_airbnb_market_study({ section })\`: Lee todo el estudio o una sección específica (\`overview\`, \`markets\`, \`submarkets\`, \`seasonality\`, \`listings\`, \`strategy\`).
+2. \`upsert_airbnb_market({ id, ... })\`: Actualiza métricas, leads, prioridades, tarifas o añade una nueva ciudad/mercado.
+3. \`upsert_airbnb_submarket({ id, marketId, marketName, name, ... })\`: Crea o actualiza barrios y submercados (ej. Vedado, Miramar, Habana Vieja, o nuevos submercados en Varadero/Trinidad).
+4. \`upsert_airbnb_listing({ ... })\` / \`delete_airbnb_listing({ id | name })\`: Gestiona la tabla de alojamientos líderes (precios/noche, cuartos, nota, extras).
+5. \`update_airbnb_market_study({ ... })\`: Edita resumen ejecutivo, estacionalidad mensual, comparativas, riesgos operativos, plan 30/60/90 o agrega una nota con \`add_custom_note\`.
+`
+      return {
+        contents: [
+          {
+            uri: 'seven-note://airbnb-market-guide',
+            mimeType: 'text/markdown',
+            text: guide,
+          },
+        ],
+      }
+    }
+  )
+
   return server
 }
 

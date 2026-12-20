@@ -54,6 +54,7 @@ import { type SyncEngineStatus } from '../../lib/syncEngine'
 import { TeamMemberSwitcher } from './TeamMemberSwitcher'
 import { type TeamMember } from '../../lib/teamAuth'
 import { usePluginsStore } from '../../store/usePluginsStore'
+import { AirbnbIcon } from '../ui/AirbnbIcon'
 
 export interface ObsidianRibbonProps {
   sidebarOpen: boolean
@@ -65,6 +66,7 @@ export interface ObsidianRibbonProps {
   onOpenAllDocs: () => void
   onOpenTemplates: () => void
   onOpenMarketing?: () => void
+  onOpenAirbnbMarket?: () => void
   onOpenAgents?: () => void
   onOpenPlugins?: () => void
   onOpenFocusMode?: () => void
@@ -104,6 +106,7 @@ export function ObsidianRibbon({
   onOpenAllDocs,
   onOpenTemplates,
   onOpenMarketing,
+  onOpenAirbnbMarket,
   onOpenAgents,
   onOpenPlugins,
   onOpenFocusMode,
@@ -307,6 +310,32 @@ export function ObsidianRibbon({
             title="Campañas de Marketing"
           >
             <Megaphone size={20} weight={activeView === 'marketing' ? 'fill' : 'regular'} />
+          </button>
+        )}
+
+        {/* Estudio de Mercado Airbnb (AirDNA) */}
+        {onOpenAirbnbMarket && (
+          <button
+            type="button"
+            onClick={onOpenAirbnbMarket}
+            aria-label="Estudio de Mercado Airbnb"
+            aria-current={activeView === 'airbnb-market' ? 'page' : undefined}
+            className={`w-9 h-9 rounded-md flex items-center justify-center transition cursor-pointer ${
+              activeView === 'airbnb-market'
+                ? 'text-[#FF5A5F]'
+                : 'text-[var(--app-text-muted)] hover:text-[#FF5A5F] hover:bg-[var(--app-hover)]'
+            }`}
+            style={
+              activeView === 'airbnb-market'
+                ? {
+                    background: 'rgba(255, 90, 95, 0.14)',
+                    boxShadow: 'inset 0 0 0 1px rgba(255, 90, 95, 0.38)'
+                  }
+                : undefined
+            }
+            title="Estudio de Mercado Airbnb (Cuba · AirDNA)"
+          >
+            <AirbnbIcon size={20} />
           </button>
         )}
 

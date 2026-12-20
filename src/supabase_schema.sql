@@ -1482,3 +1482,58 @@ begin
 exception when others then
   null;
 end $$;
+
+-- ========================================================
+-- ESTUDIO DE MERCADO AIRBNB / AIRDNA (public.airbnb_market_studies)
+-- Sincronizado en tiempo real entre la app y el bot vía MCP
+-- ========================================================
+create table if not exists public.airbnb_market_studies (
+  id text primary key,
+  payload jsonb not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_airbnb_market_studies_updated_at
+  on public.airbnb_market_studies (updated_at desc);
+
+alter table public.airbnb_market_studies enable row level security;
+
+drop policy if exists "airbnb_market_studies_select_team" on public.airbnb_market_studies;
+create policy "airbnb_market_studies_select_team"
+  on public.airbnb_market_studies
+  for select
+  using (public.is_user_active(auth.uid()));
+
+drop policy if exists "airbnb_market_studies_insert_team" on public.airbnb_market_studies;
+create policy "airbnb_market_studies_insert_team"
+  on public.airbnb_market_studies
+  for insert
+  with check (public.is_user_active(auth.uid()));
+
+drop policy if exists "airbnb_market_studies_update_team" on public.airbnb_market_studies;
+create policy "airbnb_market_studies_update_team"
+  on public.airbnb_market_studies
+  for update
+  using (public.is_user_active(auth.uid()))
+  with check (public.is_user_active(auth.uid()));
+
+drop policy if exists "airbnb_market_studies_delete_admin" on public.airbnb_market_studies;
+create policy "airbnb_market_studies_delete_admin"
+  on public.airbnb_market_studies
+  for delete
+  using (public.is_admin(auth.uid()));
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'airbnb_market_studies'
+  ) then
+    alter publication supabase_realtime add table public.airbnb_market_studies;
+  end if;
+exception when others then
+  null;
+end $$;

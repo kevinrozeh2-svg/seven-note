@@ -137,6 +137,7 @@ const KnowledgeGraphPage = lazy(() => import('./components/views/KnowledgeGraphP
 const TrashPage = lazy(() => import('./components/views/TrashPage').then(m => ({ default: m.TrashPage })))
 const TemplatesPage = lazy(() => import('./components/views/TemplatesPage').then(m => ({ default: m.TemplatesPage })))
 const MarketingCampaignsPage = lazy(() => import('./components/views/MarketingCampaignsPage').then(m => ({ default: m.MarketingCampaignsPage })))
+const AirbnbMarketPage = lazy(() => import('./components/views/AirbnbMarketPage').then(m => ({ default: m.AirbnbMarketPage })))
 const AgentHubPage = lazy(() => import('./components/views/AgentHubPage').then(m => ({ default: m.AgentHubPage })))
 const PluginsPage = lazy(() => import('./components/views/PluginsPage').then(m => ({ default: m.PluginsPage })))
 const FocusModePage = lazy(() => import('./components/views/FocusModePage').then(m => ({ default: m.FocusModePage })))
@@ -759,7 +760,7 @@ function MainApp() {
   }, [currentSpaceId, effectiveWorkspaces, currentMember, authUser?.id])
 
   const openSpecialViewTab = (
-    viewType: 'home' | 'all-docs' | 'knowledge-graph' | 'trash' | 'templates' | 'marketing' | 'agents' | 'plugins' | 'focus-mode' | 'quick-inbox',
+    viewType: 'home' | 'all-docs' | 'knowledge-graph' | 'trash' | 'templates' | 'marketing' | 'airbnb-market' | 'agents' | 'plugins' | 'focus-mode' | 'quick-inbox',
     title: string
   ) => {
     if (typeof window !== 'undefined' && window.innerWidth < 768) {
@@ -1868,6 +1869,7 @@ function MainApp() {
           onOpenAllDocs={() => openSpecialViewTab('all-docs', 'Todos los documentos')}
           onOpenTemplates={() => openSpecialViewTab('templates', 'Plantillas')}
           onOpenMarketing={() => openSpecialViewTab('marketing', 'Campañas')}
+          onOpenAirbnbMarket={() => openSpecialViewTab('airbnb-market', 'Mercado Airbnb')}
           onOpenAgents={() => openSpecialViewTab('agents', 'Agentes')}
           onOpenPlugins={() => openSpecialViewTab('plugins', 'Plugins')}
           onOpenFocusMode={() => openSpecialViewTab('focus-mode', 'Modo Focus')}
@@ -2847,6 +2849,11 @@ function MainApp() {
                   setOptimisticWorkspace(newWs)
                   return newWs
                 }}
+              />
+            ) : activeTab?.viewType === 'airbnb-market' ? (
+              <AirbnbMarketPage
+                currentMember={currentMember}
+                wallpaperHandledByShell={showFullAppWallpaper}
               />
             ) : activeTab?.viewType === 'plugins' ? (
               <PluginsPage
