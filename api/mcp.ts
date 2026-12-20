@@ -101,6 +101,10 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;')
 }
 
+function buildHtmlEmbedTag(html: string, title = 'Dashboard / HTML Interactivo', height = 'auto'): string {
+  return `<div data-type="html-embed" data-title="${escapeHtml(title)}" data-height="${escapeHtml(height)}" data-html="${escapeHtml(html)}"></div>`
+}
+
 function htmlToMarkdown(raw: string): string {
   if (!raw) return ''
   let text = raw.trim()
@@ -116,6 +120,21 @@ function htmlToMarkdown(raw: string): string {
       // Not valid JSON, continue as HTML
     }
   }
+
+  // Interactive HTML embed blocks first (before stripping tags)
+  text = text.replace(
+    /<div\b([^>]*data-type=["']html-embed["'][^>]*)><\/div>/gi,
+    (_m, attrsStr: string) => {
+      const getAttr = (name: string) => {
+        const match = attrsStr.match(new RegExp(`${name}=["']([\\s\\S]*?)["']`, 'i'))
+        return match ? decodeHtmlEntities(match[1]) : ''
+      }
+      const title = getAttr('data-title') || 'Widget HTML Interactivo'
+      const height = getAttr('data-height') || 'auto'
+      const htmlCode = getAttr('data-html')
+      return `\n\n\`\`\`html-embed title="${title.replace(/"/g, "'")}" height="${height}"\n${htmlCode}\n\`\`\`\n\n`
+    }
+  )
 
   // Code blocks first
   text = text.replace(
@@ -229,6 +248,12 @@ function tiptapJsonToMarkdown(node: any): string {
         .join('\n')
     case 'codeBlock':
       return `\`\`\`\n${children.join('')}\n\`\`\``
+    case 'htmlEmbed': {
+      const title = String(node.attrs?.title || 'Widget HTML Interactivo').replace(/"/g, "'")
+      const height = String(node.attrs?.height || 'auto')
+      const htmlCode = String(node.attrs?.html || '')
+      return `\`\`\`html-embed title="${title}" height="${height}"\n${htmlCode}\n\`\`\``
+    }
     case 'hardBreak':
       return '\n'
     case 'horizontalRule':
@@ -263,7 +288,11 @@ function renderInlineMarkdown(line: string): string {
 function markdownToHtml(input: string): string {
   const trimmed = (input || '').trim()
   if (!trimmed) return '<p></p>'
-  // If already looks like HTML, return as-is
+  // If a full HTML document (<!DOCTYPE html> or <html>) is passed directly, wrap as interactive HTML widget
+  if (/^<!doctype\s+html\b/i.test(trimmed) || /^<html[\s>]/i.test(trimmed)) {
+    return buildHtmlEmbedTag(trimmed, 'Dashboard Interactivo', 'auto')
+  }
+  // If already looks like TipTap HTML, return as-is
   if (/^<(p|h[1-6]|div|ul|ol|blockquote|pre|table|hr)\b/i.test(trimmed)) {
     return trimmed
   }
@@ -271,6 +300,9 @@ function markdownToHtml(input: string): string {
   const lines = trimmed.replace(/\r\n/g, '\n').split('\n')
   const htmlParts: string[] = []
   let inCodeBlock = false
+  let codeBlockMode: 'code' | 'html-embed' = 'code'
+  let embedTitle = 'Dashboard / HTML Interactivo'
+  let embedHeight = 'auto'
   let codeBuffer: string[] = []
   let listType: 'ul' | 'ol' | 'task' | null = null
 
@@ -281,14 +313,34 @@ function markdownToHtml(input: string): string {
   }
 
   for (const rawLine of lines) {
-    if (rawLine.trim().startsWith('```')) {
+    const trimmedLine = rawLine.trim()
+    if (trimmedLine.startsWith('```')) {
       closeList()
       if (!inCodeBlock) {
         inCodeBlock = true
         codeBuffer = []
+        const fenceInfo = trimmedLine.slice(3).trim()
+        const embedMatch = fenceInfo.match(
+          /^(html-embed|html-widget|interactive-html|dashboard|html:live)\b(.*)$/i
+        )
+        if (embedMatch) {
+          codeBlockMode = 'html-embed'
+          const meta = embedMatch[2] || ''
+          const titleMatch = meta.match(/title=["']([^"']+)["']/i)
+          const heightMatch = meta.match(/height=["']([^"']+)["']/i)
+          embedTitle = titleMatch?.[1]?.trim() || 'Dashboard / HTML Interactivo'
+          embedHeight = heightMatch?.[1]?.trim() || 'auto'
+        } else {
+          codeBlockMode = 'code'
+        }
       } else {
         inCodeBlock = false
-        htmlParts.push(`<pre><code>${escapeHtml(codeBuffer.join('\n'))}</code></pre>`)
+        if (codeBlockMode === 'html-embed') {
+          htmlParts.push(buildHtmlEmbedTag(codeBuffer.join('\n'), embedTitle, embedHeight))
+        } else {
+          htmlParts.push(`<pre><code>${escapeHtml(codeBuffer.join('\n'))}</code></pre>`)
+        }
+        codeBlockMode = 'code'
       }
       continue
     }
@@ -1131,7 +1183,7 @@ function createSevenNoteMcpServer(supabase: SupabaseClient): McpServer {
     {
       title: 'Create Document',
       description:
-        'Create a new shared document/note in Seven Note. Content can be Markdown (recommended) or HTML. Changes sync automatically to the web and desktop app.',
+        'Create a new shared document/note in Seven Note. Content can be Markdown (recommended) or HTML. To embed interactive HTML dashboards, charts, or interactive tables (with full CSS/JS), use a fenced ```html-embed title="My Dashboard" height="auto" ... ``` block inside Markdown, or pass a full <!DOCTYPE html> document, or use the dedicated embed_html_widget tool. Changes sync automatically to the web and desktop app.',
       inputSchema: {
         title: z.string().min(1).describe('Title of the new document.'),
         content: z.string().optional().describe('Document body in Markdown (or HTML).'),
@@ -1233,7 +1285,7 @@ function createSevenNoteMcpServer(supabase: SupabaseClient): McpServer {
     {
       title: 'Update Document',
       description:
-        'Update an existing shared document in Seven Note. Automatically saves a pre-change rollback snapshot and records a new version in the document version history. Supports replacing the full content or appending new Markdown/HTML.',
+        'Update an existing shared document in Seven Note. Automatically saves a pre-change rollback snapshot and records a new version in the document version history. Supports replacing the full content or appending new Markdown/HTML, including interactive HTML widgets via ```html-embed title="..." height="auto" ... ``` fenced blocks.',
       inputSchema: {
         id: z.string().min(1).describe('ID of the document to update.'),
         title: z.string().optional().describe('New title (omit to keep existing).'),
@@ -1366,6 +1418,222 @@ function createSevenNoteMcpServer(supabase: SupabaseClient): McpServer {
         previous_version_number: prevVersion?.version_number || null,
         change_summary: autoSummary,
         ...(warning ? { versioning_warning: warning } : {}),
+      })
+    }
+  )
+
+  // --------------------------------------------------------------------------
+  // Tool 6a: embed_html_widget
+  // --------------------------------------------------------------------------
+  server.registerTool(
+    'embed_html_widget',
+    {
+      title: 'Embed Interactive HTML Widget / Dashboard',
+      description:
+        'Embed an interactive HTML/CSS/JS dashboard, interactive sortable/filterable table, chart, or custom widget inside a Seven Note document. Renders safely in a sandboxed iframe with full JS execution, auto-resizing, dark/light theme CSS variables (--sn-bg, --sn-surface, --sn-text, --sn-muted, --sn-border, --sn-accent), and fullscreen mode. Provide document_id to append to an existing document, or omit document_id to create a new document containing the widget.',
+      inputSchema: {
+        html: z
+          .string()
+          .min(1)
+          .describe(
+            'Self-contained HTML/CSS/JS code for the dashboard, interactive table, chart, or widget (snippet or full <!DOCTYPE html> document).'
+          ),
+        widget_title: z
+          .string()
+          .optional()
+          .describe('Header title shown on the widget card (default "Dashboard Interactivo").'),
+        height: z
+          .string()
+          .optional()
+          .describe('Iframe height in pixels (e.g. "520") or "auto" (default "auto").'),
+        document_id: z
+          .string()
+          .optional()
+          .describe('Existing document ID to append the widget to. Omit to create a new document.'),
+        title: z
+          .string()
+          .optional()
+          .describe('Title for the new document (used when document_id is omitted).'),
+        intro_markdown: z
+          .string()
+          .optional()
+          .describe('Optional Markdown text placed above the widget.'),
+        space_id: z.string().optional().describe('Target space ID when creating a new document.'),
+        folder: z.string().optional().describe('Optional folder name when creating a new document.'),
+        icon: z.string().optional().describe('Emoji icon when creating a new document (default 📊).'),
+        tags: z.array(z.string()).optional().describe('Optional tags when creating a new document.'),
+        created_by: z
+          .string()
+          .optional()
+          .describe('Name, email, or ID of the requesting team member or bot.'),
+      },
+    },
+    async ({
+      html,
+      widget_title,
+      height,
+      document_id,
+      title,
+      intro_markdown,
+      space_id,
+      folder,
+      icon,
+      tags,
+      created_by,
+    }) => {
+      const wTitle = widget_title?.trim() || 'Dashboard Interactivo'
+      const wHeight = height?.trim() || 'auto'
+      const embedHtml = buildHtmlEmbedTag(html, wTitle, wHeight)
+      const introHtml = intro_markdown?.trim() ? markdownToHtml(intro_markdown) : ''
+      const combinedHtml = `${introHtml}${embedHtml}`
+
+      const now = Date.now()
+      const rawAuthor = created_by?.trim() || 'AI Bot'
+      const matchedProfile = await resolveAuthorProfile(supabase, created_by)
+      const authorName = matchedProfile?.fullName || rawAuthor
+
+      // Case 1: Append to existing document
+      if (document_id?.trim()) {
+        const docId = document_id.trim()
+        const { data: existing, error: fetchError } = await supabase
+          .from('seven_workspaces')
+          .select('*')
+          .eq('id', docId)
+          .single()
+
+        if (fetchError || !existing) {
+          return jsonText({ embedded: false, error: `Document not found: ${docId}` })
+        }
+        if (!includePrivateRecords() && existing.is_private) {
+          return jsonText({ embedded: false, error: 'Access denied: private document.' })
+        }
+
+        const nextDocContent = `${existing.doc_content || ''}${combinedHtml}`
+        const nextMetadata = {
+          ...(existing.metadata || {}),
+          lastEditedBy: authorName,
+        }
+
+        await recordDocumentVersion(supabase, {
+          workspace_id: docId,
+          title: existing.title,
+          icon: existing.icon,
+          folder: existing.folder,
+          doc_content: existing.doc_content || '',
+          metadata: existing.metadata || {},
+          author_type: 'agent',
+          author_name: authorName,
+          change_source: 'mcp_pre_update',
+          change_summary: `Snapshot previo a insertar widget HTML: ${wTitle}`,
+          created_at: now - 1,
+        })
+
+        const { error: updateError } = await supabase
+          .from('seven_workspaces')
+          .update({
+            doc_content: nextDocContent,
+            updated_at: now,
+            metadata: nextMetadata,
+          })
+          .eq('id', docId)
+
+        if (updateError) {
+          throw new Error(`Supabase error embedding HTML widget: ${updateError.message}`)
+        }
+
+        const { version: newVersion } = await recordDocumentVersion(supabase, {
+          workspace_id: docId,
+          title: existing.title,
+          icon: existing.icon,
+          folder: existing.folder,
+          doc_content: nextDocContent,
+          metadata: nextMetadata,
+          author_type: 'agent',
+          author_name: authorName,
+          change_source: 'mcp_update',
+          change_summary: `Widget HTML interactivo añadido: ${wTitle}`,
+          created_at: now,
+        })
+
+        return jsonText({
+          embedded: true,
+          mode: 'appended',
+          document_id: docId,
+          document_title: existing.title,
+          widget_title: wTitle,
+          height: wHeight,
+          updated_at: now,
+          version_number: newVersion?.version_number || null,
+        })
+      }
+
+      // Case 2: Create a new document with the interactive HTML widget
+      const targetSpaceId = space_id?.trim() || DEFAULT_SPACE_ID
+      const privateSpaceIds = await getPrivateSpaceIds()
+      if (privateSpaceIds.has(targetSpaceId)) {
+        return jsonText({
+          embedded: false,
+          error: 'Access denied: cannot create documents inside a private space.',
+        })
+      }
+
+      const newId = crypto.randomUUID()
+      const docTitle = title?.trim() || wTitle
+      const row = {
+        id: newId,
+        space_id: targetSpaceId,
+        parent_id: null,
+        folder: folder?.trim() || null,
+        title: docTitle,
+        icon: icon?.trim() || '📊',
+        color: '#6366f1',
+        view_mode: 'doc',
+        doc_content: combinedHtml,
+        created_at: now,
+        updated_at: now,
+        is_favorite: false,
+        is_deleted: false,
+        is_private: false,
+        user_id: matchedProfile?.id || null,
+        owner_member: matchedProfile?.id || null,
+        metadata: {
+          tags: tags || ['dashboard', 'html'],
+          ownerName: authorName,
+          createdBy: authorName,
+          lastEditedBy: authorName,
+        },
+      }
+
+      const { error: insertError } = await supabase.from('seven_workspaces').insert(row)
+      if (insertError) {
+        throw new Error(`Supabase error creating HTML widget document: ${insertError.message}`)
+      }
+
+      const { version: initialVersion } = await recordDocumentVersion(supabase, {
+        workspace_id: newId,
+        title: row.title,
+        icon: row.icon,
+        folder: row.folder,
+        doc_content: combinedHtml,
+        metadata: row.metadata,
+        author_type: 'agent',
+        author_name: authorName,
+        change_source: 'mcp_create',
+        change_summary: `Dashboard/Widget HTML creado por agente: ${wTitle}`,
+        created_at: now,
+      })
+
+      return jsonText({
+        embedded: true,
+        mode: 'created',
+        document_id: newId,
+        document_title: row.title,
+        widget_title: wTitle,
+        height: wHeight,
+        space_id: row.space_id,
+        created_by: authorName,
+        updated_at: now,
+        version_number: initialVersion?.version_number || null,
       })
     }
   )

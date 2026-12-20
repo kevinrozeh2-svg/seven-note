@@ -17,7 +17,8 @@ import { RichImage } from './RichImageExtension'
 import { MathBlock, MathInline } from './MathExtensions'
 import { NoteLinkCard, NoteMention, NoteLinkContext } from './NoteLinkExtensions'
 import { InlineChip, CalloutBlock } from './NoteInsertsExtensions'
-import { Coffee, Tag } from '@phosphor-icons/react'
+import { HtmlEmbedBlock } from './HtmlEmbedExtension'
+import { Coffee, Tag, Sparkle } from '@phosphor-icons/react'
 import {
   computeBidirectionalLinks,
   extractSnippetFromHtml,
@@ -575,6 +576,7 @@ export function DocEditor({
       NoteMention,
       InlineChip,
       CalloutBlock,
+      HtmlEmbedBlock,
       TextAlign.configure({
         types: ['heading', 'paragraph', 'blockquote'],
         alignments: ['left', 'center', 'right', 'justify'],
@@ -1550,6 +1552,19 @@ export function DocEditor({
         case 'codeBlock':
           editor.chain().focus().toggleCodeBlock().run()
           break
+        case 'html-embed':
+          editor
+            .chain()
+            .focus()
+            .insertContent([
+              {
+                type: 'htmlEmbed',
+                attrs: { title: 'Dashboard / HTML Interactivo', height: 'auto' }
+              },
+              { type: 'paragraph' }
+            ])
+            .run()
+          break
         case 'divider':
           editor.chain().focus().setHorizontalRule().run()
           break
@@ -1828,6 +1843,7 @@ export function DocEditor({
     { id: 'callout-success', title: 'Destacado: Éxito', desc: 'Bloque menta para consejos o hitos', icon: <CheckBoxCheckSolidIcon className="w-4 h-4 text-emerald-500" /> },
     { id: 'callout-warning', title: 'Destacado: Alerta', desc: 'Bloque rosa para avisos críticos', icon: <InformationIcon className="w-4 h-4 text-rose-500" /> },
     { id: 'codeBlock', title: 'Bloque de Código', desc: 'Contenedor monoespaciado para código', icon: <CodeIcon className="w-4 h-4 text-purple-500" /> },
+    { id: 'html-embed', title: 'Dashboard / HTML Interactivo', desc: 'Inserta dashboards, gráficos o tablas interactivas en HTML/CSS/JS', icon: <Sparkle size={16} weight="duotone" className="text-indigo-500" /> },
     { id: 'table', title: 'Tabla / Matriz', desc: 'Tabla interactiva de 3 columnas', icon: <TableIcon className="w-4 h-4 text-indigo-500" /> },
     { id: 'math', title: 'Fórmula Matemática', desc: 'Bloque de notación LaTeX', icon: <CodeIcon className="w-4 h-4 text-pink-500" /> },
     { id: 'blockquote', title: 'Cita', desc: 'Párrafo en bloque destacado', icon: <QuoteIcon className="w-4 h-4 text-[var(--affine-text-secondary-color)]" /> },
