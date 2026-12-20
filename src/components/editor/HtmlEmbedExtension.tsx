@@ -19,36 +19,39 @@ import {
   X
 } from '@phosphor-icons/react'
 
-const DEFAULT_STARTER_HTML = `<div style="font-family: system-ui, -apple-system, sans-serif; padding: 20px;">
-  <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:16px;">
+const DEFAULT_STARTER_HTML = `<div style="padding:18px 20px; display:flex; flex-direction:column; gap:16px;">
+  <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;">
     <div>
-      <h2 style="margin:0; font-size:18px; font-weight:700;">Dashboard Interactivo</h2>
-      <p style="margin:4px 0 0; font-size:13px; opacity:0.7;">Edita el código HTML/CSS/JS o pídele a tu IA que genere uno.</p>
+      <h2 style="margin:0; font-size:15px; font-weight:600; letter-spacing:-0.01em;">Resumen Ejecutivo</h2>
+      <p style="margin:2px 0 0; font-size:12px; color:var(--sn-muted);">Edita el código HTML/JS o pídele a tu IA que genere un dashboard o tabla interactiva.</p>
     </div>
-    <button id="demo-btn" style="padding:8px 14px; border-radius:8px; border:none; background:#6366f1; color:#fff; font-weight:600; cursor:pointer;">
-      Simular actualización
+    <button id="demo-btn" style="height:30px; padding:0 12px; border-radius:6px; border:1px solid var(--sn-border-strong); background:var(--sn-surface); color:var(--sn-text); font-size:12px; font-weight:500; cursor:pointer;">
+      Actualizar datos
     </button>
   </div>
-  <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px;">
-    <div style="padding:14px; border-radius:12px; border:1px solid var(--sn-border); background:var(--sn-surface);">
-      <div style="font-size:12px; opacity:0.7;">Ingresos</div>
-      <div id="kpi-rev" style="font-size:22px; font-weight:700; margin-top:4px;">$24,800</div>
+  <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:1px; background:var(--sn-border); border:1px solid var(--sn-border); border-radius:10px; overflow:hidden;">
+    <div style="padding:14px 16px; background:var(--sn-surface);">
+      <div style="font-size:11px; font-weight:500; color:var(--sn-muted);">Ingresos MRR</div>
+      <div id="kpi-rev" style="font-size:22px; font-weight:600; letter-spacing:-0.02em; margin-top:4px; font-variant-numeric:tabular-nums;">$24,800</div>
+      <div style="font-size:11px; color:var(--sn-success); margin-top:2px; font-variant-numeric:tabular-nums;">+11.4% vs mes ant.</div>
     </div>
-    <div style="padding:14px; border-radius:12px; border:1px solid var(--sn-border); background:var(--sn-surface);">
-      <div style="font-size:12px; opacity:0.7;">Conversión</div>
-      <div id="kpi-conv" style="font-size:22px; font-weight:700; margin-top:4px; color:#10b981;">4.8%</div>
+    <div style="padding:14px 16px; background:var(--sn-surface);">
+      <div style="font-size:11px; font-weight:500; color:var(--sn-muted);">Conversión</div>
+      <div id="kpi-conv" style="font-size:22px; font-weight:600; letter-spacing:-0.02em; margin-top:4px; font-variant-numeric:tabular-nums;">4.80%</div>
+      <div style="font-size:11px; color:var(--sn-success); margin-top:2px; font-variant-numeric:tabular-nums;">+0.3pp</div>
     </div>
-    <div style="padding:14px; border-radius:12px; border:1px solid var(--sn-border); background:var(--sn-surface);">
-      <div style="font-size:12px; opacity:0.7;">Usuarios activos</div>
-      <div id="kpi-users" style="font-size:22px; font-weight:700; margin-top:4px;">1,420</div>
+    <div style="padding:14px 16px; background:var(--sn-surface);">
+      <div style="font-size:11px; font-weight:500; color:var(--sn-muted);">Usuarios activos</div>
+      <div id="kpi-users" style="font-size:22px; font-weight:600; letter-spacing:-0.02em; margin-top:4px; font-variant-numeric:tabular-nums;">1,420</div>
+      <div style="font-size:11px; color:var(--sn-muted); margin-top:2px; font-variant-numeric:tabular-nums;">Últimos 30 días</div>
     </div>
   </div>
 </div>
 <script>
   document.getElementById('demo-btn').addEventListener('click', () => {
-    const rev = 20000 + Math.floor(Math.random() * 15000);
-    const conv = (3 + Math.random() * 4).toFixed(1);
-    const users = 1000 + Math.floor(Math.random() * 900);
+    const rev = 22000 + Math.floor(Math.random() * 12000);
+    const conv = (3.4 + Math.random() * 3.2).toFixed(2);
+    const users = 1100 + Math.floor(Math.random() * 800);
     document.getElementById('kpi-rev').textContent = '$' + rev.toLocaleString();
     document.getElementById('kpi-conv').textContent = conv + '%';
     document.getElementById('kpi-users').textContent = users.toLocaleString();
@@ -97,21 +100,35 @@ function buildSandboxedSrcDoc(rawHtml: string, embedId: string, isDark: boolean)
   const themeVars = isDark
     ? `:root {
   color-scheme: dark;
-  --sn-bg: #141417;
-  --sn-surface: #1c1c21;
-  --sn-text: #f4f4f5;
-  --sn-muted: #a1a1aa;
-  --sn-border: rgba(255, 255, 255, 0.1);
-  --sn-accent: #818cf8;
+  --sn-bg: #1e1e1e;
+  --sn-surface: #181818;
+  --sn-surface-2: #252525;
+  --sn-text: #dcddde;
+  --sn-muted: #8e8e8e;
+  --sn-subtle: #6b6b6b;
+  --sn-border: rgba(255, 255, 255, 0.07);
+  --sn-border-strong: rgba(255, 255, 255, 0.14);
+  --sn-accent: #7c3aed;
+  --sn-accent-soft: rgba(124, 58, 237, 0.16);
+  --sn-success: #10b981;
+  --sn-warning: #f59e0b;
+  --sn-danger: #ef4444;
 }`
     : `:root {
   color-scheme: light;
   --sn-bg: #ffffff;
-  --sn-surface: #f8fafc;
-  --sn-text: #18181b;
-  --sn-muted: #71717a;
-  --sn-border: rgba(24, 24, 27, 0.1);
-  --sn-accent: #6366f1;
+  --sn-surface: #f8f8f8;
+  --sn-surface-2: #f1f1f2;
+  --sn-text: #2e3338;
+  --sn-muted: #5c6370;
+  --sn-subtle: #7b8290;
+  --sn-border: rgba(0, 0, 0, 0.08);
+  --sn-border-strong: rgba(0, 0, 0, 0.15);
+  --sn-accent: #7c3aed;
+  --sn-accent-soft: rgba(124, 58, 237, 0.12);
+  --sn-success: #059669;
+  --sn-warning: #d97706;
+  --sn-danger: #dc2626;
 }`
 
   const isFullDoc = /<!doctype\s+html/i.test(trimmed) || /<html[\s>]/i.test(trimmed)

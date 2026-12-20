@@ -1423,6 +1423,47 @@ function createSevenNoteMcpServer(supabase: SupabaseClient): McpServer {
   )
 
   // --------------------------------------------------------------------------
+  // Tool 6a-0: get_html_dashboard_skill
+  // --------------------------------------------------------------------------
+  server.registerTool(
+    'get_html_dashboard_skill',
+    {
+      title: 'Get HTML Dashboard Design Skill (Anti-AI-Slop)',
+      description:
+        'Returns the official Seven Note design skill, CSS tokens, anti-AI-slop rules, and reference blueprint for building clean, Linear/Stripe-grade interactive HTML dashboards, tables, and charts with embed_html_widget. Call this BEFORE generating complex dashboards or interactive tables.',
+      inputSchema: {},
+    },
+    async () => {
+      const skillText = `# Seven Note — Interactive HTML Dashboard & Table Craft Rules (Anti-AI-Slop)
+
+## Strictly Forbidden
+- NO gradients (linear-gradient / radial-gradient) on backgrounds, cards, headers, or buttons.
+- NO glowing or heavy drop shadows. Use crisp 1px solid var(--sn-border) hairlines.
+- NO inflated border-radius (16px/24px/rounded-3xl). Use 6px for controls/badges, 10px for cards/tables.
+- NO rainbow KPI cards. Keep all cards neutral (var(--sn-surface)); reserve color for semantic deltas (--sn-success / --sn-danger) and single accent (--sn-accent).
+- NO Unicode emojis as UI icons (no 🚀, 📊, 🔥, ✅). Use clean 14-16px inline SVGs (stroke="currentColor" stroke-width="1.6" fill="none") or typography.
+- NO hardcoded dark/light hex backgrounds (#0f172a, #111827, #ffffff). ALWAYS use injected Seven Note CSS variables so both Light & Dark mode work natively.
+- NO marketing hero banners or centered fluff headers. Start directly with compact header + controls + data.
+
+## Injected Semantic CSS Variables (Auto-synced to Light/Dark Theme)
+--sn-bg, --sn-surface, --sn-surface-2, --sn-text, --sn-muted, --sn-subtle,
+--sn-border, --sn-border-strong, --sn-accent (#7c3aed), --sn-accent-soft,
+--sn-success, --sn-warning, --sn-danger
+
+## Craft Rules
+1. Compact single-row header: left = 15px semibold title + 12px muted subtitle; right = 30px height search/segmented filters.
+2. Apply font-variant-numeric: tabular-nums to ALL numbers, KPIs, dates, percentages, and right-aligned numeric table columns.
+3. KPI strip: single 1px-bordered grid (gap: 1px; background: var(--sn-border); border-radius: 10px; overflow: hidden) with var(--sn-surface) cells, 11px muted label, 22px semibold value, 11px delta.
+4. Interactive tables: real working search + filter pills + clickable column sort; 11px uppercase muted headers; 13px crisp rows; quiet 6px status dots instead of neon pills.
+5. Charts: clean inline SVG bars/lines/sparklines with var(--sn-accent) + var(--sn-border-strong) and subtle hover tooltips.`
+
+      return {
+        content: [{ type: 'text', text: skillText }],
+      }
+    }
+  )
+
+  // --------------------------------------------------------------------------
   // Tool 6a: embed_html_widget
   // --------------------------------------------------------------------------
   server.registerTool(
@@ -1430,7 +1471,7 @@ function createSevenNoteMcpServer(supabase: SupabaseClient): McpServer {
     {
       title: 'Embed Interactive HTML Widget / Dashboard',
       description:
-        'Embed an interactive HTML/CSS/JS dashboard, interactive sortable/filterable table, chart, or custom widget inside a Seven Note document. Renders safely in a sandboxed iframe with full JS execution, auto-resizing, dark/light theme CSS variables (--sn-bg, --sn-surface, --sn-text, --sn-muted, --sn-border, --sn-accent), and fullscreen mode. Provide document_id to append to an existing document, or omit document_id to create a new document containing the widget.',
+        'Embed an interactive HTML/CSS/JS dashboard, interactive sortable/filterable table, chart, or custom widget inside a Seven Note document. Renders safely in a sandboxed iframe with full JS execution, auto-resizing, and fullscreen mode. DESIGN RULES (ANTI-AI-SLOP — call get_html_dashboard_skill for full blueprint): Match Seven Note minimalist Linear/Stripe aesthetic — ALWAYS use injected CSS vars (--sn-bg, --sn-surface, --sn-surface-2, --sn-text, --sn-muted, --sn-border, --sn-border-strong, --sn-accent, --sn-success, --sn-warning, --sn-danger) instead of hardcoded colors; NO gradients, NO glowing shadows, NO rounded-3xl (use 6px controls / 10px cards), NO rainbow KPI cards, NO emoji icons (use clean inline SVGs), and ALWAYS use font-variant-numeric: tabular-nums on numbers. Provide document_id to append to an existing document, or omit document_id to create a new document.',
       inputSchema: {
         html: z
           .string()
