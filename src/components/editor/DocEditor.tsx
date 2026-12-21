@@ -75,6 +75,7 @@ import {
 } from 'lucide-react'
 import { CoverPickerPopover, type CoverConfig } from './CoverPickerPopover'
 import { NoteIconPickerModal, renderNoteIcon } from './NoteIconPickerModal'
+import { isImageIcon } from '../ui/AppleEmoji'
 import {
   ToggleDownIcon,
   ToggleRightIcon,
@@ -2809,18 +2810,34 @@ export function DocEditor({
       {/* Main Document Body Container */}
       <div className={`mx-auto w-full pb-24 ${pageWidthClass} ${workspace.hasCover ? 'pt-0' : 'pt-4 sm:pt-8'}`}>
         {/* Top: Icon & Actions Area */}
-        <div className={`relative ${workspace.hasCover ? '-mt-10 sm:-mt-12 mb-3' : 'mb-4'}`}>
+        <div
+          className={`relative ${
+            workspace.hasCover
+              ? isImageIcon(workspace.icon)
+                ? '-mt-14 sm:-mt-16 mb-3'
+                : '-mt-10 sm:-mt-12 mb-3'
+              : 'mb-4'
+          }`}
+        >
           {workspace.icon || workspace.hasCover ? (
             <div className="flex flex-col items-center gap-2 group/icon">
-              {/* Clean transparent icon / large Apple emoji */}
+              {/* Clean transparent icon / large Apple emoji / large custom image */}
               <div
                 onClick={() => {
                   if (!readOnly) setIsIconModalOpen(true)
                 }}
-                className="relative w-16 h-16 sm:w-[72px] sm:h-[72px] flex items-center justify-center cursor-pointer hover:scale-105 active:scale-95 transition-all duration-200 shrink-0 z-10"
+                className={`relative flex items-center justify-center cursor-pointer hover:scale-105 active:scale-95 transition-all duration-200 shrink-0 z-10 ${
+                  isImageIcon(workspace.icon)
+                    ? 'w-28 h-28 sm:w-32 sm:h-32'
+                    : 'w-16 h-16 sm:w-[72px] sm:h-[72px]'
+                }`}
                 title="Cambiar icono de la nota"
               >
-                {renderNoteIcon(workspace.icon || 'folder', 64, 'text-[var(--app-text-primary)]')}
+                {renderNoteIcon(
+                  workspace.icon || 'folder',
+                  isImageIcon(workspace.icon) ? 128 : 64,
+                  'text-[var(--app-text-primary)]'
+                )}
 
                 {!hideEditControls && (
                   <div className="absolute -bottom-2 opacity-0 group-hover/icon:opacity-100 transition-opacity bg-neutral-900 text-white text-[10px] font-medium py-0.5 px-2 rounded-full shadow-md whitespace-nowrap pointer-events-none">

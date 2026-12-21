@@ -114,7 +114,7 @@ export function renderNoteIcon(
         height={size}
         draggable={false}
         style={{ width: size, height: size }}
-        className={`${size >= 40 ? 'rounded-xl shadow-xs' : 'rounded-[4px]'} object-cover shrink-0 select-none`}
+        className={`${size >= 40 ? 'rounded-2xl object-contain' : 'rounded-[4px] object-cover'} shrink-0 select-none`}
       />
     )
   }
@@ -286,9 +286,9 @@ export function NoteIconPickerModal({
       try {
         setIsUploading(true)
         const result = await processAndUploadImage(file, {
-          maxWidth: 256,
-          maxHeight: 256,
-          quality: 0.85,
+          maxWidth: 512,
+          maxHeight: 512,
+          quality: 0.88,
           preserveAlpha: true
         })
         onSelectIcon(result.url)
