@@ -1160,6 +1160,58 @@ export function AirbnbMarketPage({
                       </table>
                     </div>
                   </section>
+
+                  {/* Ventajas y riesgos por mercado */}
+                  <section className="space-y-3">
+                    <h2 className="text-sm font-semibold text-[var(--app-text-primary)]">
+                      Ventajas y riesgos por mercado
+                    </h2>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {marketsByRank.map((m) => (
+                        <Card key={m.id} interactive>
+                          <CardHeader
+                            icon={<EntityBadge label={m.name} tone={m.priorityTone} />}
+                            title={
+                              <button type="button" onClick={() => setNav(`market:${m.id}`)}>
+                                {m.name}{' '}
+                                <span className="font-normal text-[var(--app-text-muted)]">· {m.subname}</span>
+                              </button>
+                            }
+                            action={
+                              <span className="text-[12px] font-semibold tabular-nums text-[var(--app-text-primary)] whitespace-nowrap">
+                                {m.score}/100
+                              </span>
+                            }
+                          />
+                          <CardContent className="pl-7 space-y-2 text-[12.5px] leading-relaxed text-[var(--app-text-secondary)]">
+                            <div className="flex items-start gap-2">
+                              <TrendUp size={14} className="text-emerald-400 shrink-0 mt-0.5" />
+                              <span>
+                                <strong className="font-medium text-[var(--app-text-primary)]">Ventaja: </strong>
+                                {m.advantages || m.idealOffer}
+                              </span>
+                            </div>
+                            <div className="flex items-start gap-2">
+                              <Warning size={14} className="text-amber-400 shrink-0 mt-0.5" />
+                              <span>
+                                <strong className="font-medium text-[var(--app-text-primary)]">Riesgo: </strong>
+                                {m.operationalRisk}
+                              </span>
+                            </div>
+                          </CardContent>
+                          <CardFooter className="mt-auto">
+                            <Pill tone={m.priorityTone}>{m.priority}</Pill>
+                            <Pill tone={m.revenueYoYPositive ? 'success' : 'rose'}>{m.revenueYoY}</Pill>
+                            <span className="ml-auto inline-flex items-center gap-1 tabular-nums">
+                              <Users size={13} />
+                              <strong className="font-medium text-[var(--app-text-primary)]">{m.leadsActive}</strong>
+                              <span>{m.leadsActive === 1 ? 'lead' : 'leads'}</span>
+                            </span>
+                          </CardFooter>
+                        </Card>
+                      ))}
+                    </div>
+                  </section>
                 </>
               )}
             </div>
@@ -1270,7 +1322,7 @@ export function AirbnbMarketPage({
               {cityTab === 'resumen' && (
                 <div className="space-y-5">
                   {/* Operational Specs in Obsidian Prism Glass Cards */}
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div
                       className={`${CLEAN_CARD_CLASS} p-5 space-y-2.5`}
                       style={PRISM_CARD_STYLE}
@@ -1307,7 +1359,7 @@ export function AirbnbMarketPage({
                         style={PRISM_RIM_STYLE}
                       />
                       <div className="flex items-center gap-2">
-                        <span className="w-6 h-6 rounded-lg bg-emerald-500/15 text-emerald-400 inline-flex items-center justify-center shrink-0">
+                        <span className="w-6 h-6 rounded-lg bg-[var(--app-accent)]/15 text-[var(--app-accent)] inline-flex items-center justify-center shrink-0">
                           <Sparkle size={13} weight="fill" />
                         </span>
                         <h2 className="text-sm font-semibold text-[var(--app-text-primary)]">
@@ -1316,6 +1368,28 @@ export function AirbnbMarketPage({
                       </div>
                       <p className="text-sm leading-relaxed text-[var(--app-text-secondary)]">
                         {activeCity.idealOffer}
+                      </p>
+                    </div>
+
+                    <div
+                      className={`${CLEAN_CARD_CLASS} p-5 space-y-2.5`}
+                      style={PRISM_CARD_STYLE}
+                    >
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-x-4 top-0 h-px opacity-70"
+                        style={PRISM_RIM_STYLE}
+                      />
+                      <div className="flex items-center gap-2">
+                        <span className="w-6 h-6 rounded-lg bg-emerald-500/15 text-emerald-400 inline-flex items-center justify-center shrink-0">
+                          <TrendUp size={13} weight="bold" />
+                        </span>
+                        <h2 className="text-sm font-semibold text-[var(--app-text-primary)]">
+                          Ventaja del mercado
+                        </h2>
+                      </div>
+                      <p className="text-sm leading-relaxed text-[var(--app-text-secondary)]">
+                        {activeCity.advantages || activeCity.activeNote}
                       </p>
                     </div>
 

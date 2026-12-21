@@ -31,6 +31,7 @@ export interface AirbnbMarket {
   stayLength: string
   bookingWindow: string
   idealOffer: string
+  advantages?: string
   operationalRisk: string
   mapX?: number
   mapY?: number
@@ -235,6 +236,7 @@ export const DEFAULT_CUBA_AIRDNA_STUDY: AirbnbMarketStudy = {
       stayLength: '4 a 7 noches',
       bookingWindow: '30 a 60+ días',
       idealOffer: 'Enfoque exclusivo en casas enteras cerca del mar o con piscina y paneles solares ($160 a $430/noche). Vía A solo con anfitrión local confiable o Vía B de relanzamiento.',
+      advantages: '#1 en ingreso anual ($10,115/año), oferta más estable del Top 5 (-22.4%) y 0 leads activos en cartera (hueco comercial abierto).',
       operationalRisk: 'Logística a distancia desde La Habana y caída en meses de lluvia.',
       mapX: 290,
       mapY: 102,
@@ -271,6 +273,7 @@ export const DEFAULT_CUBA_AIRDNA_STUDY: AirbnbMarketStudy = {
       stayLength: '3 a 5 noches (turismo) · 2 a 4 sem. (trabajo)',
       bookingWindow: '20 a 45 días',
       idealOffer: 'Vía A (Revenue Partner) para joyas con respaldo total; Vía B (Relaunch Pack) para dueños que solo necesitan fotos, anuncio y precios. Potencial $70 a $300+/noche.',
+      advantages: '#1 en volumen (2,151 activos), máxima estabilidad todo el año (96/100), nota líder (84/100) y 30 leads ya en cartera.',
       operationalRisk: 'Apagones y fallas de agua o elevador en edificios altos.',
       mapX: 204,
       mapY: 112,
@@ -307,6 +310,7 @@ export const DEFAULT_CUBA_AIRDNA_STUDY: AirbnbMarketStudy = {
       stayLength: '1 a 3 noches',
       bookingWindow: '15 a 30 días',
       idealOffer: 'Única plaza con subida clara de ingresos (+5.4%). Enfoque en casas coloniales con terraza, piscina o electricidad garantizada ($60 a $150+/noche). Vía B o alianza de circuito.',
+      advantages: 'Mayor crecimiento anual (+5.4% YoY), poca competencia activa (86 anuncios tras -54.5% purga) y menor caída en verano.',
       operationalRisk: 'Estadías cortas de 1 a 2 noches que aumentan rotación y costo de limpieza.',
       mapX: 384,
       mapY: 174,
@@ -343,6 +347,7 @@ export const DEFAULT_CUBA_AIRDNA_STUDY: AirbnbMarketStudy = {
       stayLength: '2 a 3 noches',
       bookingWindow: '30 a 60 días',
       idealOffer: 'Solo entrar en casas completas con piscina y planta eléctrica 24 horas ($80 a $282/noche). Vía B o Vía A solo en propiedades de alto boleto.',
+      advantages: 'Ingresos en expansión (+2.1% YoY), fuerte salida de rivales básicos (-65.4% purga) y primas altas en casas con piscina y luz 24h ($80–$282/n).',
       operationalRisk: 'Fuerte estacionalidad (septiembre cae a la mitad de marzo).',
       mapX: 462,
       mapY: 194,
@@ -379,6 +384,7 @@ export const DEFAULT_CUBA_AIRDNA_STUDY: AirbnbMarketStudy = {
       stayLength: '2 a 3 noches',
       bookingWindow: '30 a 60 días',
       idealOffer: 'Solo interesan cabañas únicas, energía solar o villas con piscina y vista al valle ($85 a $216/noche). Oferta ideal: Vía B (Relaunch Pack).',
+      advantages: 'Mayor purga de rivales del país (-67.2% oferta) y tarifas de hasta 5.8x sobre la media ($37) en villas solares y cabañas únicas.',
       operationalRisk: 'Mercado tradicional golpeado (-67.2% oferta) y fuerte caída rural en verano/lluvias.',
       mapX: 108,
       mapY: 148,
