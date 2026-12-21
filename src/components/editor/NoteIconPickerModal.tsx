@@ -34,7 +34,11 @@ import {
   X,
   Smile,
   Search,
-  Dices
+  Dices,
+  Image as ImageIcon,
+  Upload,
+  Link2,
+  Loader2
 } from 'lucide-react'
 import {
   EMOJI_CATEGORIES,
@@ -45,8 +49,10 @@ import {
   searchEmojis,
   getRandomEmoji
 } from '../../lib/emojiData'
-import { AppleEmoji } from '../ui/AppleEmoji'
+import { AppleEmoji, isImageIcon } from '../ui/AppleEmoji'
 import { getCustomEmojiBrand, LinkBrandLogo } from '../../lib/linkBrands'
+import { processAndUploadImage } from '../../lib/imageOptimizer'
+import { toast } from '../../lib/toast'
 
 export interface NoteIconEntry {
   id: string
@@ -99,6 +105,20 @@ export function renderNoteIcon(
   }
 
   const clean = icon.trim()
+  if (isImageIcon(clean)) {
+    return (
+      <img
+        src={clean}
+        alt=""
+        width={size}
+        height={size}
+        draggable={false}
+        style={{ width: size, height: size }}
+        className={`${size >= 40 ? 'rounded-xl shadow-xs' : 'rounded-[4px]'} object-cover shrink-0 select-none`}
+      />
+    )
+  }
+
   const matched = VECTOR_NOTE_ICONS.find((v) => v.icon === clean || v.id === clean)
   if (matched) {
     const Comp = matched.component
@@ -141,22 +161,36 @@ export function NoteIconPickerModal({
   onSelectIcon,
   onRemoveIcon
 }: NoteIconPickerModalProps) {
-  const [tab, setTab] = useState<'emojis' | 'icons'>('emojis')
+  const [tab, setTab] = useState<'emojis' | 'icons' | 'image'>('emojis')
   const [search, setSearch] = useState('')
   const [emojiCategory, setEmojiCategory] = useState<string>('people')
   const [renderLimit, setRenderLimit] = useState<number>(INITIAL_RENDER_LIMIT)
+  const [imageUrlInput, setImageUrlInput] = useState('')
+  const [isUploading, setIsUploading] = useState(false)
+  const [isDraggingFile, setIsDraggingFile] = useState(false)
 
   const searchInputRef = useRef<HTMLInputElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const gridContainerRef = useRef<HTMLDivElement>(null)
 
-  // Focus search input instantly on open
+  // Focus search input instantly on open and pick matching tab for current icon
   useEffect(() => {
     if (isOpen) {
       setSearch('')
+      setImageUrlInput('')
+      setIsUploading(false)
+      setIsDraggingFile(false)
       setRenderLimit(INITIAL_RENDER_LIMIT)
-      setTimeout(() => searchInputRef.current?.focus(), 25)
+      if (isImageIcon(currentIcon)) {
+        setTab('image')
+      } else if (currentIcon && VECTOR_NOTE_ICONS.some((v) => v.icon === currentIcon || v.id === currentIcon)) {
+        setTab('icons')
+      } else {
+        setTab('emojis')
+        setTimeout(() => searchInputRef.current?.focus(), 25)
+      }
     }
-  }, [isOpen])
+  }, [isOpen, currentIcon])
 
   // Reset pagination limit when category or search changes
   useEffect(() => {
@@ -243,6 +277,54 @@ export function NoteIconPickerModal({
     handleSelectEmoji(random)
   }, [handleSelectEmoji])
 
+  const processImageFile = useCallback(
+    async (file: File) => {
+      if (!file.type.startsWith('image/')) {
+        toast.error('Selecciona un archivo de imagen válido')
+        return
+      }
+      try {
+        setIsUploading(true)
+        const result = await processAndUploadImage(file, {
+          maxWidth: 256,
+          maxHeight: 256,
+          quality: 0.85,
+          preserveAlpha: true
+        })
+        onSelectIcon(result.url)
+        onClose()
+      } catch (err) {
+        console.error(err)
+        toast.error('No se pudo procesar la imagen del icono')
+      } finally {
+        setIsUploading(false)
+      }
+    },
+    [onSelectIcon, onClose]
+  )
+
+  const handleFileChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0]
+      e.target.value = ''
+      if (file) {
+        void processImageFile(file)
+      }
+    },
+    [processImageFile]
+  )
+
+  const handleApplyImageUrl = useCallback(() => {
+    const trimmed = imageUrlInput.trim()
+    if (!trimmed) return
+    if (!isImageIcon(trimmed)) {
+      toast.error('Ingresa una URL de imagen válida (https://...)')
+      return
+    }
+    onSelectIcon(trimmed)
+    onClose()
+  }, [imageUrlInput, onSelectIcon, onClose])
+
   // Pure DOM keyboard navigation: ZERO React re-renders on arrow navigation!
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -251,6 +333,8 @@ export function NoteIconPickerModal({
         onClose()
         return
       }
+
+      if (tab === 'image') return
 
       const grid = gridContainerRef.current
       if (!grid) return
@@ -413,40 +497,57 @@ export function NoteIconPickerModal({
               }`}
             >
               <Folder className="w-3.5 h-3.5" />
-              <span>Iconos Vectoriales</span>
+              <span>Iconos</span>
+            </button>
+
+            <button
+              role="tab"
+              aria-selected={tab === 'image'}
+              type="button"
+              onClick={() => setTab('image')}
+              className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 text-xs font-semibold rounded-lg transition cursor-pointer ${
+                tab === 'image'
+                  ? 'bg-white dark:bg-[#18181b] text-neutral-900 dark:text-white shadow-xs'
+                  : 'text-neutral-500 hover:text-neutral-900 dark:hover:text-white'
+              }`}
+            >
+              <ImageIcon className="w-3.5 h-3.5" />
+              <span>Imagen</span>
             </button>
           </div>
 
-          {/* Instant Search Bar */}
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-neutral-400 pointer-events-none" />
-            <input
-              ref={searchInputRef}
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={
-                tab === 'icons'
-                  ? 'Buscar icono (carpeta, tareas, código, estrella)...'
-                  : 'Buscar emoji (amor, fuego, perro, trabajo, idea)...'
-              }
-              className="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700/80 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 transition"
-              aria-label="Buscar"
-            />
-            {search && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearch('')
-                  searchInputRef.current?.focus()
-                }}
-                className="absolute right-2.5 top-2 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 cursor-pointer"
-                aria-label="Limpiar búsqueda"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            )}
-          </div>
+          {/* Instant Search Bar (Emojis & Vector Icons) */}
+          {tab !== 'image' && (
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-neutral-400 pointer-events-none" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={
+                  tab === 'icons'
+                    ? 'Buscar icono (carpeta, tareas, código, estrella)...'
+                    : 'Buscar emoji (amor, fuego, perro, trabajo, idea)...'
+                }
+                className="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700/80 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 transition"
+                aria-label="Buscar"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('')
+                    searchInputRef.current?.focus()
+                  }}
+                  className="absolute right-2.5 top-2 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 cursor-pointer"
+                  aria-label="Limpiar búsqueda"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Compact Category Icons Bar (Only in Emojis tab and when not searching) */}
           {tab === 'emojis' && !search.trim() && (
@@ -486,7 +587,108 @@ export function NoteIconPickerModal({
           onScroll={handleScroll}
           className="p-3 overflow-y-auto custom-scrollbar h-60 sm:h-72"
         >
-          {tab === 'icons' ? (
+          {tab === 'image' ? (
+            <div className="flex flex-col gap-3.5 py-1">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleFileChange}
+                className="hidden"
+              />
+
+              {/* Upload / Dropzone */}
+              <button
+                type="button"
+                disabled={isUploading}
+                onClick={() => fileInputRef.current?.click()}
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  setIsDraggingFile(true)
+                }}
+                onDragLeave={() => setIsDraggingFile(false)}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  setIsDraggingFile(false)
+                  const file = e.dataTransfer.files?.[0]
+                  if (file) void processImageFile(file)
+                }}
+                className={`w-full py-7 px-4 rounded-xl border-2 border-dashed flex flex-col items-center justify-center gap-2 transition cursor-pointer ${
+                  isDraggingFile
+                    ? 'border-blue-500 bg-blue-500/10'
+                    : 'border-neutral-200 dark:border-neutral-700/80 bg-neutral-50/70 dark:bg-neutral-900/50 hover:border-blue-500/60 hover:bg-neutral-100/70 dark:hover:bg-neutral-800/60'
+                } ${isUploading ? 'opacity-60 pointer-events-none' : ''}`}
+              >
+                {isUploading ? (
+                  <>
+                    <Loader2 className="w-6 h-6 text-blue-500 animate-spin" />
+                    <span className="text-xs font-medium text-neutral-600 dark:text-neutral-300">
+                      Optimizando imagen...
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+                      <Upload className="w-5 h-5" />
+                    </div>
+                    <div className="text-center">
+                      <p className="text-xs font-semibold text-neutral-800 dark:text-neutral-100">
+                        Subir imagen desde tu dispositivo
+                      </p>
+                      <p className="text-[11px] text-neutral-400 mt-0.5">
+                        Haz clic o arrastra aquí (PNG, JPG, WebP, SVG)
+                      </p>
+                    </div>
+                  </>
+                )}
+              </button>
+
+              {/* URL Input */}
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400 flex items-center gap-1.5">
+                  <Link2 className="w-3.5 h-3.5" />
+                  <span>O pega el enlace de una imagen</span>
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="url"
+                    value={imageUrlInput}
+                    onChange={(e) => setImageUrlInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        handleApplyImageUrl()
+                      }
+                    }}
+                    placeholder="https://ejemplo.com/icono.png"
+                    className="flex-1 px-3 py-1.5 text-xs rounded-xl bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700/80 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/20 transition"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleApplyImageUrl}
+                    disabled={!imageUrlInput.trim()}
+                    className="px-3 py-1.5 text-xs font-semibold rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:pointer-events-none text-white transition cursor-pointer shrink-0"
+                  >
+                    Aplicar
+                  </button>
+                </div>
+              </div>
+
+              {/* Current image preview if set */}
+              {isImageIcon(currentIcon) && (
+                <div className="flex items-center gap-2.5 p-2 rounded-xl bg-neutral-50 dark:bg-neutral-900/60 border border-neutral-200/80 dark:border-neutral-800">
+                  <img
+                    src={currentIcon}
+                    alt=""
+                    className="w-8 h-8 rounded-lg object-cover shrink-0 border border-neutral-200 dark:border-neutral-700"
+                  />
+                  <span className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate flex-1">
+                    Imagen actual del icono
+                  </span>
+                </div>
+              )}
+            </div>
+          ) : tab === 'icons' ? (
             /* Vector Icons Grid */
             filteredVectorIcons.length === 0 ? (
               <div className="py-12 text-center text-xs text-neutral-400">
@@ -559,9 +761,11 @@ export function NoteIconPickerModal({
 
         {/* Lightweight Clean Footer */}
         <div className="px-4 py-2 border-t border-neutral-200/80 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-900/30 flex items-center justify-between text-[11px] text-neutral-400">
-          <span className="truncate">Haz clic o usa ↑↓←→</span>
+          <span className="truncate">
+            {tab === 'image' ? 'Sube una imagen o pega una URL' : 'Haz clic o usa ↑↓←→'}
+          </span>
           <span className="text-[10px] opacity-75 shrink-0 font-mono">
-            ↵ Elegir • Esc Cerrar
+            {tab === 'image' ? 'Esc Cerrar' : '↵ Elegir • Esc Cerrar'}
           </span>
         </div>
       </div>

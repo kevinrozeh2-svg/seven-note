@@ -4,6 +4,7 @@ import { getSupabaseClient } from '../../lib/supabase'
 import { Globe, Download, Check, AlertCircle } from 'lucide-react'
 import { exportDocumentAsMarkdown } from '../../lib/exportUtils'
 import { toast } from '../../lib/toast'
+import { renderNoteIcon } from '../editor/NoteIconPickerModal'
 
 const DocEditor = lazy(() => import('../editor/DocEditor').then(m => ({ default: m.DocEditor })))
 const CanvasBoard = lazy(() => import('../canvas/CanvasBoard').then(m => ({ default: m.CanvasBoard })))
@@ -238,7 +239,7 @@ export const ExternalShareView: React.FC<ExternalShareViewProps> = ({ workspaceI
       <header className="h-12 px-4 md:px-6 border-b border-black/[0.06] dark:border-white/[0.08] bg-white/80 dark:bg-[#161619]/80 backdrop-blur-md flex items-center justify-between shrink-0 select-none z-30">
         <div className="flex items-center gap-3 min-w-0">
           <div className="flex items-center gap-2">
-            <span className="text-base">{workspace.icon || '📄'}</span>
+            <span className="shrink-0 flex items-center">{renderNoteIcon(workspace.icon || '📄', 18)}</span>
             <span className="font-bold text-xs truncate max-w-[200px] md:max-w-[320px]">
               {workspace.title || 'Untitled'}
             </span>

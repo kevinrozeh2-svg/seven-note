@@ -3,6 +3,7 @@ import DOMPurify from 'dompurify'
 import { escapeHtml, toSafeExternalUrl } from '../../lib/securityUtils'
 import { detectLinkBrand, LinkBrandLogo } from '../../lib/linkBrands'
 import { useLiveQuery } from 'dexie-react-hooks'
+import { renderNoteIcon } from '../editor/NoteIconPickerModal'
 import {
   CloseIcon,
   ArrowLeftSmallIcon,
@@ -2155,7 +2156,7 @@ export function PresentationViewer({
         <div className="h-12 sm:h-14 px-2 sm:px-6 flex items-center justify-between border-b border-zinc-800/60 bg-[#121215]/90 backdrop-blur-md shrink-0 gap-1.5 sm:gap-3">
           {/* Workspace Title & Current Slide Counter */}
           <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 shrink">
-            <span className="text-base sm:text-xl shrink-0">{workspace.icon || '📽️'}</span>
+            <span className="shrink-0 flex items-center">{renderNoteIcon(workspace.icon || '📽️', 20)}</span>
             <span className="font-semibold text-xs sm:text-sm text-zinc-200 truncate max-w-[90px] sm:max-w-xs hidden xs:inline">
               {workspace.title || 'Untitled'}
             </span>

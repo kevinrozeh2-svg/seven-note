@@ -51,8 +51,9 @@ import {
 } from '../../db'
 import { isItemUnread, NewBadge, NewDot, useUnreadTrigger } from '../../lib/unreadTracker'
 import { type SyncEngineStatus, syncEngine } from '../../lib/syncEngine'
-import { AppleEmoji, isEmoji, renderWithAppleEmoji } from '../ui/AppleEmoji'
+import { AppleEmoji, isEmoji, isImageIcon, renderWithAppleEmoji } from '../ui/AppleEmoji'
 import { EmojiPickerPopover } from '../modals/EmojiPickerPopover'
+import { NoteIconPickerModal } from '../editor/NoteIconPickerModal'
 import {
   PastelFolderIcon,
   PastelFileIcon,
@@ -131,6 +132,18 @@ function DocumentItemIcon({
   const renderIcon = () => {
     if (isPrivate && (!icon || icon === '🔒')) {
       return <Lock size={size} weight="duotone" className={className} />
+    }
+
+    if (isImageIcon(icon)) {
+      return (
+        <img
+          src={icon.trim()}
+          alt=""
+          style={{ width: size, height: size }}
+          className="rounded-[4px] object-cover shrink-0 select-none"
+          draggable={false}
+        />
+      )
     }
 
     // Sidebar: always use the unified file-style icon by type when default
@@ -3753,67 +3766,76 @@ export function Sidebar({
         )}
       </div>
 
-      {/* Apple Emoji Picker Modal for Spaces and Documents (Rendered in Portal to avoid clipping) */}
-      {emojiPickerTarget && typeof document !== 'undefined' && createPortal(
-        <div
-          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-100"
-          onClick={() => setEmojiPickerTarget(null)}
-        >
-          <div onClick={(e) => e.stopPropagation()} className="relative">
-            <EmojiPickerPopover
-              currentIcon={emojiPickerTarget.currentIcon}
+      {/* Icon / Emoji Picker Modal for Spaces and Documents (Rendered in Portal to avoid clipping) */}
+      {emojiPickerTarget && typeof document !== 'undefined' && (
+        emojiPickerTarget.type === 'doc' ? (
+          createPortal(
+            <NoteIconPickerModal
               isOpen={Boolean(emojiPickerTarget)}
               onClose={() => setEmojiPickerTarget(null)}
-              onSelectEmoji={async (emoji: string) => {
-                if (emojiPickerTarget.type === 'space') {
-                  await updateSpace(emojiPickerTarget.id, { icon: emoji })
-                  syncEngine.scheduleSync(50)
-                } else {
-                  const targetDoc = workspaces.find((w) => w.id === emojiPickerTarget.id)
-                  if (targetDoc && !canUserEditWorkspace(targetDoc, activeMember, authUser?.id)) {
-                    toast.error('Solo el autor o un administrador pueden cambiar el icono.')
-                    setEmojiPickerTarget(null)
-                    return
-                  }
-                  await db.workspaces.update(emojiPickerTarget.id, {
-                    icon: emoji,
-                    updatedAt: getSafeTimestamp(targetDoc?.updatedAt),
-                    syncStatus: 'pending'
-                  })
-                  syncEngine.scheduleSync(50)
+              currentIcon={emojiPickerTarget.currentIcon}
+              onSelectIcon={async (icon: string) => {
+                const targetDoc = workspaces.find((w) => w.id === emojiPickerTarget.id)
+                if (targetDoc && !canUserEditWorkspace(targetDoc, activeMember, authUser?.id)) {
+                  toast.error('Solo el autor o un administrador pueden cambiar el icono.')
+                  setEmojiPickerTarget(null)
+                  return
                 }
+                await db.workspaces.update(emojiPickerTarget.id, {
+                  icon,
+                  updatedAt: getSafeTimestamp(targetDoc?.updatedAt),
+                  syncStatus: 'pending'
+                })
+                syncEngine.scheduleSync(50)
                 setEmojiPickerTarget(null)
               }}
-              onRemoveEmoji={async () => {
-                if (emojiPickerTarget.type === 'space') {
-                  await updateSpace(emojiPickerTarget.id, { icon: '' })
-                  syncEngine.scheduleSync(50)
-                } else {
-                  const targetDoc = workspaces.find((w) => w.id === emojiPickerTarget.id)
-                  if (targetDoc && !canUserEditWorkspace(targetDoc, activeMember, authUser?.id)) {
-                    toast.error('Solo el autor o un administrador pueden cambiar el icono.')
-                    setEmojiPickerTarget(null)
-                    return
-                  }
-                  await db.workspaces.update(emojiPickerTarget.id, {
-                    icon: '',
-                    updatedAt: getSafeTimestamp(targetDoc?.updatedAt),
-                    syncStatus: 'pending'
-                  })
-                  syncEngine.scheduleSync(50)
+              onRemoveIcon={async () => {
+                const targetDoc = workspaces.find((w) => w.id === emojiPickerTarget.id)
+                if (targetDoc && !canUserEditWorkspace(targetDoc, activeMember, authUser?.id)) {
+                  toast.error('Solo el autor o un administrador pueden cambiar el icono.')
+                  setEmojiPickerTarget(null)
+                  return
                 }
+                await db.workspaces.update(emojiPickerTarget.id, {
+                  icon: '',
+                  updatedAt: getSafeTimestamp(targetDoc?.updatedAt),
+                  syncStatus: 'pending'
+                })
+                syncEngine.scheduleSync(50)
                 setEmojiPickerTarget(null)
               }}
-              title={
-                emojiPickerTarget.type === 'space'
-                  ? 'Icono del Espacio de Trabajo'
-                  : 'Icono del Documento'
-              }
-              isModal={true}
-            />
-          </div>
-        </div>,
-        document.body
+            />,
+            document.body
+          )
+        ) : (
+          createPortal(
+            <div
+              className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-100"
+              onClick={() => setEmojiPickerTarget(null)}
+            >
+              <div onClick={(e) => e.stopPropagation()} className="relative">
+                <EmojiPickerPopover
+                  currentIcon={emojiPickerTarget.currentIcon}
+                  isOpen={Boolean(emojiPickerTarget)}
+                  onClose={() => setEmojiPickerTarget(null)}
+                  onSelectEmoji={async (emoji: string) => {
+                    await updateSpace(emojiPickerTarget.id, { icon: emoji })
+                    syncEngine.scheduleSync(50)
+                    setEmojiPickerTarget(null)
+                  }}
+                  onRemoveEmoji={async () => {
+                    await updateSpace(emojiPickerTarget.id, { icon: '' })
+                    syncEngine.scheduleSync(50)
+                    setEmojiPickerTarget(null)
+                  }}
+                  title="Icono del Espacio de Trabajo"
+                  isModal={true}
+                />
+              </div>
+            </div>,
+            document.body
+          )
+        )
       )}
 
       {/* Resize Handle (Borde interactivo para estirar a la derecha y a la izquierda) */}

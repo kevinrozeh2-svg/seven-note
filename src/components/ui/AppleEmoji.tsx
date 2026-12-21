@@ -60,6 +60,14 @@ const loadedEmojiUrls = new Set<string>()
 const failedEmojiUrls = new Set<string>()
 
 /**
+ * Checks if a value is an image URL or DataURL used as a custom icon
+ */
+export function isImageIcon(val: unknown): val is string {
+  if (typeof val !== 'string') return false
+  return /^(https?:\/\/|data:image\/|blob:|\/)/i.test(val.trim())
+}
+
+/**
  * Checks if a value contains any emoji / pictograph
  */
 export function isEmoji(val: unknown): val is string {
@@ -186,6 +194,28 @@ export function AppleEmoji({
   useEffect(() => {
     setHasFailed(false)
   }, [emoji])
+
+  // If it's a custom image URL / DataURL icon, render it cleanly as an image
+  if (isImageIcon(emoji)) {
+    const pixelSize = typeof size === 'number' ? `${size}px` : size
+    return (
+      <img
+        src={emoji.trim()}
+        alt={alt || ''}
+        loading="lazy"
+        draggable={false}
+        className={cn(
+          'inline-block align-middle select-none pointer-events-none object-cover shrink-0 rounded-[4px]',
+          className
+        )}
+        style={{
+          width: pixelSize,
+          height: pixelSize,
+          ...style
+        }}
+      />
+    )
+  }
 
   // If not a valid emoji string, render directly
   if (!emoji || typeof emoji !== 'string' || !isEmoji(emoji)) {
