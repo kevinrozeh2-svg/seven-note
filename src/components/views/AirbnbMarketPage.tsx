@@ -1408,7 +1408,7 @@ export function AirbnbMarketPage({
               {/* Submarkets Tab */}
               {cityTab === 'barrios' && activeCitySubmarkets.length > 0 && (
                 <section className="space-y-3">
-                  <div className="space-y-2.5">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {activeCitySubmarkets.map((s) => {
                       const gap = computeAdrGap(s, activeCity.adrNumeric)
                       return (
@@ -1429,7 +1429,7 @@ export function AirbnbMarketPage({
                           />
 
                           {(s.operationalRisk || s.autonomyNote) && (
-                            <CardContent className="space-y-1.5 text-[12.5px] leading-relaxed text-[var(--app-text-secondary)]">
+                            <CardContent className="pl-7 space-y-1.5 text-[12.5px] leading-relaxed text-[var(--app-text-secondary)]">
                               {s.operationalRisk && (
                                 <div className="flex items-start gap-2">
                                   <Warning size={14} className="text-amber-400 shrink-0 mt-0.5" />
@@ -1451,7 +1451,7 @@ export function AirbnbMarketPage({
                             </CardContent>
                           )}
 
-                          <CardFooter>
+                          <CardFooter className="mt-auto">
                             {s.riskLevel && <Pill tone={riskTone(s.riskLevel)}>{riskLabel(s.riskLevel)}</Pill>}
                             {s.status === 'observacion' && <Pill tone="warning">En observación</Pill>}
                             {s.status === 'excluido' && <Pill tone="rose">Excluido</Pill>}
@@ -1574,7 +1574,7 @@ export function AirbnbMarketPage({
                     </div>
                   </div>
 
-                  <div className="space-y-2.5">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {filteredSubmarkets.map((s) => {
                       const gap = computeAdrGap(s, marketAvgById.get(s.marketId))
                       return (
@@ -1600,7 +1600,7 @@ export function AirbnbMarketPage({
                           />
 
                           {(s.operationalRisk || s.autonomyNote) && (
-                            <CardContent className="space-y-1.5 text-[12.5px] leading-relaxed text-[var(--app-text-secondary)]">
+                            <CardContent className="pl-7 space-y-1.5 text-[12.5px] leading-relaxed text-[var(--app-text-secondary)]">
                               {s.operationalRisk && (
                                 <div className="flex items-start gap-2">
                                   <Warning size={14} className="text-amber-400 shrink-0 mt-0.5" />
@@ -1622,7 +1622,7 @@ export function AirbnbMarketPage({
                             </CardContent>
                           )}
 
-                          <CardFooter>
+                          <CardFooter className="mt-auto">
                             {s.riskLevel && <Pill tone={riskTone(s.riskLevel)}>{riskLabel(s.riskLevel)}</Pill>}
                             {s.status === 'observacion' && <Pill tone="warning">Observación</Pill>}
                             {s.status === 'excluido' && <Pill tone="rose">Excluido</Pill>}
