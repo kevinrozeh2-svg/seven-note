@@ -2811,7 +2811,7 @@ export function DocEditor({
         {/* Top: Icon & Actions Area */}
         <div className={`relative ${workspace.hasCover ? '-mt-10 sm:-mt-12 mb-3' : 'mb-4'}`}>
           {workspace.icon || workspace.hasCover ? (
-            <div className="flex items-end gap-3 group/icon">
+            <div className="flex flex-col items-center gap-2 group/icon">
               {/* Clean transparent icon / large Apple emoji */}
               <div
                 onClick={() => {
@@ -2829,9 +2829,9 @@ export function DocEditor({
                 )}
               </div>
 
-              {/* Action Buttons alongside icon */}
+              {/* Action Buttons below icon */}
               {!hideEditControls && (
-                <div className="flex flex-wrap items-center gap-1 pb-1 opacity-90 sm:opacity-0 sm:group-hover/icon:opacity-100 transition-opacity">
+                <div className="flex flex-wrap items-center justify-center gap-1 pb-1 opacity-90 sm:opacity-0 sm:group-hover/icon:opacity-100 transition-opacity">
                   <button
                     onClick={() => setIsIconModalOpen(true)}
                     className="text-[11px] text-[var(--affine-text-secondary-color)] hover:text-[var(--affine-text-primary-color)] px-2 py-1 rounded-md hover:bg-[var(--affine-hover-color)] transition cursor-pointer"
@@ -2885,7 +2885,7 @@ export function DocEditor({
             </div>
           ) : !hideEditControls ? (
             /* Ghost action buttons when neither cover nor icon is present - visible on touch, hover on desktop */
-            <div className="flex flex-wrap items-center gap-1.5 mb-2 opacity-75 sm:opacity-0 sm:hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
+            <div className="flex flex-wrap items-center justify-center gap-1.5 mb-2 opacity-75 sm:opacity-0 sm:hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
               <button
                 type="button"
                 onClick={() => setIsIconModalOpen(true)}
@@ -2936,7 +2936,7 @@ export function DocEditor({
         <div className="mb-4 grid">
           <div
             aria-hidden="true"
-            className="col-start-1 row-start-1 min-w-0 w-full p-0 invisible pointer-events-none select-none text-3xl sm:text-4xl font-bold tracking-tight leading-tight break-words whitespace-pre-wrap min-h-[1.25em]"
+            className="col-start-1 row-start-1 min-w-0 w-full p-0 invisible pointer-events-none select-none text-center text-3xl sm:text-4xl font-bold tracking-tight leading-tight break-words whitespace-pre-wrap min-h-[1.25em]"
           >
             {(localTitle || 'Título de la nota...') + ' '}
           </div>
@@ -2975,14 +2975,14 @@ export function DocEditor({
             }}
             readOnly={readOnly}
             placeholder="Título de la nota..."
-            className={`col-start-1 row-start-1 min-w-0 w-full h-full p-0 text-3xl sm:text-4xl font-bold tracking-tight text-[var(--app-text-primary)] placeholder:text-[var(--app-text-muted)] bg-transparent border-none outline-none focus:outline-none resize-none overflow-hidden leading-tight break-words whitespace-pre-wrap block ${
+            className={`col-start-1 row-start-1 min-w-0 w-full h-full p-0 text-center text-3xl sm:text-4xl font-bold tracking-tight text-[var(--app-text-primary)] placeholder:text-[var(--app-text-muted)] bg-transparent border-none outline-none focus:outline-none resize-none overflow-hidden leading-tight break-words whitespace-pre-wrap block ${
               readOnly ? 'cursor-default' : ''
             }`}
           />
         </div>
 
         {/* Author & Metadata */}
-        <div className="flex items-center gap-2 flex-wrap mb-6 opacity-75 hover:opacity-100 transition-opacity">
+        <div className="flex items-center justify-center gap-2 flex-wrap mb-6 opacity-75 hover:opacity-100 transition-opacity">
           {readOnly && (
             <span className="flex items-center gap-1 text-[11px] py-0.5 px-2 rounded-full font-medium text-amber-500 bg-amber-500/10 border border-amber-500/20 select-none">
               <Lock className="w-3 h-3 text-amber-500" />
