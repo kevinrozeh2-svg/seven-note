@@ -911,69 +911,56 @@ export function AirbnbMarketPage({
                     </div>
                   </div>
 
-                  {/* Corridor Map + Active Listings 3D Donut */}
-                  <section className="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-4 items-start">
-                    <div className={`${CLEAN_CARD_CLASS} p-4 sm:p-5 space-y-3 min-w-0`} style={PRISM_CARD_STYLE}>
+                  {/* Corridor Map (full width) */}
+                  <section className={`${CLEAN_CARD_CLASS} p-4 sm:p-5 space-y-3`} style={PRISM_CARD_STYLE}>
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-4 top-0 h-px opacity-80"
+                      style={PRISM_RIM_STYLE}
+                    />
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <h2 className="text-sm font-semibold">Corredor Occidente–Centro</h2>
                       <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-4 top-0 h-px opacity-80"
-                        style={PRISM_RIM_STYLE}
-                      />
-                      <div className="flex items-center justify-between flex-wrap gap-2">
-                        <h2 className="text-sm font-semibold">Corredor Occidente–Centro</h2>
-                        <div
-                          className="inline-flex items-center p-0.5 rounded-full bg-[var(--app-bg-overlay)]/85 backdrop-blur-md border border-[var(--app-border-strong)] gap-0.5"
-                          style={PRISM_PILL_CONTAINER_STYLE}
-                        >
-                          {(Object.keys(mapMetricConfig) as MapMetricKey[]).map((key) => (
-                            <button
-                              key={key}
-                              type="button"
-                              onClick={() => setMapMetric(key)}
-                              className={`h-6 px-2.5 rounded-full text-[11px] font-medium transition-all cursor-pointer ${
-                                mapMetric === key
-                                  ? 'text-white shadow-sm'
-                                  : 'text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)]'
-                              }`}
-                              style={
-                                mapMetric === key
-                                  ? { background: PRISM_GRADIENT, boxShadow: PRISM_GLOW_SHADOW }
-                                  : undefined
-                              }
-                            >
-                              {mapMetricConfig[key].label}
-                            </button>
-                          ))}
-                        </div>
+                        className="inline-flex items-center p-0.5 rounded-full bg-[var(--app-bg-overlay)]/85 backdrop-blur-md border border-[var(--app-border-strong)] gap-0.5"
+                        style={PRISM_PILL_CONTAINER_STYLE}
+                      >
+                        {(Object.keys(mapMetricConfig) as MapMetricKey[]).map((key) => (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => setMapMetric(key)}
+                            className={`h-6 px-2.5 rounded-full text-[11px] font-medium transition-all cursor-pointer ${
+                              mapMetric === key
+                                ? 'text-white shadow-sm'
+                                : 'text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)]'
+                            }`}
+                            style={
+                              mapMetric === key
+                                ? { background: PRISM_GRADIENT, boxShadow: PRISM_GLOW_SHADOW }
+                                : undefined
+                            }
+                          >
+                            {mapMetricConfig[key].label}
+                          </button>
+                        ))}
                       </div>
-
-                      <CubaMarketMap
-                        markets={study.markets}
-                        selectedMarketId={selectedMapMarketId}
-                        onSelectMarket={(id) => {
-                          setSelectedMapMarketId(id)
-                          setNav(`market:${id}`)
-                        }}
-                        mapMetric={mapMetric}
-                        metricConfig={activeMapMeta}
-                      />
                     </div>
 
-                    <BudgetDonut
-                      title="Anuncios activos"
-                      className="mx-auto lg:mx-0"
-                      formatValue={(n) => n.toLocaleString('en-US')}
-                      cats={marketsByRank.map((m, idx) => ({
-                        name: m.name,
-                        amount: m.activeListings,
-                        hue: ['#3d7bff', '#c86ff0', '#ffb224', '#34c759', '#38bdf8'][idx % 5]
-                      }))}
+                    <CubaMarketMap
+                      markets={study.markets}
+                      selectedMarketId={selectedMapMarketId}
+                      onSelectMarket={(id) => {
+                        setSelectedMapMarketId(id)
+                        setNav(`market:${id}`)
+                      }}
+                      mapMetric={mapMetric}
+                      metricConfig={activeMapMeta}
                     />
                   </section>
 
-                  {/* Real Recharts: Revenue + Seasonality side by side */}
-                  <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    <div className={`${CLEAN_CARD_CLASS} p-4 sm:p-5 space-y-3`} style={PRISM_CARD_STYLE}>
+                  {/* Revenue BarChart + Active Listings 3D Donut */}
+                  <section className="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-4 items-stretch">
+                    <div className={`${CLEAN_CARD_CLASS} p-4 sm:p-5 flex flex-col justify-between gap-3 min-w-0`} style={PRISM_CARD_STYLE}>
                       <div
                         aria-hidden="true"
                         className="pointer-events-none absolute inset-x-4 top-0 h-px opacity-75"
@@ -1032,7 +1019,20 @@ export function AirbnbMarketPage({
                       </div>
                     </div>
 
-                    <div className={`${CLEAN_CARD_CLASS} p-4 sm:p-5 space-y-3`} style={PRISM_CARD_STYLE}>
+                    <BudgetDonut
+                      title="Anuncios activos"
+                      className="mx-auto lg:mx-0"
+                      formatValue={(n) => n.toLocaleString('en-US')}
+                      cats={marketsByRank.map((m, idx) => ({
+                        name: m.name,
+                        amount: m.activeListings,
+                        hue: ['#3d7bff', '#c86ff0', '#ffb224', '#34c759', '#38bdf8'][idx % 5]
+                      }))}
+                    />
+                  </section>
+
+                  {/* Seasonality AreaChart (full width) */}
+                  <section className={`${CLEAN_CARD_CLASS} p-4 sm:p-5 space-y-3`} style={PRISM_CARD_STYLE}>
                       <div
                         aria-hidden="true"
                         className="pointer-events-none absolute inset-x-4 top-0 h-px opacity-75"
@@ -1084,7 +1084,6 @@ export function AirbnbMarketPage({
                           </AreaChart>
                         </ResponsiveContainer>
                       </div>
-                    </div>
                   </section>
                 </>
               ) : (
