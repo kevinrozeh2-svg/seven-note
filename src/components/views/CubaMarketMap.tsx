@@ -42,7 +42,7 @@ export function CubaMarketMap({
 
   const getProvinceFill = (marketId: string | null) => {
     const m = marketById(marketId)
-    if (!m) return '#181c26'
+    if (!m) return '#222224'
     const ratio = metricConfig.getVal(m) / (metricConfig.max || 1)
     if (ratio <= 0.15) return metricConfig.palette[0]
     if (ratio <= 0.45) return metricConfig.palette[1]
@@ -51,7 +51,7 @@ export function CubaMarketMap({
   }
 
   return (
-    <div className="relative w-full rounded-lg overflow-hidden border border-white/[0.08] bg-[#07090e]">
+    <div className="relative w-full rounded-xl overflow-hidden border border-[var(--app-border-strong)] bg-[var(--app-bg-tertiary)]">
       <svg
         viewBox="-22 -48 476 238"
         className="w-full h-auto block select-none"
@@ -60,16 +60,16 @@ export function CubaMarketMap({
       >
         <defs>
           <radialGradient id="cuba-corridor-ocean" cx="46%" cy="48%" r="65%">
-            <stop offset="0%" stopColor="#131826" stopOpacity="1" />
-            <stop offset="100%" stopColor="#07090e" stopOpacity="1" />
+            <stop offset="0%" stopColor="#1c1c1e" stopOpacity="1" />
+            <stop offset="100%" stopColor="#121213" stopOpacity="1" />
           </radialGradient>
 
           <filter id="corridor-shadow" x="-8%" y="-12%" width="116%" height="128%">
-            <feDropShadow dx="0" dy="3" stdDeviation="3.5" floodColor="#000000" floodOpacity="0.72" />
+            <feDropShadow dx="0" dy="3" stdDeviation="3" floodColor="#000000" floodOpacity="0.55" />
           </filter>
 
           <filter id="corridor-pin-glow" x="-60%" y="-60%" width="220%" height="220%">
-            <feGaussianBlur stdDeviation="2.2" result="blur" />
+            <feGaussianBlur stdDeviation="2" result="blur" />
             <feMerge>
               <feMergeNode in="blur" />
               <feMergeNode in="SourceGraphic" />
@@ -207,8 +207,8 @@ export function CubaMarketMap({
                 width={pillW}
                 height={pillH}
                 rx="4"
-                fill={isSel ? '#1c1532' : '#0f121a'}
-                stroke={isSel ? '#8b5cf6' : 'rgba(255,255,255,0.18)'}
+                fill={isSel ? '#231a38' : '#18181a'}
+                stroke={isSel ? '#8b5cf6' : 'rgba(255,255,255,0.14)'}
                 strokeWidth={isSel ? 1 : 0.7}
               />
               <text
