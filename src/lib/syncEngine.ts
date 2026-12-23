@@ -738,6 +738,7 @@ class SyncEngine {
               user_id: isExternalAuthored ? null : (isValidUuid(w.userId) ? w.userId : authUserId),
               metadata: {
                 tags: w.tags || [],
+                isImportant: Boolean(w.isImportant),
                 documentMode: w.documentMode,
                 isJournal: w.isJournal,
                 journalDate: w.journalDate,
@@ -1404,6 +1405,7 @@ class SyncEngine {
               createdAt: this.clampTimestamp(rw.created_at, nowServer),
               updatedAt: remoteUpdated,
               isFavorite: rw.is_favorite,
+              isImportant: Boolean(meta.isImportant),
               isDeleted: Boolean(rw.is_deleted),
               syncStatus: 'synced',
               isPrivate: Boolean(rw.is_private),
@@ -2152,6 +2154,7 @@ class SyncEngine {
         createdAt: this.clampTimestamp(Number(rw.created_at) || Date.now(), nowServer),
         updatedAt: this.clampTimestamp(Number(rw.updated_at) || Date.now(), nowServer),
         isFavorite: Boolean(rw.is_favorite),
+        isImportant: Boolean(meta.isImportant),
         isDeleted: Boolean(rw.is_deleted),
         syncStatus: 'synced',
         isPrivate: Boolean(rw.is_private),

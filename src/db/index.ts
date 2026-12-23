@@ -208,6 +208,7 @@ export interface WorkspaceItem {
   createdAt: number
   updatedAt: number
   isFavorite: boolean
+  isImportant?: boolean
   isDeleted: boolean
   syncStatus: SyncStatus
   sortOrder?: number

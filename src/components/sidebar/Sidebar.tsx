@@ -37,6 +37,7 @@ import {
   Folders,
   Shield,
   SlidersHorizontal,
+  Flag,
   X
 } from '@phosphor-icons/react'
 import {
@@ -812,6 +813,23 @@ export function Sidebar({
       if (canSync) syncEngine.scheduleSync(500)
     } catch (err) {
       console.error('Error toggling favorite', err)
+    }
+  }
+
+  // Toggle super important label
+  const handleToggleImportant = async (e: React.MouseEvent, ws: WorkspaceItem) => {
+    e.stopPropagation()
+    try {
+      const nextImportant = !ws.isImportant
+      const canSync = canUserEditWorkspace(ws, activeMember, authUser?.id)
+      await db.workspaces.update(ws.id, {
+        isImportant: nextImportant,
+        ...(canSync ? { updatedAt: Date.now(), syncStatus: 'pending' as const } : { syncStatus: ws.syncStatus || 'synced' })
+      })
+      if (canSync) syncEngine.scheduleSync(500)
+      toast.success(nextImportant ? 'Marcado como super importante' : 'Etiqueta de importante quitada')
+    } catch (err) {
+      console.error('Error toggling important label', err)
     }
   }
 
@@ -2377,12 +2395,15 @@ export function Sidebar({
             })
           }}
           data-active={isActive ? 'true' : undefined}
+          data-important={doc.isImportant ? 'true' : undefined}
           data-dragging={isBeingDragged ? 'true' : undefined}
           className={`sn-tree-row sn-doc-row group relative flex items-center justify-between px-2.5 py-1.5 rounded-xl cursor-grab active:cursor-grabbing select-none ${
             isBeingDragged
               ? 'opacity-40 bg-black/[0.04] dark:bg-white/[0.04] scale-[0.98]'
               : isActive
               ? 'bg-white dark:bg-[#202024] text-neutral-900 dark:text-neutral-100 font-semibold shadow-xs border border-black/[0.04] dark:border-white/[0.06]'
+              : doc.isImportant
+              ? 'bg-rose-500/[0.06] dark:bg-rose-500/[0.08] text-neutral-800 dark:text-neutral-100 hover:bg-rose-500/[0.11] dark:hover:bg-rose-500/[0.14] font-medium'
               : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 hover:bg-black/[0.045] dark:hover:bg-white/[0.06] font-medium'
           }`}
         >
@@ -2413,6 +2434,15 @@ export function Sidebar({
             <span className="truncate flex-1 text-[13px] select-none pointer-events-none">
               {renderWithAppleEmoji(doc.title || 'Untitled')}
             </span>
+            {doc.isImportant && (
+              <span
+                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase tracking-wider bg-rose-500/15 text-rose-600 dark:text-rose-300 border border-rose-500/30 shrink-0 select-none ml-1"
+                title="Archivo super importante"
+              >
+                <Flag size={9} weight="fill" className="shrink-0" aria-hidden="true" />
+                Importante
+              </span>
+            )}
             {isItemUnread(doc, 'workspace', activeMember, authUser?.id) && (
               <NewBadge className="ml-1.5" />
             )}
@@ -2421,6 +2451,18 @@ export function Sidebar({
             className="sn-row-actions flex items-center gap-0.5 shrink-0"
             onMouseDown={(e) => e.stopPropagation()}
           >
+            <button
+              onClick={(e) => handleToggleImportant(e, doc)}
+              className={`sn-row-action-btn p-1 rounded-md cursor-pointer ${
+                doc.isImportant
+                  ? 'text-rose-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10'
+                  : 'text-neutral-400 hover:text-rose-500 hover:bg-black/[0.06] dark:hover:bg-white/[0.08]'
+              }`}
+              title={doc.isImportant ? 'Quitar etiqueta importante' : 'Marcar como super importante'}
+              aria-label={doc.isImportant ? 'Quitar etiqueta importante' : 'Marcar como super importante'}
+            >
+              <Flag size={13} weight={doc.isImportant ? 'fill' : 'regular'} />
+            </button>
             <button
               onClick={(e) => {
                 e.stopPropagation()
@@ -2476,12 +2518,15 @@ export function Sidebar({
                     })
                   }}
                   data-active={isSubActive ? 'true' : undefined}
+                  data-important={sub.isImportant ? 'true' : undefined}
                   data-dragging={isSubBeingDragged ? 'true' : undefined}
                   className={`sn-tree-row sn-doc-row group relative flex items-center justify-between px-2.5 py-1 rounded-xl cursor-grab active:cursor-grabbing select-none ${
                     isSubBeingDragged
                       ? 'opacity-40 bg-black/[0.04] dark:bg-white/[0.04] scale-[0.98]'
                       : isSubActive
                       ? 'bg-white dark:bg-[#202024] text-neutral-900 dark:text-neutral-100 font-semibold shadow-xs border border-black/[0.04] dark:border-white/[0.06]'
+                      : sub.isImportant
+                      ? 'bg-rose-500/[0.06] dark:bg-rose-500/[0.08] text-neutral-800 dark:text-neutral-100 hover:bg-rose-500/[0.11] dark:hover:bg-rose-500/[0.14] font-medium'
                       : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 hover:bg-black/[0.045] dark:hover:bg-white/[0.06] font-medium'
                   }`}
                 >
@@ -2512,6 +2557,15 @@ export function Sidebar({
                     <span className="truncate flex-1 select-none pointer-events-none">
                       {renderWithAppleEmoji(sub.title || 'Untitled')}
                     </span>
+                    {sub.isImportant && (
+                      <span
+                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase tracking-wider bg-rose-500/15 text-rose-600 dark:text-rose-300 border border-rose-500/30 shrink-0 select-none ml-1"
+                        title="Archivo super importante"
+                      >
+                        <Flag size={9} weight="fill" className="shrink-0" aria-hidden="true" />
+                        Importante
+                      </span>
+                    )}
                     {isItemUnread(sub, 'workspace', activeMember, authUser?.id) && (
                       <NewBadge className="ml-1.5" />
                     )}
@@ -2520,6 +2574,18 @@ export function Sidebar({
                     className="sn-row-actions flex items-center gap-0.5 shrink-0"
                     onMouseDown={(e) => e.stopPropagation()}
                   >
+                    <button
+                      onClick={(e) => handleToggleImportant(e, sub)}
+                      className={`sn-row-action-btn p-1 rounded-md cursor-pointer ${
+                        sub.isImportant
+                          ? 'text-rose-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10'
+                          : 'text-neutral-400 hover:text-rose-500 hover:bg-black/[0.06] dark:hover:bg-white/[0.08]'
+                      }`}
+                      title={sub.isImportant ? 'Quitar etiqueta importante' : 'Marcar como super importante'}
+                      aria-label={sub.isImportant ? 'Quitar etiqueta importante' : 'Marcar como super importante'}
+                    >
+                      <Flag size={13} weight={sub.isImportant ? 'fill' : 'regular'} />
+                    </button>
                     <button
                       onClick={(e) => {
                         e.stopPropagation()
@@ -2556,6 +2622,11 @@ export function Sidebar({
       .sort(sortByOrder)
     const childFolders = sortFolders(allFolders.filter((f) => getParentFolderPath(f) === folderPath))
     const isFolderOpen = folderOpenMap[folderPath] !== false
+    const hasImportantDescendant = teamDocs.some((d) => {
+      if (!d.isImportant) return false
+      const normalized = normalizeFolderPath(d.folder)
+      return normalized === folderPath || Boolean(normalized && normalized.startsWith(`${folderPath}/`))
+    })
     const isFolderTarget =
       (dropTarget?.type === 'folderHeader' ||
         (dropTarget?.type === 'folder' && dropTarget?.position === 'inside')) &&
@@ -2632,6 +2703,14 @@ export function Sidebar({
               open={isFolderOpen}
             />
             <span className="truncate text-[13px] font-medium text-neutral-800 dark:text-neutral-200 group-hover:text-neutral-950 dark:group-hover:text-white transition-colors select-none pointer-events-none">{leafName}</span>
+            {hasImportantDescendant && !isFolderOpen && (
+              <span
+                className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-rose-500/15 text-rose-600 dark:text-rose-300 border border-rose-500/30 shrink-0 ml-1"
+                title="Contiene archivos super importantes"
+              >
+                <Flag size={9} weight="fill" aria-hidden="true" />
+              </span>
+            )}
             {folderDocs.some((d) => isItemUnread(d, 'workspace', activeMember, authUser?.id)) && !isFolderOpen && (
               <NewBadge className="ml-1" />
             )}
@@ -3436,6 +3515,15 @@ export function Sidebar({
                             />
                           </span>
                           <span className="truncate flex-1">{renderWithAppleEmoji(fav.title || 'Untitled')}</span>
+                          {fav.isImportant && (
+                            <span
+                              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase tracking-wider bg-rose-500/15 text-rose-600 dark:text-rose-300 border border-rose-500/30 shrink-0 select-none ml-1"
+                              title="Archivo super importante"
+                            >
+                              <Flag size={9} weight="fill" className="shrink-0" aria-hidden="true" />
+                              Importante
+                            </span>
+                          )}
                           {isItemUnread(fav, 'workspace', activeMember, authUser?.id) && (
                             <NewBadge className="ml-1.5" />
                           )}
@@ -4099,6 +4187,29 @@ export function Sidebar({
                 <Star size={15} />
                 <span>Marcar favorito</span>
               </button>
+
+              {(() => {
+                const doc = workspaces.find((w) => w.id === activeItemMenu.id)
+                const isImp = Boolean(doc?.isImportant)
+                return (
+                  <button
+                    onClick={() => {
+                      if (doc) {
+                        handleToggleImportant({ stopPropagation: () => {} } as any, doc)
+                      }
+                      setActiveItemMenu(null)
+                    }}
+                    className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-left transition cursor-pointer ${
+                      isImp
+                        ? 'bg-rose-500/15 text-rose-400 hover:bg-rose-500/25'
+                        : 'hover:bg-white/10'
+                    }`}
+                  >
+                    <Flag size={15} weight={isImp ? 'fill' : 'regular'} className={isImp ? 'text-rose-400' : ''} />
+                    <span>{isImp ? 'Quitar importante' : 'Marcar super importante'}</span>
+                  </button>
+                )
+              })()}
 
               {(() => {
                 const targetDoc = workspaces.find((w) => w.id === activeItemMenu.id)
