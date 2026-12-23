@@ -3128,7 +3128,8 @@ html.dark .sn-sel-menu-item-active {
   }
 
   .sn-folder-row:hover .sn-folder-count,
-  .sn-folder-row:focus-within .sn-folder-count {
+  .sn-folder-row:focus-within .sn-folder-count,
+  .sn-folder-row[data-selected="true"] .sn-folder-count {
     opacity: 0;
     transform: translate3d(-5px, 0, 0);
   }
@@ -3140,7 +3141,9 @@ html.dark .sn-sel-menu-item-active {
   }
 
   .sn-tree-row:hover .sn-row-actions,
-  .sn-tree-row:focus-within .sn-row-actions {
+  .sn-tree-row:focus-within .sn-row-actions,
+  .sn-tree-row[data-active="true"] .sn-row-actions,
+  .sn-tree-row[data-selected="true"] .sn-row-actions {
     opacity: 1;
     transform: translate3d(0, 0, 0);
     pointer-events: auto;

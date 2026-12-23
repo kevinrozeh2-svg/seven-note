@@ -735,6 +735,51 @@ export function Sidebar({
     [currentSpace.id, folderColors, visibleSpaces, activeMember, authUser?.id]
   )
 
+  const [selectedFolderPath, setSelectedFolderPath] = useState<string | null>(null)
+  const [importantFoldersMap, setImportantFoldersMap] = useState<Record<string, boolean>>(() => {
+    try {
+      const saved = localStorage.getItem(`seven_note_important_folders_${currentSpace.id}`)
+      return saved ? JSON.parse(saved) : {}
+    } catch {
+      return {}
+    }
+  })
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(`seven_note_important_folders_${currentSpace.id}`)
+      setImportantFoldersMap(saved ? JSON.parse(saved) : {})
+    } catch {
+      setImportantFoldersMap({})
+    }
+    setSelectedFolderPath(null)
+  }, [currentSpace.id])
+
+  const handleToggleImportantFolder = useCallback(
+    (e: React.MouseEvent, folderPath: string) => {
+      e.stopPropagation()
+      const normalized = normalizeFolderPath(folderPath) || folderPath
+      setImportantFoldersMap((prev) => {
+        const nextVal = !prev[normalized]
+        const next = { ...prev }
+        if (nextVal) {
+          next[normalized] = true
+        } else {
+          delete next[normalized]
+        }
+        try {
+          localStorage.setItem(`seven_note_important_folders_${currentSpace.id}`, JSON.stringify(next))
+        } catch (err) {
+          console.warn('Error saving important folders', err)
+        }
+        toast.success(nextVal ? 'Carpeta marcada como importante' : 'Etiqueta de carpeta quitada')
+        return next
+      })
+    },
+    [currentSpace.id]
+  )
+
+
 
   // Create new page inside current workspace (can be private for activeMember or team document)
   const handleCreateWorkspace = async (
@@ -2622,6 +2667,8 @@ export function Sidebar({
       .sort(sortByOrder)
     const childFolders = sortFolders(allFolders.filter((f) => getParentFolderPath(f) === folderPath))
     const isFolderOpen = folderOpenMap[folderPath] !== false
+    const isFolderImportant = Boolean(importantFoldersMap[folderPath])
+    const isFolderSelected = selectedFolderPath === folderPath
     const hasImportantDescendant = teamDocs.some((d) => {
       if (!d.isImportant) return false
       const normalized = normalizeFolderPath(d.folder)
@@ -2655,11 +2702,13 @@ export function Sidebar({
           onDrop={(e) => handleFolderHeaderDrop(e, folderPath)}
           onClick={() => {
             if (hasJustDraggedRef.current) return
+            setSelectedFolderPath(folderPath)
             toggleFolder(folderPath)
           }}
           onContextMenu={(e) => {
             e.preventDefault()
             e.stopPropagation()
+            setSelectedFolderPath(folderPath)
             setActiveItemMenu({
               type: 'folder',
               path: folderPath,
@@ -2669,9 +2718,15 @@ export function Sidebar({
             })
           }}
           aria-expanded={isFolderOpen}
+          data-selected={isFolderSelected ? 'true' : undefined}
+          data-important={isFolderImportant ? 'true' : undefined}
           data-dragging={isBeingDraggedFolder ? 'true' : undefined}
           style={{ paddingLeft: `${10 + level * 14}px` }}
-          className={`sn-tree-row sn-folder-row group relative flex items-center justify-between pr-2.5 py-1.5 rounded-[10px] cursor-grab active:cursor-grabbing hover:bg-black/[0.05] dark:hover:bg-white/[0.065] text-neutral-600 dark:text-neutral-400 font-medium select-none ${
+          className={`sn-tree-row sn-folder-row group relative flex items-center justify-between pr-2.5 py-1.5 rounded-[10px] cursor-grab active:cursor-grabbing ${
+            isFolderImportant
+              ? 'bg-rose-500/[0.06] dark:bg-rose-500/[0.08] hover:bg-rose-500/[0.11] dark:hover:bg-rose-500/[0.14]'
+              : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.065]'
+          } text-neutral-600 dark:text-neutral-400 font-medium select-none ${
             isBeingDraggedFolder ? 'opacity-40 bg-black/[0.04] dark:bg-white/[0.04]' : ''
           } ${
             isFolderTarget
@@ -2703,13 +2758,23 @@ export function Sidebar({
               open={isFolderOpen}
             />
             <span className="truncate text-[13px] font-medium text-neutral-800 dark:text-neutral-200 group-hover:text-neutral-950 dark:group-hover:text-white transition-colors select-none pointer-events-none">{leafName}</span>
-            {hasImportantDescendant && !isFolderOpen && (
+            {isFolderImportant ? (
               <span
-                className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-rose-500/15 text-rose-600 dark:text-rose-300 border border-rose-500/30 shrink-0 ml-1"
-                title="Contiene archivos super importantes"
+                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase tracking-wider bg-rose-500/15 text-rose-600 dark:text-rose-300 border border-rose-500/30 shrink-0 select-none ml-1"
+                title="Carpeta importante"
               >
-                <Flag size={9} weight="fill" aria-hidden="true" />
+                <Flag size={9} weight="fill" className="shrink-0" aria-hidden="true" />
+                Importante
               </span>
+            ) : (
+              hasImportantDescendant && !isFolderOpen && (
+                <span
+                  className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-rose-500/15 text-rose-600 dark:text-rose-300 border border-rose-500/30 shrink-0 ml-1"
+                  title="Contiene archivos super importantes"
+                >
+                  <Flag size={9} weight="fill" aria-hidden="true" />
+                </span>
+              )
             )}
             {folderDocs.some((d) => isItemUnread(d, 'workspace', activeMember, authUser?.id)) && !isFolderOpen && (
               <NewBadge className="ml-1" />
@@ -2728,6 +2793,18 @@ export function Sidebar({
               {folderDocs.length}
             </span>
             <div className="sn-row-actions flex items-center gap-0.5">
+              <button
+                onClick={(e) => handleToggleImportantFolder(e, folderPath)}
+                className={`sn-row-action-btn p-1 rounded-md cursor-pointer ${
+                  isFolderImportant
+                    ? 'text-rose-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10'
+                    : 'text-neutral-400 hover:text-rose-500 hover:bg-black/[0.06] dark:hover:bg-white/[0.08]'
+                }`}
+                title={isFolderImportant ? 'Quitar etiqueta importante' : 'Marcar carpeta como importante'}
+                aria-label={isFolderImportant ? 'Quitar etiqueta importante' : 'Marcar carpeta como importante'}
+              >
+                <Flag size={12} weight={isFolderImportant ? 'fill' : 'regular'} />
+              </button>
               <button
                 onClick={(e) => {
                   e.stopPropagation()
@@ -4060,6 +4137,27 @@ export function Sidebar({
                 <Kanban size={15} />
                 <span>Nuevo lienzo</span>
               </button>
+
+              {activeItemMenu.path && (() => {
+                const path = normalizeFolderPath(activeItemMenu.path) || activeItemMenu.path
+                const isImp = Boolean(importantFoldersMap[path])
+                return (
+                  <button
+                    onClick={() => {
+                      handleToggleImportantFolder({ stopPropagation: () => {} } as any, path)
+                      setActiveItemMenu(null)
+                    }}
+                    className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-left transition cursor-pointer ${
+                      isImp
+                        ? 'bg-rose-500/15 text-rose-400 hover:bg-rose-500/25'
+                        : 'hover:bg-white/10'
+                    }`}
+                  >
+                    <Flag size={15} weight={isImp ? 'fill' : 'regular'} className={isImp ? 'text-rose-400' : ''} />
+                    <span>{isImp ? 'Quitar importante' : 'Marcar carpeta importante'}</span>
+                  </button>
+                )
+              })()}
 
               <div className="h-px bg-white/[0.06] my-1" />
 
