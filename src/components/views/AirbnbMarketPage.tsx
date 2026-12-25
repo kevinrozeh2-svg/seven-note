@@ -44,10 +44,19 @@ import {
   Sparkle,
   MapPin,
   ChartBar,
+  ChartLineUp,
   Briefcase,
   ArrowUpRight
 } from '@phosphor-icons/react'
 import { CubaMarketMap, type MapMetricKey, type MapMetricConfig } from './CubaMarketMap'
+import { OneiTourismSection } from './OneiTourismSection'
+import {
+  loadOneiTamiTurData,
+  syncPullOneiTamiTurData,
+  subscribeOneiTamiTurData,
+  triggerRemoteOneiSync,
+  type OneiTamiTurData
+} from '../../lib/oneiTamiTur'
 import {
   loadAirbnbMarketStudy,
   saveAirbnbMarketStudy,
@@ -83,6 +92,7 @@ type NavTarget =
   | 'compare'
   | 'listings'
   | 'plan'
+  | 'onei'
   | `market:${string}`
 
 const TEXT_COLLATOR = new Intl.Collator('es', { numeric: true, sensitivity: 'base' })
@@ -296,6 +306,8 @@ export function AirbnbMarketPage({
   wallpaperHandledByShell = false
 }: AirbnbMarketPageProps) {
   const [study, setStudy] = useState<AirbnbMarketStudy>(() => loadAirbnbMarketStudy())
+  const [oneiData, setOneiData] = useState<OneiTamiTurData>(() => loadOneiTamiTurData())
+  const [oneiSyncing, setOneiSyncing] = useState(false)
   const [wallpaperPrefs, setWallpaperPrefs] = useState<HomeWallpaperPrefs>(() =>
     loadHomeWallpaperPrefs()
   )
@@ -350,6 +362,36 @@ export function AirbnbMarketPage({
       unsub()
     }
   }, [study.id])
+
+  useEffect(() => {
+    let mounted = true
+    syncPullOneiTamiTurData().then((remote) => {
+      if (mounted && remote) setOneiData(remote)
+    })
+    const unsub = subscribeOneiTamiTurData((updated) => {
+      if (mounted) setOneiData(updated)
+    })
+    return () => {
+      mounted = false
+      unsub()
+    }
+  }, [])
+
+  const handleSyncOnei = async () => {
+    if (oneiSyncing) return
+    setOneiSyncing(true)
+    try {
+      const res = await triggerRemoteOneiSync(currentMember?.name || 'Equipo')
+      if (res.ok && res.data) {
+        setOneiData(res.data)
+        toast.success(`ONEI TAMI TUR actualizado (${res.data.periodLabel})`)
+      } else {
+        toast.error(res.error || 'No se pudo sincronizar con ONEI')
+      }
+    } finally {
+      setOneiSyncing(false)
+    }
+  }
 
   const persistStudy = async (next: AirbnbMarketStudy, toastMessage?: string) => {
     const stamped: AirbnbMarketStudy = {
@@ -706,6 +748,14 @@ export function AirbnbMarketPage({
                   </span>
                   <span className="text-[11px] tabular-nums text-[var(--app-text-muted)]">{totalLeads}</span>
                 </button>
+                <button type="button" onClick={() => setNav('onei')} className={navItemClass(nav === 'onei')}>
+                  {renderActiveBar(nav === 'onei')}
+                  <span className="inline-flex items-center gap-2.5 truncate">
+                    <ChartLineUp size={15} className={nav === 'onei' ? 'text-[var(--app-text-primary)]' : 'text-[var(--app-text-muted)]'} />
+                    <span className="truncate">ONEI · TAMI TUR</span>
+                  </span>
+                  <span className="text-[10.5px] tabular-nums text-[var(--app-text-muted)]">{oneiData.edition}</span>
+                </button>
               </nav>
             )}
           </div>
@@ -722,7 +772,8 @@ export function AirbnbMarketPage({
             ['submarkets', 'Submercados'],
             ['compare', 'Comparar'],
             ['listings', 'Líderes'],
-            ['plan', 'Plan']
+            ['plan', 'Plan'],
+            ['onei', 'ONEI']
           ] as [NavTarget, string][]
         ).map(([target, label]) => (
           <button
@@ -2593,6 +2644,17 @@ export function AirbnbMarketPage({
                 </section>
               )}
             </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* VIEW: ONEI · TAMI TUR (DATOS OFICIALES DE TURISMO CUBA)        */}
+          {/* ============================================================== */}
+          {nav === 'onei' && (
+            <OneiTourismSection
+              data={oneiData}
+              syncing={oneiSyncing}
+              onSync={handleSyncOnei}
+            />
           )}
         </div>
       </main>

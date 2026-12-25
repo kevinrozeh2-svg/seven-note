@@ -3,6 +3,10 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { z } from 'zod'
+import {
+  fetchAndExtractOneiTamiTur,
+  ONEI_STUDY_ID,
+} from './_lib/oneiTamiTurExtractor.js'
 
 const SERVER_NAME = 'seven-note-brain'
 const SERVER_VERSION = '1.0.0'
@@ -3534,27 +3538,296 @@ Las campañas en Seven Note son documentos estratégicos públicos para todo el 
     }
   )
 
+  // ==========================================================================
+  // ONEI TAMI TUR — DATOS OFICIALES DE TURISMO CUBA (public.airbnb_market_studies)
+  // ==========================================================================
+  async function fetchOneiData(): Promise<{ data: any | null; error?: string }> {
+    const { data, error } = await supabase
+      .from('airbnb_market_studies')
+      .select('id, payload, updated_at')
+      .eq('id', ONEI_STUDY_ID)
+      .maybeSingle()
+    if (error) return { data: null, error: error.message }
+    if (!data?.payload) {
+      return {
+        data: null,
+        error:
+          "No hay datos de ONEI TAMI TUR guardados aún. Ejecuta sync_onei_tami_tur para descargar la última edición oficial desde www.onei.gob.cu/tableros/tami-tur/.",
+      }
+    }
+    return { data: data.payload }
+  }
+
+  async function saveOneiData(payload: any): Promise<string | null> {
+    const now = Date.now()
+    const stamped = {
+      ...payload,
+      id: ONEI_STUDY_ID,
+      syncedAt: payload.syncedAt || now,
+      syncedBy: payload.syncedBy || 'AI Bot (MCP)',
+    }
+    const { error } = await supabase.from('airbnb_market_studies').upsert(
+      {
+        id: ONEI_STUDY_ID,
+        payload: stamped,
+        updated_at: new Date(now).toISOString(),
+      },
+      { onConflict: 'id' }
+    )
+    return error ? error.message : null
+  }
+
+  server.tool(
+    'sync_onei_tami_tur',
+    'Descarga y extrae automáticamente la última edición oficial del tablero ONEI TAMI TUR (https://www.onei.gob.cu/tableros/tami-tur/), actualiza todos los indicadores, países, series mensuales, demografía e ingresos en Supabase y refleja los cambios en tiempo real en el apartado ONEI · TAMI TUR dentro de Mercado Airbnb.',
+    {
+      synced_by: z
+        .string()
+        .optional()
+        .describe('Nombre del bot o agente que realiza la actualización (ej. "Juana (Bot)").'),
+      bot_insights: z
+        .array(z.string())
+        .optional()
+        .describe(
+          'Opcional: reemplaza las notas de análisis estratégico del bot vinculando los datos ONEI con el mercado Airbnb Cuba. Si se omite, se conservan las notas actuales.'
+        ),
+    },
+    async ({ synced_by, bot_insights }) => {
+      try {
+        const existing = await fetchOneiData()
+        const existingInsights =
+          bot_insights && bot_insights.length > 0
+            ? bot_insights
+            : Array.isArray(existing.data?.botInsights)
+              ? existing.data.botInsights
+              : undefined
+
+        const extracted = await fetchAndExtractOneiTamiTur({
+          syncedBy: synced_by?.trim() || 'AI Bot (MCP)',
+          existingBotInsights: existingInsights,
+        })
+
+        const saveErr = await saveOneiData(extracted)
+        if (saveErr) {
+          return {
+            content: [{ type: 'text', text: `Error guardando datos ONEI TAMI TUR: ${saveErr}` }],
+            isError: true,
+          }
+        }
+
+        return {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify(
+                {
+                  ok: true,
+                  edition: extracted.edition,
+                  periodLabel: extracted.periodLabel,
+                  generatedDate: extracted.generatedDate,
+                  embedUrl: extracted.embedUrl,
+                  previousEdition: existing.data?.edition || null,
+                  kpis: extracted.kpis,
+                  topMarkets: extracted.selectedMarkets.slice(0, 8),
+                  totalCountries: extracted.allCountries.length,
+                  syncedAt: extracted.syncedAt,
+                  syncedBy: extracted.syncedBy,
+                },
+                null,
+                2
+              ),
+            },
+          ],
+        }
+      } catch (err: any) {
+        return {
+          content: [
+            {
+              type: 'text',
+              text: `Error sincronizando ONEI TAMI TUR: ${err?.message || String(err)}`,
+            },
+          ],
+          isError: true,
+        }
+      }
+    }
+  )
+
+  server.tool(
+    'get_onei_tami_tur',
+    'Lee los datos oficiales de ONEI TAMI TUR almacenados en el apartado ONEI de Mercado Airbnb. Permite filtrar por sección para ahorrar tokens.',
+    {
+      section: z
+        .enum([
+          'overview',
+          'monthly',
+          'countries',
+          'regions',
+          'demographics',
+          'revenues',
+          'all',
+        ])
+        .optional()
+        .describe('Sección a leer (por defecto "overview").'),
+    },
+    async ({ section }) => {
+      const { data, error } = await fetchOneiData()
+      if (error || !data) {
+        return {
+          content: [{ type: 'text', text: error || 'Datos ONEI no encontrados.' }],
+          isError: true,
+        }
+      }
+
+      const sec = section || 'overview'
+      let out: any = data
+      if (sec === 'overview') {
+        out = {
+          edition: data.edition,
+          periodLabel: data.periodLabel,
+          generatedDate: data.generatedDate,
+          sourceUrl: data.sourceUrl,
+          embedUrl: data.embedUrl,
+          prevYearLabel: data.prevYearLabel,
+          currYearLabel: data.currYearLabel,
+          form1394Notice: data.form1394Notice,
+          kpis: data.kpis,
+          annualSeries: data.annualSeries,
+          selectedMarkets: data.selectedMarkets,
+          botInsights: data.botInsights,
+          syncedAt: data.syncedAt,
+          syncedBy: data.syncedBy,
+        }
+      } else if (sec === 'monthly') {
+        out = {
+          edition: data.edition,
+          monthlyYears: data.monthlyYears,
+          monthlyVisitors: data.monthlyVisitors,
+          monthlyTotals: data.monthlyTotals,
+          annualSeries: data.annualSeries,
+        }
+      } else if (sec === 'countries') {
+        out = {
+          edition: data.edition,
+          selectedMarkets: data.selectedMarkets,
+          cubanCommunityByEmbarkation: data.cubanCommunityByEmbarkation,
+          totalCountries: Array.isArray(data.allCountries) ? data.allCountries.length : 0,
+          allCountries: data.allCountries,
+        }
+      } else if (sec === 'regions') {
+        out = {
+          edition: data.edition,
+          regions: data.regions,
+        }
+      } else if (sec === 'demographics') {
+        out = {
+          edition: data.edition,
+          demographics: data.demographics,
+          travelPurposes: data.travelPurposes,
+          residentDepartures: data.residentDepartures,
+        }
+      } else if (sec === 'revenues') {
+        out = {
+          edition: data.edition,
+          form1394Notice: data.form1394Notice,
+          internationalIndicators: data.internationalIndicators,
+          nationalIndicators: data.nationalIndicators,
+          totalRevenueBreakdown: data.totalRevenueBreakdown,
+          nationalRevenueBreakdown: data.nationalRevenueBreakdown,
+        }
+      }
+
+      return { content: [{ type: 'text', text: JSON.stringify(out, null, 2) }] }
+    }
+  )
+
+  server.tool(
+    'update_onei_tami_tur',
+    'Actualiza las notas de análisis del bot (bot_insights) o parcha manualmente campos del apartado ONEI · TAMI TUR en Mercado Airbnb.',
+    {
+      bot_insights: z
+        .array(z.string())
+        .optional()
+        .describe('Lista de párrafos de análisis estratégico del bot sobre los datos ONEI.'),
+      add_insight: z
+        .string()
+        .optional()
+        .describe('Añade una nueva nota/insight del bot al principio de la lista.'),
+      synced_by: z.string().optional().describe('Quién actualiza (ej. "Juana (Bot)").'),
+    },
+    async ({ bot_insights, add_insight, synced_by }) => {
+      const { data, error } = await fetchOneiData()
+      if (error || !data) {
+        return {
+          content: [{ type: 'text', text: error || 'Datos ONEI no encontrados.' }],
+          isError: true,
+        }
+      }
+
+      let nextInsights = Array.isArray(data.botInsights) ? [...data.botInsights] : []
+      if (bot_insights !== undefined) {
+        nextInsights = bot_insights
+      }
+      if (add_insight?.trim()) {
+        nextInsights = [add_insight.trim(), ...nextInsights]
+      }
+
+      const saveErr = await saveOneiData({
+        ...data,
+        botInsights: nextInsights,
+        syncedAt: Date.now(),
+        syncedBy: synced_by?.trim() || 'AI Bot (MCP)',
+      })
+
+      if (saveErr) {
+        return {
+          content: [{ type: 'text', text: `Error actualizando ONEI TAMI TUR: ${saveErr}` }],
+          isError: true,
+        }
+      }
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({
+              ok: true,
+              edition: data.edition,
+              botInsightsCount: nextInsights.length,
+            }),
+          },
+        ],
+      }
+    }
+  )
+
   server.resource(
     'airbnb-market-guide',
     'seven-note://airbnb-market-guide',
     {
-      description: 'Guía oficial para que bots e IA lean y actualicen la página de Estudio de Mercado Airbnb (Cuba · AirDNA) en Seven Note.',
+      description: 'Guía oficial para que bots e IA lean y actualicen la página de Estudio de Mercado Airbnb (Cuba · AirDNA + ONEI TAMI TUR) en Seven Note.',
       mimeType: 'text/markdown',
     },
     async () => {
-      const guide = `# Guía de Estudio de Mercado Airbnb — Seven Note MCP
+      const guide = `# Guía de Estudio de Mercado Airbnb & ONEI TAMI TUR — Seven Note MCP
 
 La página de **Mercado Airbnb** (icono de Airbnb en la barra lateral de Seven Note) está respaldada por la tabla \`public.airbnb_market_studies\` con sincronización en tiempo real (Supabase Realtime).
 
-## ID del estudio principal
+## Registros principales en \`public.airbnb_market_studies\`
 - \`cuba-airdna-2026\` — Estudio de Mercado en Cuba (AirDNA): Varadero, La Habana, Cienfuegos, Trinidad y Viñales.
+- \`onei-tami-tur\` — Apartado **ONEI · TAMI TUR** con las estadísticas oficiales de turismo internacional y nacional extraídas de \`https://www.onei.gob.cu/tableros/tami-tur/\`.
 
-## Herramientas disponibles para el Bot
+## Herramientas AirDNA disponibles para el Bot
 1. \`get_airbnb_market_study({ section })\`: Lee todo el estudio o una sección específica (\`overview\`, \`markets\`, \`submarkets\`, \`seasonality\`, \`listings\`, \`strategy\`).
 2. \`upsert_airbnb_market({ id, ... })\`: Actualiza métricas, leads, prioridades, tarifas o añade una nueva ciudad/mercado.
 3. \`upsert_airbnb_submarket({ id, marketId, marketName, name, ... })\`: Crea o actualiza barrios y submercados (ej. Vedado, Miramar, Habana Vieja, o nuevos submercados en Varadero/Trinidad).
 4. \`upsert_airbnb_listing({ ... })\` / \`delete_airbnb_listing({ id | name })\`: Gestiona la tabla de alojamientos líderes (precios/noche, cuartos, nota, extras).
 5. \`update_airbnb_market_study({ ... })\`: Edita resumen ejecutivo, estacionalidad mensual, comparativas, riesgos operativos, plan 30/60/90 o agrega una nota con \`add_custom_note\`.
+
+## Herramientas ONEI · TAMI TUR (actualización automática por el Bot)
+6. \`sync_onei_tami_tur({ synced_by, bot_insights? })\`: **Herramienta principal de actualización.** Descarga la última edición publicada en \`https://www.onei.gob.cu/tableros/tami-tur/\`, extrae el tablero HTML y \`window.__TAMI_GZ\`, actualiza todas las tablas (visitantes, países, serie mensual, comunidad cubana, regiones, demografía, motivos, ocupación hotelera e ingresos) y lo publica en tiempo real en Seven Note.
+7. \`get_onei_tami_tur({ section })\`: Lee los datos oficiales guardados (\`overview\`, \`monthly\`, \`countries\`, \`regions\`, \`demographics\`, \`revenues\`, \`all\`).
+8. \`update_onei_tami_tur({ bot_insights?, add_insight?, synced_by? })\`: Añade o edita el análisis estratégico del bot sobre cómo impactan los datos ONEI en la estrategia Airbnb Cuba.
 `
       return {
         contents: [

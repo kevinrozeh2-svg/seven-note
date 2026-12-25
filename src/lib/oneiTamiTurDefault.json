@@ -1,0 +1,2944 @@
+{
+  "id": "onei-tami-tur",
+  "edition": "2026-11",
+  "periodLabel": "Noviembre 2026",
+  "generatedDate": "19/12/2026",
+  "sourceUrl": "https://www.onei.gob.cu/tableros/tami-tur/",
+  "embedUrl": "https://www.onei.gob.cu/static/tableros/tami-tur/TAMI_TUR_2026-11.html",
+  "prevYearLabel": "2025",
+  "currYearLabel": "2026",
+  "yearsAvailable": [
+    2022,
+    2023,
+    2024,
+    2025,
+    2026
+  ],
+  "monthlyYears": [
+    "2023",
+    "2024",
+    "2025",
+    "2026"
+  ],
+  "form1394Notice": "No hay información disponible del formulario 1394 para enero-noviembre 2026: se muestra el último período disponible, enero-junio 2026.",
+  "notes": [
+    "Fuente: Información de la Dirección de Identificación, Inmigración y Extranjería cierre de noviembre 2026",
+    "Cifras del mes procesado (preliminares)."
+  ],
+  "kpis": {
+    "totalTravelers": {
+      "prev": 2343876,
+      "curr": 1139914,
+      "pctOfPrev": 48.6
+    },
+    "internationalVisitors": {
+      "prev": 1629719,
+      "curr": 537828,
+      "pctOfPrev": 33
+    },
+    "cubanCommunity": {
+      "prev": 210086,
+      "curr": 146844,
+      "pctOfPrev": 69.9
+    },
+    "residentDepartures": {
+      "prev": 881522,
+      "curr": 759347,
+      "pctOfPrev": 86.1
+    },
+    "intlOvernights": {
+      "prev": 5734676,
+      "curr": 2067495,
+      "pctOfPrev": 36.1
+    },
+    "intlOccupancyRate": {
+      "prev": 21.5,
+      "curr": 7.6,
+      "pctOfPrev": 35.4
+    },
+    "intlTourismRevenue": {
+      "prev": 56244938.5,
+      "curr": 27065808.8,
+      "pctOfPrev": 48.1
+    },
+    "totalEntitiesRevenue": {
+      "prev": 86113696,
+      "curr": 41768928.4,
+      "pctOfPrev": 48.5
+    },
+    "lodgingRevenue": {
+      "prev": 22974943.5,
+      "curr": 11444002.8,
+      "pctOfPrev": 49.8
+    }
+  },
+  "annualSeries": [
+    {
+      "period": "2022-11",
+      "year": 2022,
+      "visitorsThousands": 1377.2
+    },
+    {
+      "period": "2023-11",
+      "year": 2023,
+      "visitorsThousands": 2177.8
+    },
+    {
+      "period": "2024-11",
+      "year": 2024,
+      "visitorsThousands": 2005.3
+    },
+    {
+      "period": "2025-11",
+      "year": 2025,
+      "visitorsThousands": 1629.7
+    },
+    {
+      "period": "2026-11",
+      "year": 2026,
+      "visitorsThousands": 537.8
+    }
+  ],
+  "monthlyVisitors": [
+    {
+      "monthCode": "01",
+      "month": "Enero",
+      "byYear": {
+        "2023": 249215,
+        "2024": 259819,
+        "2025": 196345,
+        "2026": 184833
+      }
+    },
+    {
+      "monthCode": "02",
+      "month": "Febrero",
+      "byYear": {
+        "2023": 239751,
+        "2024": 268097,
+        "2025": 178793,
+        "2026": 77663
+      }
+    },
+    {
+      "monthCode": "03",
+      "month": "Marzo",
+      "byYear": {
+        "2023": 263465,
+        "2024": 281025,
+        "2025": 198225,
+        "2026": 35561
+      }
+    },
+    {
+      "monthCode": "04",
+      "month": "Abril",
+      "byYear": {
+        "2023": 231653,
+        "2024": 215148,
+        "2025": 169627,
+        "2026": 30551
+      }
+    },
+    {
+      "monthCode": "05",
+      "month": "Mayo",
+      "byYear": {
+        "2023": 159850,
+        "2024": 150473,
+        "2025": 122207,
+        "2026": 30883
+      }
+    },
+    {
+      "monthCode": "06",
+      "month": "Junio",
+      "byYear": {
+        "2023": 154618,
+        "2024": 135093,
+        "2025": 120409,
+        "2026": 28100
+      }
+    },
+    {
+      "monthCode": "07",
+      "month": "Julio",
+      "byYear": {
+        "2023": 190775,
+        "2024": 153254,
+        "2025": 143225,
+        "2026": 32272
+      }
+    },
+    {
+      "monthCode": "08",
+      "month": "Agosto",
+      "byYear": {
+        "2023": 177671,
+        "2024": 144959,
+        "2025": 135501,
+        "2026": 30490
+      }
+    },
+    {
+      "monthCode": "09",
+      "month": "Septiembre",
+      "byYear": {
+        "2023": 147211,
+        "2024": 111141,
+        "2025": 103515,
+        "2026": 27354
+      }
+    },
+    {
+      "monthCode": "10",
+      "month": "Octubre",
+      "byYear": {
+        "2023": 158964,
+        "2024": 125799,
+        "2025": 110299,
+        "2026": 29376
+      }
+    },
+    {
+      "monthCode": "11",
+      "month": "Noviembre",
+      "byYear": {
+        "2023": 204668,
+        "2024": 160519,
+        "2025": 151573,
+        "2026": 30745
+      }
+    },
+    {
+      "monthCode": "12",
+      "month": "Diciembre",
+      "byYear": {
+        "2023": 259139,
+        "2024": 197790,
+        "2025": 180944,
+        "2026": null
+      }
+    }
+  ],
+  "monthlyTotals": {
+    "2023": 2436980,
+    "2024": 2203117,
+    "2025": 1810663,
+    "2026": 537828
+  },
+  "selectedMarkets": [
+    {
+      "code": "247",
+      "name": "Comunidad Cubana en el Exterior",
+      "prevYear": 210086,
+      "currYear": 146844,
+      "pctOfPrev": 69.9,
+      "yoyDeltaPct": -30.1,
+      "sharePct": 27.3
+    },
+    {
+      "code": "103",
+      "name": "Canadá",
+      "prevYear": 664620,
+      "currYear": 131476,
+      "pctOfPrev": 19.8,
+      "yoyDeltaPct": -80.2,
+      "sharePct": 24.4
+    },
+    {
+      "code": "104",
+      "name": "Estados Unidos de América",
+      "prevYear": 102603,
+      "currYear": 55523,
+      "pctOfPrev": 54.1,
+      "yoyDeltaPct": -45.9,
+      "sharePct": 10.3
+    },
+    {
+      "code": "201",
+      "name": "México",
+      "prevYear": 52072,
+      "currYear": 28468,
+      "pctOfPrev": 54.7,
+      "yoyDeltaPct": -45.3,
+      "sharePct": 5.3
+    },
+    {
+      "code": "461",
+      "name": "Federación Rusa",
+      "prevYear": 115964,
+      "currYear": 21973,
+      "pctOfPrev": 19,
+      "yoyDeltaPct": -81,
+      "sharePct": 4.1
+    },
+    {
+      "code": "310",
+      "name": "Argentina",
+      "prevYear": 45743,
+      "currYear": 15453,
+      "pctOfPrev": 33.8,
+      "yoyDeltaPct": -66.2,
+      "sharePct": 2.9
+    },
+    {
+      "code": "428",
+      "name": "España",
+      "prevYear": 43363,
+      "currYear": 12929,
+      "pctOfPrev": 29.8,
+      "yoyDeltaPct": -70.2,
+      "sharePct": 2.4
+    },
+    {
+      "code": "301",
+      "name": "Colombia",
+      "prevYear": 31854,
+      "currYear": 12152,
+      "pctOfPrev": 38.2,
+      "yoyDeltaPct": -61.8,
+      "sharePct": 2.3
+    },
+    {
+      "code": "535",
+      "name": "China",
+      "prevYear": 23246,
+      "currYear": 11521,
+      "pctOfPrev": 49.6,
+      "yoyDeltaPct": -50.4,
+      "sharePct": 2.1
+    },
+    {
+      "code": "431",
+      "name": "Italia",
+      "prevYear": 28321,
+      "currYear": 10654,
+      "pctOfPrev": 37.6,
+      "yoyDeltaPct": -62.4,
+      "sharePct": 2
+    },
+    {
+      "code": "OTROS",
+      "name": "Otros",
+      "prevYear": 311847,
+      "currYear": 90835,
+      "pctOfPrev": 29.1,
+      "yoyDeltaPct": -70.9,
+      "sharePct": 16.9
+    }
+  ],
+  "allCountries": [
+    {
+      "code": "247",
+      "name": "Cuba",
+      "prevYear": 210086,
+      "currYear": 146844,
+      "pctOfPrev": 69.9,
+      "yoyDeltaPct": -30.1,
+      "sharePct": 27.3
+    },
+    {
+      "code": "103",
+      "name": "Canadá",
+      "prevYear": 664620,
+      "currYear": 131476,
+      "pctOfPrev": 19.8,
+      "yoyDeltaPct": -80.2,
+      "sharePct": 24.45
+    },
+    {
+      "code": "104",
+      "name": "Estados Unidos",
+      "prevYear": 102603,
+      "currYear": 55523,
+      "pctOfPrev": 54.1,
+      "yoyDeltaPct": -45.9,
+      "sharePct": 10.32
+    },
+    {
+      "code": "201",
+      "name": "México",
+      "prevYear": 52072,
+      "currYear": 28468,
+      "pctOfPrev": 54.7,
+      "yoyDeltaPct": -45.3,
+      "sharePct": 5.29
+    },
+    {
+      "code": "461",
+      "name": "Federación Rusa",
+      "prevYear": 115964,
+      "currYear": 21973,
+      "pctOfPrev": 19,
+      "yoyDeltaPct": -81,
+      "sharePct": 4.09
+    },
+    {
+      "code": "310",
+      "name": "Argentina",
+      "prevYear": 45743,
+      "currYear": 15453,
+      "pctOfPrev": 33.8,
+      "yoyDeltaPct": -66.2,
+      "sharePct": 2.87
+    },
+    {
+      "code": "428",
+      "name": "España",
+      "prevYear": 43363,
+      "currYear": 12929,
+      "pctOfPrev": 29.8,
+      "yoyDeltaPct": -70.2,
+      "sharePct": 2.4
+    },
+    {
+      "code": "301",
+      "name": "Colombia",
+      "prevYear": 31854,
+      "currYear": 12152,
+      "pctOfPrev": 38.2,
+      "yoyDeltaPct": -61.8,
+      "sharePct": 2.26
+    },
+    {
+      "code": "535",
+      "name": "China",
+      "prevYear": 23246,
+      "currYear": 11521,
+      "pctOfPrev": 49.6,
+      "yoyDeltaPct": -50.4,
+      "sharePct": 2.14
+    },
+    {
+      "code": "431",
+      "name": "Italia",
+      "prevYear": 28321,
+      "currYear": 10654,
+      "pctOfPrev": 37.6,
+      "yoyDeltaPct": -62.4,
+      "sharePct": 1.98
+    },
+    {
+      "code": "408",
+      "name": "Francia",
+      "prevYear": 34215,
+      "currYear": 9002,
+      "pctOfPrev": 26.3,
+      "yoyDeltaPct": -73.7,
+      "sharePct": 1.67
+    },
+    {
+      "code": "420",
+      "name": "Alemania",
+      "prevYear": 30945,
+      "currYear": 6597,
+      "pctOfPrev": 21.3,
+      "yoyDeltaPct": -78.7,
+      "sharePct": 1.23
+    },
+    {
+      "code": "305",
+      "name": "República Bolivariana de Venezuela",
+      "prevYear": 10382,
+      "currYear": 5548,
+      "pctOfPrev": 53.4,
+      "yoyDeltaPct": -46.6,
+      "sharePct": 1.03
+    },
+    {
+      "code": "311",
+      "name": "Brasil",
+      "prevYear": 16017,
+      "currYear": 4280,
+      "pctOfPrev": 26.7,
+      "yoyDeltaPct": -73.3,
+      "sharePct": 0.8
+    },
+    {
+      "code": "425",
+      "name": "Polonia",
+      "prevYear": 9365,
+      "currYear": 4228,
+      "pctOfPrev": 45.2,
+      "yoyDeltaPct": -54.8,
+      "sharePct": 0.79
+    },
+    {
+      "code": "561",
+      "name": "Turquía",
+      "prevYear": 14105,
+      "currYear": 4074,
+      "pctOfPrev": 28.9,
+      "yoyDeltaPct": -71.1,
+      "sharePct": 0.76
+    },
+    {
+      "code": "309",
+      "name": "Perú",
+      "prevYear": 12201,
+      "currYear": 3634,
+      "pctOfPrev": 29.8,
+      "yoyDeltaPct": -70.2,
+      "sharePct": 0.68
+    },
+    {
+      "code": "209",
+      "name": "Panamá",
+      "prevYear": 9627,
+      "currYear": 3549,
+      "pctOfPrev": 36.9,
+      "yoyDeltaPct": -63.1,
+      "sharePct": 0.66
+    },
+    {
+      "code": "214",
+      "name": "Bahamas",
+      "prevYear": 4561,
+      "currYear": 2669,
+      "pctOfPrev": 58.5,
+      "yoyDeltaPct": -41.5,
+      "sharePct": 0.5
+    },
+    {
+      "code": "236",
+      "name": "República Dominicana",
+      "prevYear": 5758,
+      "currYear": 2653,
+      "pctOfPrev": 46.1,
+      "yoyDeltaPct": -53.9,
+      "sharePct": 0.49
+    },
+    {
+      "code": "417",
+      "name": "Inglaterra",
+      "prevYear": 12222,
+      "currYear": 2633,
+      "pctOfPrev": 21.5,
+      "yoyDeltaPct": -78.5,
+      "sharePct": 0.49
+    },
+    {
+      "code": "471",
+      "name": "República Checa",
+      "prevYear": 5623,
+      "currYear": 2398,
+      "pctOfPrev": 42.7,
+      "yoyDeltaPct": -57.3,
+      "sharePct": 0.45
+    },
+    {
+      "code": "225",
+      "name": "Haití",
+      "prevYear": 2673,
+      "currYear": 1956,
+      "pctOfPrev": 73.2,
+      "yoyDeltaPct": -26.8,
+      "sharePct": 0.36
+    },
+    {
+      "code": "307",
+      "name": "Chile",
+      "prevYear": 4931,
+      "currYear": 1878,
+      "pctOfPrev": 38.1,
+      "yoyDeltaPct": -61.9,
+      "sharePct": 0.35
+    },
+    {
+      "code": "409",
+      "name": "Holanda",
+      "prevYear": 6606,
+      "currYear": 1841,
+      "pctOfPrev": 27.9,
+      "yoyDeltaPct": -72.1,
+      "sharePct": 0.34
+    },
+    {
+      "code": "464",
+      "name": "Ucrania",
+      "prevYear": 7249,
+      "currYear": 1384,
+      "pctOfPrev": 19.1,
+      "yoyDeltaPct": -80.9,
+      "sharePct": 0.26
+    },
+    {
+      "code": "433",
+      "name": "Portugal",
+      "prevYear": 29306,
+      "currYear": 1377,
+      "pctOfPrev": 4.7,
+      "yoyDeltaPct": -95.3,
+      "sharePct": 0.26
+    },
+    {
+      "code": "419",
+      "name": "Suiza",
+      "prevYear": 4431,
+      "currYear": 1289,
+      "pctOfPrev": 29.1,
+      "yoyDeltaPct": -70.9,
+      "sharePct": 0.24
+    },
+    {
+      "code": "440",
+      "name": "Rumania",
+      "prevYear": 3306,
+      "currYear": 1227,
+      "pctOfPrev": 37.1,
+      "yoyDeltaPct": -62.9,
+      "sharePct": 0.23
+    },
+    {
+      "code": "523",
+      "name": "Filipinas",
+      "prevYear": 6878,
+      "currYear": 1146,
+      "pctOfPrev": 16.7,
+      "yoyDeltaPct": -83.3,
+      "sharePct": 0.21
+    },
+    {
+      "code": "405",
+      "name": "Bélgica",
+      "prevYear": 3728,
+      "currYear": 1122,
+      "pctOfPrev": 30.1,
+      "yoyDeltaPct": -69.9,
+      "sharePct": 0.21
+    },
+    {
+      "code": "453",
+      "name": "Belarús",
+      "prevYear": 4422,
+      "currYear": 1087,
+      "pctOfPrev": 24.6,
+      "yoyDeltaPct": -75.4,
+      "sharePct": 0.2
+    },
+    {
+      "code": "439",
+      "name": "Grecia",
+      "prevYear": 3434,
+      "currYear": 1047,
+      "pctOfPrev": 30.5,
+      "yoyDeltaPct": -69.5,
+      "sharePct": 0.19
+    },
+    {
+      "code": "308",
+      "name": "Ecuador",
+      "prevYear": 3372,
+      "currYear": 967,
+      "pctOfPrev": 28.7,
+      "yoyDeltaPct": -71.3,
+      "sharePct": 0.18
+    },
+    {
+      "code": "314",
+      "name": "Uruguay",
+      "prevYear": 2664,
+      "currYear": 922,
+      "pctOfPrev": 34.6,
+      "yoyDeltaPct": -65.4,
+      "sharePct": 0.17
+    },
+    {
+      "code": "525",
+      "name": "India",
+      "prevYear": 4698,
+      "currYear": 859,
+      "pctOfPrev": 18.3,
+      "yoyDeltaPct": -81.7,
+      "sharePct": 0.16
+    },
+    {
+      "code": "410",
+      "name": "Hungría",
+      "prevYear": 2147,
+      "currYear": 820,
+      "pctOfPrev": 38.2,
+      "yoyDeltaPct": -61.8,
+      "sharePct": 0.15
+    },
+    {
+      "code": "484",
+      "name": "Servia",
+      "prevYear": 2362,
+      "currYear": 820,
+      "pctOfPrev": 34.7,
+      "yoyDeltaPct": -65.3,
+      "sharePct": 0.15
+    },
+    {
+      "code": "731",
+      "name": "Sudáfrica",
+      "prevYear": 1120,
+      "currYear": 815,
+      "pctOfPrev": 72.8,
+      "yoyDeltaPct": -27.2,
+      "sharePct": 0.15
+    },
+    {
+      "code": "404",
+      "name": "Austria",
+      "prevYear": 3197,
+      "currYear": 801,
+      "pctOfPrev": 25.1,
+      "yoyDeltaPct": -74.9,
+      "sharePct": 0.15
+    },
+    {
+      "code": "438",
+      "name": "Bulgaria",
+      "prevYear": 2071,
+      "currYear": 769,
+      "pctOfPrev": 37.1,
+      "yoyDeltaPct": -62.9,
+      "sharePct": 0.14
+    },
+    {
+      "code": "407",
+      "name": "Dinamarca",
+      "prevYear": 2184,
+      "currYear": 731,
+      "pctOfPrev": 33.5,
+      "yoyDeltaPct": -66.5,
+      "sharePct": 0.14
+    },
+    {
+      "code": "503",
+      "name": "Israel",
+      "prevYear": 1888,
+      "currYear": 728,
+      "pctOfPrev": 38.6,
+      "yoyDeltaPct": -61.4,
+      "sharePct": 0.14
+    },
+    {
+      "code": "543",
+      "name": "Viet Nam",
+      "prevYear": 1835,
+      "currYear": 705,
+      "pctOfPrev": 38.4,
+      "yoyDeltaPct": -61.6,
+      "sharePct": 0.13
+    },
+    {
+      "code": "702",
+      "name": "Egipto",
+      "prevYear": 486,
+      "currYear": 631,
+      "pctOfPrev": 129.8,
+      "yoyDeltaPct": 29.8,
+      "sharePct": 0.12
+    },
+    {
+      "code": "205",
+      "name": "Honduras",
+      "prevYear": 1528,
+      "currYear": 612,
+      "pctOfPrev": 40.1,
+      "yoyDeltaPct": -59.9,
+      "sharePct": 0.11
+    },
+    {
+      "code": "418",
+      "name": "Suecia",
+      "prevYear": 1531,
+      "currYear": 585,
+      "pctOfPrev": 38.2,
+      "yoyDeltaPct": -61.8,
+      "sharePct": 0.11
+    },
+    {
+      "code": "472",
+      "name": "Eslovaquia",
+      "prevYear": 2148,
+      "currYear": 576,
+      "pctOfPrev": 26.8,
+      "yoyDeltaPct": -73.2,
+      "sharePct": 0.11
+    },
+    {
+      "code": "416",
+      "name": "Noruega",
+      "prevYear": 1436,
+      "currYear": 492,
+      "pctOfPrev": 34.3,
+      "yoyDeltaPct": -65.7,
+      "sharePct": 0.09
+    },
+    {
+      "code": "539",
+      "name": "Japón",
+      "prevYear": 997,
+      "currYear": 491,
+      "pctOfPrev": 49.3,
+      "yoyDeltaPct": -50.7,
+      "sharePct": 0.09
+    },
+    {
+      "code": "541",
+      "name": "República de Corea",
+      "prevYear": 996,
+      "currYear": 483,
+      "pctOfPrev": 48.5,
+      "yoyDeltaPct": -51.5,
+      "sharePct": 0.09
+    },
+    {
+      "code": "202",
+      "name": "Costa Rica",
+      "prevYear": 1861,
+      "currYear": 480,
+      "pctOfPrev": 25.8,
+      "yoyDeltaPct": -74.2,
+      "sharePct": 0.09
+    },
+    {
+      "code": "204",
+      "name": "Guatemala",
+      "prevYear": 1357,
+      "currYear": 467,
+      "pctOfPrev": 34.4,
+      "yoyDeltaPct": -65.6,
+      "sharePct": 0.09
+    },
+    {
+      "code": "485",
+      "name": "Croacia",
+      "prevYear": 1443,
+      "currYear": 437,
+      "pctOfPrev": 30.3,
+      "yoyDeltaPct": -69.7,
+      "sharePct": 0.08
+    },
+    {
+      "code": "228",
+      "name": "Jamaica",
+      "prevYear": 958,
+      "currYear": 406,
+      "pctOfPrev": 42.4,
+      "yoyDeltaPct": -57.6,
+      "sharePct": 0.08
+    },
+    {
+      "code": "486",
+      "name": "Eslovenia",
+      "prevYear": 1024,
+      "currYear": 402,
+      "pctOfPrev": 39.3,
+      "yoyDeltaPct": -60.7,
+      "sharePct": 0.07
+    },
+    {
+      "code": "304",
+      "name": "Surinam",
+      "prevYear": 475,
+      "currYear": 385,
+      "pctOfPrev": 81.1,
+      "yoyDeltaPct": -19,
+      "sharePct": 0.07
+    },
+    {
+      "code": "601",
+      "name": "Australia",
+      "prevYear": 1181,
+      "currYear": 323,
+      "pctOfPrev": 27.4,
+      "yoyDeltaPct": -72.6,
+      "sharePct": 0.06
+    },
+    {
+      "code": "712",
+      "name": "Angola",
+      "prevYear": 685,
+      "currYear": 323,
+      "pctOfPrev": 47.2,
+      "yoyDeltaPct": -52.8,
+      "sharePct": 0.06
+    },
+    {
+      "code": "203",
+      "name": "El Salvador",
+      "prevYear": 821,
+      "currYear": 322,
+      "pctOfPrev": 39.2,
+      "yoyDeltaPct": -60.8,
+      "sharePct": 0.06
+    },
+    {
+      "code": "701",
+      "name": "Argelia",
+      "prevYear": 1087,
+      "currYear": 315,
+      "pctOfPrev": 29,
+      "yoyDeltaPct": -71,
+      "sharePct": 0.06
+    },
+    {
+      "code": "411",
+      "name": "Irlanda",
+      "prevYear": 1021,
+      "currYear": 290,
+      "pctOfPrev": 28.4,
+      "yoyDeltaPct": -71.6,
+      "sharePct": 0.05
+    },
+    {
+      "code": "208",
+      "name": "Nicaragua",
+      "prevYear": 681,
+      "currYear": 271,
+      "pctOfPrev": 39.8,
+      "yoyDeltaPct": -60.2,
+      "sharePct": 0.05
+    },
+    {
+      "code": "536",
+      "name": "República Popular Democrática de Corea",
+      "prevYear": 354,
+      "currYear": 266,
+      "pctOfPrev": 75.1,
+      "yoyDeltaPct": -24.9,
+      "sharePct": 0.05
+    },
+    {
+      "code": "704",
+      "name": "Marruecos",
+      "prevYear": 1052,
+      "currYear": 245,
+      "pctOfPrev": 23.3,
+      "yoyDeltaPct": -76.7,
+      "sharePct": 0.05
+    },
+    {
+      "code": "306",
+      "name": "Bolivia",
+      "prevYear": 795,
+      "currYear": 239,
+      "pctOfPrev": 30.1,
+      "yoyDeltaPct": -69.9,
+      "sharePct": 0.04
+    },
+    {
+      "code": "313",
+      "name": "Paraguay",
+      "prevYear": 571,
+      "currYear": 210,
+      "pctOfPrev": 36.8,
+      "yoyDeltaPct": -63.2,
+      "sharePct": 0.04
+    },
+    {
+      "code": "422",
+      "name": "Finlandia",
+      "prevYear": 561,
+      "currYear": 206,
+      "pctOfPrev": 36.7,
+      "yoyDeltaPct": -63.3,
+      "sharePct": 0.04
+    },
+    {
+      "code": "458",
+      "name": "Letonia",
+      "prevYear": 421,
+      "currYear": 205,
+      "pctOfPrev": 48.7,
+      "yoyDeltaPct": -51.3,
+      "sharePct": 0.04
+    },
+    {
+      "code": "529",
+      "name": "Malasia",
+      "prevYear": 379,
+      "currYear": 202,
+      "pctOfPrev": 53.3,
+      "yoyDeltaPct": -46.7,
+      "sharePct": 0.04
+    },
+    {
+      "code": "505",
+      "name": "Líbano",
+      "prevYear": 434,
+      "currYear": 199,
+      "pctOfPrev": 45.9,
+      "yoyDeltaPct": -54.1,
+      "sharePct": 0.04
+    },
+    {
+      "code": "437",
+      "name": "Albania",
+      "prevYear": 641,
+      "currYear": 195,
+      "pctOfPrev": 30.4,
+      "yoyDeltaPct": -69.6,
+      "sharePct": 0.04
+    },
+    {
+      "code": "507",
+      "name": "República Árabe Siria",
+      "prevYear": 182,
+      "currYear": 174,
+      "pctOfPrev": 95.6,
+      "yoyDeltaPct": -4.4,
+      "sharePct": 0.03
+    },
+    {
+      "code": "542",
+      "name": "Provincia China de Taiwán",
+      "prevYear": 209,
+      "currYear": 152,
+      "pctOfPrev": 72.7,
+      "yoyDeltaPct": -27.3,
+      "sharePct": 0.03
+    },
+    {
+      "code": "526",
+      "name": "Indonesia",
+      "prevYear": 635,
+      "currYear": 148,
+      "pctOfPrev": 23.3,
+      "yoyDeltaPct": -76.7,
+      "sharePct": 0.03
+    },
+    {
+      "code": "302",
+      "name": "Guyana Britanica",
+      "prevYear": 273,
+      "currYear": 141,
+      "pctOfPrev": 51.7,
+      "yoyDeltaPct": -48.3,
+      "sharePct": 0.03
+    },
+    {
+      "code": "455",
+      "name": "Georgia",
+      "prevYear": 399,
+      "currYear": 138,
+      "pctOfPrev": 34.6,
+      "yoyDeltaPct": -65.4,
+      "sharePct": 0.03
+    },
+    {
+      "code": "501",
+      "name": "Iran, República Islámica de",
+      "prevYear": 782,
+      "currYear": 138,
+      "pctOfPrev": 17.7,
+      "yoyDeltaPct": -82.3,
+      "sharePct": 0.03
+    },
+    {
+      "code": "454",
+      "name": "Estonia",
+      "prevYear": 365,
+      "currYear": 126,
+      "pctOfPrev": 34.5,
+      "yoyDeltaPct": -65.5,
+      "sharePct": 0.02
+    },
+    {
+      "code": "706",
+      "name": "Túnez",
+      "prevYear": 618,
+      "currYear": 125,
+      "pctOfPrev": 20.2,
+      "yoyDeltaPct": -79.8,
+      "sharePct": 0.02
+    },
+    {
+      "code": "456",
+      "name": "Kazajstán",
+      "prevYear": 435,
+      "currYear": 120,
+      "pctOfPrev": 27.6,
+      "yoyDeltaPct": -72.4,
+      "sharePct": 0.02
+    },
+    {
+      "code": "459",
+      "name": "Lituania",
+      "prevYear": 599,
+      "currYear": 120,
+      "pctOfPrev": 20,
+      "yoyDeltaPct": -80,
+      "sharePct": 0.02
+    },
+    {
+      "code": "520",
+      "name": "Sri Lanka",
+      "prevYear": 412,
+      "currYear": 116,
+      "pctOfPrev": 28.2,
+      "yoyDeltaPct": -71.8,
+      "sharePct": 0.02
+    },
+    {
+      "code": "452",
+      "name": "Azerbaiyán",
+      "prevYear": 294,
+      "currYear": 115,
+      "pctOfPrev": 39.1,
+      "yoyDeltaPct": -60.9,
+      "sharePct": 0.02
+    },
+    {
+      "code": "729",
+      "name": "Zimbabwe",
+      "prevYear": 215,
+      "currYear": 115,
+      "pctOfPrev": 53.5,
+      "yoyDeltaPct": -46.5,
+      "sharePct": 0.02
+    },
+    {
+      "code": "715",
+      "name": "Ghana",
+      "prevYear": 260,
+      "currYear": 105,
+      "pctOfPrev": 40.4,
+      "yoyDeltaPct": -59.6,
+      "sharePct": 0.02
+    },
+    {
+      "code": "540",
+      "name": "Mongolia",
+      "prevYear": 87,
+      "currYear": 102,
+      "pctOfPrev": 117.2,
+      "yoyDeltaPct": 17.2,
+      "sharePct": 0.02
+    },
+    {
+      "code": "530",
+      "name": "Nepal",
+      "prevYear": 657,
+      "currYear": 97,
+      "pctOfPrev": 14.8,
+      "yoyDeltaPct": -85.2,
+      "sharePct": 0.02
+    },
+    {
+      "code": "248",
+      "name": "Trinidad y Tobago",
+      "prevYear": 375,
+      "currYear": 95,
+      "pctOfPrev": 25.3,
+      "yoyDeltaPct": -74.7,
+      "sharePct": 0.02
+    },
+    {
+      "code": "509",
+      "name": "Arabia Saudita",
+      "prevYear": 263,
+      "currYear": 94,
+      "pctOfPrev": 35.7,
+      "yoyDeltaPct": -64.3,
+      "sharePct": 0.02
+    },
+    {
+      "code": "719",
+      "name": "Nigeria",
+      "prevYear": 294,
+      "currYear": 93,
+      "pctOfPrev": 31.6,
+      "yoyDeltaPct": -68.4,
+      "sharePct": 0.02
+    },
+    {
+      "code": "532",
+      "name": "Pakistán",
+      "prevYear": 168,
+      "currYear": 90,
+      "pctOfPrev": 53.6,
+      "yoyDeltaPct": -46.4,
+      "sharePct": 0.02
+    },
+    {
+      "code": "743",
+      "name": "Namibia",
+      "prevYear": 122,
+      "currYear": 86,
+      "pctOfPrev": 70.5,
+      "yoyDeltaPct": -29.5,
+      "sharePct": 0.02
+    },
+    {
+      "code": "481",
+      "name": "Bosnia y Herzegovina",
+      "prevYear": 398,
+      "currYear": 84,
+      "pctOfPrev": 21.1,
+      "yoyDeltaPct": -78.9,
+      "sharePct": 0.02
+    },
+    {
+      "code": "533",
+      "name": "Tailandia",
+      "prevYear": 205,
+      "currYear": 84,
+      "pctOfPrev": 41,
+      "yoyDeltaPct": -59,
+      "sharePct": 0.02
+    },
+    {
+      "code": "765",
+      "name": "Guinea Ecuatorial",
+      "prevYear": 54,
+      "currYear": 83,
+      "pctOfPrev": 153.7,
+      "yoyDeltaPct": 53.7,
+      "sharePct": 0.02
+    },
+    {
+      "code": "215",
+      "name": "Barbados",
+      "prevYear": 259,
+      "currYear": 81,
+      "pctOfPrev": 31.3,
+      "yoyDeltaPct": -68.7,
+      "sharePct": 0.02
+    },
+    {
+      "code": "206",
+      "name": "Belice",
+      "prevYear": 103,
+      "currYear": 76,
+      "pctOfPrev": 73.8,
+      "yoyDeltaPct": -26.2,
+      "sharePct": 0.01
+    },
+    {
+      "code": "222",
+      "name": "Granada",
+      "prevYear": 99,
+      "currYear": 76,
+      "pctOfPrev": 76.8,
+      "yoyDeltaPct": -23.2,
+      "sharePct": 0.01
+    },
+    {
+      "code": "483",
+      "name": "Montenegro",
+      "prevYear": 330,
+      "currYear": 76,
+      "pctOfPrev": 23,
+      "yoyDeltaPct": -77,
+      "sharePct": 0.01
+    },
+    {
+      "code": "427",
+      "name": "Chipre",
+      "prevYear": 542,
+      "currYear": 74,
+      "pctOfPrev": 13.7,
+      "yoyDeltaPct": -86.3,
+      "sharePct": 0.01
+    },
+    {
+      "code": "748",
+      "name": "Kenya",
+      "prevYear": 216,
+      "currYear": 70,
+      "pctOfPrev": 32.4,
+      "yoyDeltaPct": -67.6,
+      "sharePct": 0.01
+    },
+    {
+      "code": "482",
+      "name": "Macedonia",
+      "prevYear": 514,
+      "currYear": 68,
+      "pctOfPrev": 13.2,
+      "yoyDeltaPct": -86.8,
+      "sharePct": 0.01
+    },
+    {
+      "code": "239",
+      "name": "Saint Kitts y Nevis",
+      "prevYear": 111,
+      "currYear": 67,
+      "pctOfPrev": 60.4,
+      "yoyDeltaPct": -39.6,
+      "sharePct": 0.01
+    },
+    {
+      "code": "511",
+      "name": "Kuwait",
+      "prevYear": 65,
+      "currYear": 65,
+      "pctOfPrev": 100,
+      "yoyDeltaPct": 0,
+      "sharePct": 0.01
+    },
+    {
+      "code": "757",
+      "name": "Guinea",
+      "prevYear": 120,
+      "currYear": 65,
+      "pctOfPrev": 54.2,
+      "yoyDeltaPct": -45.8,
+      "sharePct": 0.01
+    },
+    {
+      "code": "760",
+      "name": "República Democrática del Congo",
+      "prevYear": 78,
+      "currYear": 60,
+      "pctOfPrev": 76.9,
+      "yoyDeltaPct": -23.1,
+      "sharePct": 0.01
+    },
+    {
+      "code": "517",
+      "name": "Myanmar (BIRMANIA)",
+      "prevYear": 176,
+      "currYear": 59,
+      "pctOfPrev": 33.5,
+      "yoyDeltaPct": -66.5,
+      "sharePct": 0.01
+    },
+    {
+      "code": "560",
+      "name": "Bangladesh",
+      "prevYear": 174,
+      "currYear": 57,
+      "pctOfPrev": 32.8,
+      "yoyDeltaPct": -67.2,
+      "sharePct": 0.01
+    },
+    {
+      "code": "548",
+      "name": "Singapur",
+      "prevYear": 222,
+      "currYear": 51,
+      "pctOfPrev": 23,
+      "yoyDeltaPct": -77,
+      "sharePct": 0.01
+    },
+    {
+      "code": "557",
+      "name": "Emiratos Árabes Unidos",
+      "prevYear": 118,
+      "currYear": 48,
+      "pctOfPrev": 40.7,
+      "yoyDeltaPct": -59.3,
+      "sharePct": 0.01
+    },
+    {
+      "code": "432",
+      "name": "Malta",
+      "prevYear": 98,
+      "currYear": 46,
+      "pctOfPrev": 46.9,
+      "yoyDeltaPct": -53.1,
+      "sharePct": 0.01
+    },
+    {
+      "code": "721",
+      "name": "Etiopía",
+      "prevYear": 234,
+      "currYear": 46,
+      "pctOfPrev": 19.7,
+      "yoyDeltaPct": -80.3,
+      "sharePct": 0.01
+    },
+    {
+      "code": "220",
+      "name": "Dominica",
+      "prevYear": 70,
+      "currYear": 42,
+      "pctOfPrev": 60,
+      "yoyDeltaPct": -40,
+      "sharePct": 0.01
+    },
+    {
+      "code": "607",
+      "name": "Nueva Zelanda",
+      "prevYear": 219,
+      "currYear": 42,
+      "pctOfPrev": 19.2,
+      "yoyDeltaPct": -80.8,
+      "sharePct": 0.01
+    },
+    {
+      "code": "724",
+      "name": "Mozambique",
+      "prevYear": 80,
+      "currYear": 42,
+      "pctOfPrev": 52.5,
+      "yoyDeltaPct": -47.5,
+      "sharePct": 0.01
+    },
+    {
+      "code": "243",
+      "name": "San Vicente y las Granadinas",
+      "prevYear": 103,
+      "currYear": 41,
+      "pctOfPrev": 39.8,
+      "yoyDeltaPct": -60.2,
+      "sharePct": 0.01
+    },
+    {
+      "code": "412",
+      "name": "Islandia",
+      "prevYear": 122,
+      "currYear": 40,
+      "pctOfPrev": 32.8,
+      "yoyDeltaPct": -67.2,
+      "sharePct": 0.01
+    },
+    {
+      "code": "766",
+      "name": "Gabon",
+      "prevYear": 89,
+      "currYear": 40,
+      "pctOfPrev": 44.9,
+      "yoyDeltaPct": -55.1,
+      "sharePct": 0.01
+    },
+    {
+      "code": "549",
+      "name": "Saigon",
+      "prevYear": 0,
+      "currYear": 38,
+      "pctOfPrev": 0,
+      "yoyDeltaPct": 0,
+      "sharePct": 0.01
+    },
+    {
+      "code": "758",
+      "name": "República Unida de Tanzania",
+      "prevYear": 80,
+      "currYear": 38,
+      "pctOfPrev": 47.5,
+      "yoyDeltaPct": -52.5,
+      "sharePct": 0.01
+    },
+    {
+      "code": "460",
+      "name": "República de Moldavia",
+      "prevYear": 295,
+      "currYear": 37,
+      "pctOfPrev": 12.5,
+      "yoyDeltaPct": -87.5,
+      "sharePct": 0.01
+    },
+    {
+      "code": "756",
+      "name": "Uganda",
+      "prevYear": 82,
+      "currYear": 37,
+      "pctOfPrev": 45.1,
+      "yoyDeltaPct": -54.9,
+      "sharePct": 0.01
+    },
+    {
+      "code": "546",
+      "name": "Yemen",
+      "prevYear": 64,
+      "currYear": 34,
+      "pctOfPrev": 53.1,
+      "yoyDeltaPct": -46.9,
+      "sharePct": 0.01
+    },
+    {
+      "code": "763",
+      "name": "Sahara Occidental",
+      "prevYear": 60,
+      "currYear": 33,
+      "pctOfPrev": 55,
+      "yoyDeltaPct": -45,
+      "sharePct": 0.01
+    },
+    {
+      "code": "212",
+      "name": "Antigua y Barbuda",
+      "prevYear": 42,
+      "currYear": 32,
+      "pctOfPrev": 76.2,
+      "yoyDeltaPct": -23.8,
+      "sharePct": 0.01
+    },
+    {
+      "code": "414",
+      "name": "Luxemburgo",
+      "prevYear": 238,
+      "currYear": 32,
+      "pctOfPrev": 13.5,
+      "yoyDeltaPct": -86.5,
+      "sharePct": 0.01
+    },
+    {
+      "code": "504",
+      "name": "Jordania",
+      "prevYear": 62,
+      "currYear": 31,
+      "pctOfPrev": 50,
+      "yoyDeltaPct": -50,
+      "sharePct": 0.01
+    },
+    {
+      "code": "723",
+      "name": "Mauricio",
+      "prevYear": 86,
+      "currYear": 31,
+      "pctOfPrev": 36.1,
+      "yoyDeltaPct": -63.9,
+      "sharePct": 0.01
+    },
+    {
+      "code": "244",
+      "name": "Santa Lucía",
+      "prevYear": 118,
+      "currYear": 30,
+      "pctOfPrev": 25.4,
+      "yoyDeltaPct": -74.6,
+      "sharePct": 0.01
+    },
+    {
+      "code": "451",
+      "name": "Armenia",
+      "prevYear": 157,
+      "currYear": 30,
+      "pctOfPrev": 19.1,
+      "yoyDeltaPct": -80.9,
+      "sharePct": 0.01
+    },
+    {
+      "code": "714",
+      "name": "Congo",
+      "prevYear": 86,
+      "currYear": 30,
+      "pctOfPrev": 34.9,
+      "yoyDeltaPct": -65.1,
+      "sharePct": 0.01
+    },
+    {
+      "code": "566",
+      "name": "Territorio Plaestino Ocupado",
+      "prevYear": 51,
+      "currYear": 26,
+      "pctOfPrev": 51,
+      "yoyDeltaPct": -49,
+      "sharePct": 0
+    },
+    {
+      "code": "769",
+      "name": "Cabo Verde",
+      "prevYear": 48,
+      "currYear": 26,
+      "pctOfPrev": 54.2,
+      "yoyDeltaPct": -45.8,
+      "sharePct": 0
+    },
+    {
+      "code": "516",
+      "name": "Afganistán",
+      "prevYear": 47,
+      "currYear": 25,
+      "pctOfPrev": 53.2,
+      "yoyDeltaPct": -46.8,
+      "sharePct": 0
+    },
+    {
+      "code": "512",
+      "name": "Qatar",
+      "prevYear": 45,
+      "currYear": 19,
+      "pctOfPrev": 42.2,
+      "yoyDeltaPct": -57.8,
+      "sharePct": 0
+    },
+    {
+      "code": "740",
+      "name": "Burkina Faso",
+      "prevYear": 79,
+      "currYear": 19,
+      "pctOfPrev": 24.1,
+      "yoyDeltaPct": -75.9,
+      "sharePct": 0
+    },
+    {
+      "code": "745",
+      "name": "Gambia",
+      "prevYear": 23,
+      "currYear": 19,
+      "pctOfPrev": 82.6,
+      "yoyDeltaPct": -17.4,
+      "sharePct": 0
+    },
+    {
+      "code": "713",
+      "name": "Camerún",
+      "prevYear": 91,
+      "currYear": 18,
+      "pctOfPrev": 19.8,
+      "yoyDeltaPct": -80.2,
+      "sharePct": 0
+    },
+    {
+      "code": "742",
+      "name": "Benin",
+      "prevYear": 67,
+      "currYear": 18,
+      "pctOfPrev": 26.9,
+      "yoyDeltaPct": -73.1,
+      "sharePct": 0
+    },
+    {
+      "code": "751",
+      "name": "Rwanda",
+      "prevYear": 33,
+      "currYear": 18,
+      "pctOfPrev": 54.6,
+      "yoyDeltaPct": -45.4,
+      "sharePct": 0
+    },
+    {
+      "code": "527",
+      "name": "República Democrática Popular Lao",
+      "prevYear": 45,
+      "currYear": 15,
+      "pctOfPrev": 33.3,
+      "yoyDeltaPct": -66.7,
+      "sharePct": 0
+    },
+    {
+      "code": "728",
+      "name": "Djibouti",
+      "prevYear": 30,
+      "currYear": 15,
+      "pctOfPrev": 50,
+      "yoyDeltaPct": -50,
+      "sharePct": 0
+    },
+    {
+      "code": "732",
+      "name": "Mali",
+      "prevYear": 51,
+      "currYear": 15,
+      "pctOfPrev": 29.4,
+      "yoyDeltaPct": -70.6,
+      "sharePct": 0
+    },
+    {
+      "code": "741",
+      "name": "Mauritania",
+      "prevYear": 11,
+      "currYear": 15,
+      "pctOfPrev": 136.4,
+      "yoyDeltaPct": 36.4,
+      "sharePct": 0
+    },
+    {
+      "code": "465",
+      "name": "Uzbekistán",
+      "prevYear": 36,
+      "currYear": 14,
+      "pctOfPrev": 38.9,
+      "yoyDeltaPct": -61.1,
+      "sharePct": 0
+    },
+    {
+      "code": "502",
+      "name": "Iraq",
+      "prevYear": 56,
+      "currYear": 14,
+      "pctOfPrev": 25,
+      "yoyDeltaPct": -75,
+      "sharePct": 0
+    },
+    {
+      "code": "436",
+      "name": "Santa Sede",
+      "prevYear": 15,
+      "currYear": 13,
+      "pctOfPrev": 86.7,
+      "yoyDeltaPct": -13.3,
+      "sharePct": 0
+    },
+    {
+      "code": "457",
+      "name": "Kirguisia",
+      "prevYear": 58,
+      "currYear": 13,
+      "pctOfPrev": 22.4,
+      "yoyDeltaPct": -77.6,
+      "sharePct": 0
+    },
+    {
+      "code": "519",
+      "name": "Camboya",
+      "prevYear": 21,
+      "currYear": 13,
+      "pctOfPrev": 61.9,
+      "yoyDeltaPct": -38.1,
+      "sharePct": 0
+    },
+    {
+      "code": "738",
+      "name": "Níger",
+      "prevYear": 19,
+      "currYear": 12,
+      "pctOfPrev": 63.2,
+      "yoyDeltaPct": -36.8,
+      "sharePct": 0
+    },
+    {
+      "code": "761",
+      "name": "Republica Centro  Africana",
+      "prevYear": 25,
+      "currYear": 12,
+      "pctOfPrev": 48,
+      "yoyDeltaPct": -52,
+      "sharePct": 0
+    },
+    {
+      "code": "735",
+      "name": "Lesotho",
+      "prevYear": 15,
+      "currYear": 11,
+      "pctOfPrev": 73.3,
+      "yoyDeltaPct": -26.7,
+      "sharePct": 0
+    },
+    {
+      "code": "510",
+      "name": "Bahrein",
+      "prevYear": 19,
+      "currYear": 10,
+      "pctOfPrev": 52.6,
+      "yoyDeltaPct": -47.4,
+      "sharePct": 0
+    },
+    {
+      "code": "705",
+      "name": "Sudán",
+      "prevYear": 11,
+      "currYear": 10,
+      "pctOfPrev": 90.9,
+      "yoyDeltaPct": -9.1,
+      "sharePct": 0
+    },
+    {
+      "code": "768",
+      "name": "Burundi",
+      "prevYear": 13,
+      "currYear": 10,
+      "pctOfPrev": 76.9,
+      "yoyDeltaPct": -23.1,
+      "sharePct": 0
+    },
+    {
+      "code": "739",
+      "name": "Cóte D'Ivoire",
+      "prevYear": 87,
+      "currYear": 9,
+      "pctOfPrev": 10.3,
+      "yoyDeltaPct": -89.7,
+      "sharePct": 0
+    },
+    {
+      "code": "434",
+      "name": "San Marino",
+      "prevYear": 15,
+      "currYear": 8,
+      "pctOfPrev": 53.3,
+      "yoyDeltaPct": -46.7,
+      "sharePct": 0
+    },
+    {
+      "code": "726",
+      "name": "Somalia",
+      "prevYear": 11,
+      "currYear": 8,
+      "pctOfPrev": 72.7,
+      "yoyDeltaPct": -27.3,
+      "sharePct": 0
+    },
+    {
+      "code": "737",
+      "name": "Senegal",
+      "prevYear": 44,
+      "currYear": 8,
+      "pctOfPrev": 18.2,
+      "yoyDeltaPct": -81.8,
+      "sharePct": 0
+    },
+    {
+      "code": "777",
+      "name": "Guinea-Bissau",
+      "prevYear": 18,
+      "currYear": 8,
+      "pctOfPrev": 44.4,
+      "yoyDeltaPct": -55.6,
+      "sharePct": 0
+    },
+    {
+      "code": "413",
+      "name": "Liechtenstein",
+      "prevYear": 22,
+      "currYear": 6,
+      "pctOfPrev": 27.3,
+      "yoyDeltaPct": -72.7,
+      "sharePct": 0
+    },
+    {
+      "code": "617",
+      "name": "Islas Marianas Septentrionales",
+      "prevYear": 0,
+      "currYear": 6,
+      "pctOfPrev": 0,
+      "yoyDeltaPct": 0,
+      "sharePct": 0
+    },
+    {
+      "code": "752",
+      "name": "Sierra Leona",
+      "prevYear": 14,
+      "currYear": 6,
+      "pctOfPrev": 42.9,
+      "yoyDeltaPct": -57.1,
+      "sharePct": 0
+    },
+    {
+      "code": "514",
+      "name": "Omán",
+      "prevYear": 15,
+      "currYear": 5,
+      "pctOfPrev": 33.3,
+      "yoyDeltaPct": -66.7,
+      "sharePct": 0
+    },
+    {
+      "code": "612",
+      "name": "Vanuatu",
+      "prevYear": 5,
+      "currYear": 5,
+      "pctOfPrev": 100,
+      "yoyDeltaPct": 0,
+      "sharePct": 0
+    },
+    {
+      "code": "750",
+      "name": "Zambia",
+      "prevYear": 18,
+      "currYear": 5,
+      "pctOfPrev": 27.8,
+      "yoyDeltaPct": -72.2,
+      "sharePct": 0
+    },
+    {
+      "code": "108",
+      "name": "Bermuda",
+      "prevYear": 22,
+      "currYear": 4,
+      "pctOfPrev": 18.2,
+      "yoyDeltaPct": -81.8,
+      "sharePct": 0
+    },
+    {
+      "code": "249",
+      "name": "Islas Caimán",
+      "prevYear": 11,
+      "currYear": 4,
+      "pctOfPrev": 36.4,
+      "yoyDeltaPct": -63.6,
+      "sharePct": 0
+    },
+    {
+      "code": "403",
+      "name": "Andorra",
+      "prevYear": 61,
+      "currYear": 4,
+      "pctOfPrev": 6.6,
+      "yoyDeltaPct": -93.4,
+      "sharePct": 0
+    },
+    {
+      "code": "718",
+      "name": "Liberia",
+      "prevYear": 9,
+      "currYear": 4,
+      "pctOfPrev": 44.4,
+      "yoyDeltaPct": -55.6,
+      "sharePct": 0
+    },
+    {
+      "code": "754",
+      "name": "Togo",
+      "prevYear": 22,
+      "currYear": 4,
+      "pctOfPrev": 18.2,
+      "yoyDeltaPct": -81.8,
+      "sharePct": 0
+    },
+    {
+      "code": "462",
+      "name": "Kirguizistán",
+      "prevYear": 12,
+      "currYear": 3,
+      "pctOfPrev": 25,
+      "yoyDeltaPct": -75,
+      "sharePct": 0
+    },
+    {
+      "code": "528",
+      "name": "Macao (región administrativa especial de China)",
+      "prevYear": 6,
+      "currYear": 3,
+      "pctOfPrev": 50,
+      "yoyDeltaPct": -50,
+      "sharePct": 0
+    },
+    {
+      "code": "551",
+      "name": "Maldivas",
+      "prevYear": 4,
+      "currYear": 3,
+      "pctOfPrev": 75,
+      "yoyDeltaPct": -25,
+      "sharePct": 0
+    },
+    {
+      "code": "608",
+      "name": "Fiji",
+      "prevYear": 13,
+      "currYear": 3,
+      "pctOfPrev": 23.1,
+      "yoyDeltaPct": -76.9,
+      "sharePct": 0
+    },
+    {
+      "code": "762",
+      "name": "Chad",
+      "prevYear": 3,
+      "currYear": 3,
+      "pctOfPrev": 100,
+      "yoyDeltaPct": 0,
+      "sharePct": 0
+    },
+    {
+      "code": "770",
+      "name": "Santo Tomé y Príncipe",
+      "prevYear": 10,
+      "currYear": 3,
+      "pctOfPrev": 30,
+      "yoyDeltaPct": -70,
+      "sharePct": 0
+    },
+    {
+      "code": "774",
+      "name": "Comores",
+      "prevYear": 8,
+      "currYear": 3,
+      "pctOfPrev": 37.5,
+      "yoyDeltaPct": -62.5,
+      "sharePct": 0
+    },
+    {
+      "code": "415",
+      "name": "Mónaco",
+      "prevYear": 20,
+      "currYear": 2,
+      "pctOfPrev": 10,
+      "yoyDeltaPct": -90,
+      "sharePct": 0
+    },
+    {
+      "code": "463",
+      "name": "Turkmenistán",
+      "prevYear": 13,
+      "currYear": 2,
+      "pctOfPrev": 15.4,
+      "yoyDeltaPct": -84.6,
+      "sharePct": 0
+    },
+    {
+      "code": "703",
+      "name": "Jamahiriya Arabe de Libia",
+      "prevYear": 29,
+      "currYear": 2,
+      "pctOfPrev": 6.9,
+      "yoyDeltaPct": -93.1,
+      "sharePct": 0
+    },
+    {
+      "code": "722",
+      "name": "Madagascar",
+      "prevYear": 57,
+      "currYear": 2,
+      "pctOfPrev": 3.5,
+      "yoyDeltaPct": -96.5,
+      "sharePct": 0
+    },
+    {
+      "code": "734",
+      "name": "Botswana",
+      "prevYear": 8,
+      "currYear": 2,
+      "pctOfPrev": 25,
+      "yoyDeltaPct": -75,
+      "sharePct": 0
+    },
+    {
+      "code": "219",
+      "name": "Antillas Neerlandesas",
+      "prevYear": 0,
+      "currYear": 1,
+      "pctOfPrev": 0,
+      "yoyDeltaPct": 0,
+      "sharePct": 0
+    },
+    {
+      "code": "234",
+      "name": "Puerto Rico",
+      "prevYear": 5,
+      "currYear": 1,
+      "pctOfPrev": 20,
+      "yoyDeltaPct": -80,
+      "sharePct": 0
+    },
+    {
+      "code": "518",
+      "name": "Bhutan",
+      "prevYear": 3,
+      "currYear": 1,
+      "pctOfPrev": 33.3,
+      "yoyDeltaPct": -66.7,
+      "sharePct": 0
+    },
+    {
+      "code": "552",
+      "name": "Brunei Darussalam",
+      "prevYear": 1,
+      "currYear": 1,
+      "pctOfPrev": 100,
+      "yoyDeltaPct": 0,
+      "sharePct": 0
+    },
+    {
+      "code": "623",
+      "name": "Papua Nueva Guinea",
+      "prevYear": 1,
+      "currYear": 1,
+      "pctOfPrev": 100,
+      "yoyDeltaPct": 0,
+      "sharePct": 0
+    },
+    {
+      "code": "736",
+      "name": "Swazilandia",
+      "prevYear": 3,
+      "currYear": 1,
+      "pctOfPrev": 33.3,
+      "yoyDeltaPct": -66.7,
+      "sharePct": 0
+    },
+    {
+      "code": "767",
+      "name": "Malawi",
+      "prevYear": 5,
+      "currYear": 1,
+      "pctOfPrev": 20,
+      "yoyDeltaPct": -80,
+      "sharePct": 0
+    },
+    {
+      "code": "773",
+      "name": "Reunión",
+      "prevYear": 0,
+      "currYear": 1,
+      "pctOfPrev": 0,
+      "yoyDeltaPct": 0,
+      "sharePct": 0
+    },
+    {
+      "code": "775",
+      "name": "Seychelles",
+      "prevYear": 4,
+      "currYear": 1,
+      "pctOfPrev": 25,
+      "yoyDeltaPct": -75,
+      "sharePct": 0
+    },
+    {
+      "code": "781",
+      "name": "Eritrea",
+      "prevYear": 1,
+      "currYear": 1,
+      "pctOfPrev": 100,
+      "yoyDeltaPct": 0,
+      "sharePct": 0
+    },
+    {
+      "code": "250",
+      "name": "Islas Turcas y Calcos",
+      "prevYear": 2,
+      "currYear": 0,
+      "pctOfPrev": 0,
+      "yoyDeltaPct": -100,
+      "sharePct": 0
+    },
+    {
+      "code": "319",
+      "name": "Georgia/Sandwich",
+      "prevYear": 3,
+      "currYear": 0,
+      "pctOfPrev": 0,
+      "yoyDeltaPct": -100,
+      "sharePct": 0
+    },
+    {
+      "code": "534",
+      "name": "Timor Leste",
+      "prevYear": 73,
+      "currYear": 0,
+      "pctOfPrev": 0,
+      "yoyDeltaPct": -100,
+      "sharePct": 0
+    },
+    {
+      "code": "563",
+      "name": "Zona Neutral",
+      "prevYear": 2,
+      "currYear": 0,
+      "pctOfPrev": 0,
+      "yoyDeltaPct": -100,
+      "sharePct": 0
+    },
+    {
+      "code": "609",
+      "name": "Nauru",
+      "prevYear": 2,
+      "currYear": 0,
+      "pctOfPrev": 0,
+      "yoyDeltaPct": -100,
+      "sharePct": 0
+    },
+    {
+      "code": "611",
+      "name": "Islas Salomón",
+      "prevYear": 1,
+      "currYear": 0,
+      "pctOfPrev": 0,
+      "yoyDeltaPct": -100,
+      "sharePct": 0
+    },
+    {
+      "code": "624",
+      "name": "Tuvalú",
+      "prevYear": 1,
+      "currYear": 0,
+      "pctOfPrev": 0,
+      "yoyDeltaPct": -100,
+      "sharePct": 0
+    },
+    {
+      "code": "626",
+      "name": "Palau",
+      "prevYear": 1,
+      "currYear": 0,
+      "pctOfPrev": 0,
+      "yoyDeltaPct": -100,
+      "sharePct": 0
+    },
+    {
+      "code": "997",
+      "name": "Otros sin clasificar (997)",
+      "prevYear": 13,
+      "currYear": 0,
+      "pctOfPrev": 0,
+      "yoyDeltaPct": -100,
+      "sharePct": 0
+    }
+  ],
+  "cubanCommunityByEmbarkation": [
+    {
+      "code": "104",
+      "name": "Estados Unidos de América",
+      "prevYear": 182510,
+      "currYear": 132605,
+      "pctOfPrev": 72.7
+    },
+    {
+      "code": "428",
+      "name": "España",
+      "prevYear": 10691,
+      "currYear": 6014,
+      "pctOfPrev": 56.3
+    },
+    {
+      "code": "201",
+      "name": "México",
+      "prevYear": 2605,
+      "currYear": 2597,
+      "pctOfPrev": 99.7
+    },
+    {
+      "code": "209",
+      "name": "Panamá",
+      "prevYear": 3248,
+      "currYear": 2446,
+      "pctOfPrev": 75.3
+    },
+    {
+      "code": "431",
+      "name": "Italia",
+      "prevYear": 1186,
+      "currYear": 1010,
+      "pctOfPrev": 85.2
+    },
+    {
+      "code": "103",
+      "name": "Canadá",
+      "prevYear": 3995,
+      "currYear": 431,
+      "pctOfPrev": 10.8
+    },
+    {
+      "code": "305",
+      "name": "República Bolivariana de Venezuela",
+      "prevYear": 569,
+      "currYear": 340,
+      "pctOfPrev": 59.8
+    },
+    {
+      "code": "236",
+      "name": "República Dominicana",
+      "prevYear": 296,
+      "currYear": 300,
+      "pctOfPrev": 101.4
+    },
+    {
+      "code": "301",
+      "name": "Colombia",
+      "prevYear": 533,
+      "currYear": 292,
+      "pctOfPrev": 54.8
+    },
+    {
+      "code": "408",
+      "name": "Francia",
+      "prevYear": 1716,
+      "currYear": 242,
+      "pctOfPrev": 14.1
+    },
+    {
+      "code": "561",
+      "name": "Turquía",
+      "prevYear": 503,
+      "currYear": 103,
+      "pctOfPrev": 20.5
+    },
+    {
+      "code": "249",
+      "name": "Islas Caimán",
+      "prevYear": 153,
+      "currYear": 94,
+      "pctOfPrev": 61.4
+    },
+    {
+      "code": "420",
+      "name": "Alemania",
+      "prevYear": 1245,
+      "currYear": 76,
+      "pctOfPrev": 6.1
+    },
+    {
+      "code": "214",
+      "name": "Bahamas",
+      "prevYear": 74,
+      "currYear": 55,
+      "pctOfPrev": 74.3
+    },
+    {
+      "code": "250",
+      "name": "Islas Turcas y Calcos",
+      "prevYear": 34,
+      "currYear": 54,
+      "pctOfPrev": 158.8
+    },
+    {
+      "code": "228",
+      "name": "Jamaica",
+      "prevYear": 31,
+      "currYear": 44,
+      "pctOfPrev": 141.9
+    },
+    {
+      "code": "461",
+      "name": "Federación Rusa",
+      "prevYear": 203,
+      "currYear": 30,
+      "pctOfPrev": 14.8
+    },
+    {
+      "code": "309",
+      "name": "Perú",
+      "prevYear": 266,
+      "currYear": 26,
+      "pctOfPrev": 9.8
+    },
+    {
+      "code": "204",
+      "name": "Guatemala",
+      "prevYear": 0,
+      "currYear": 20,
+      "pctOfPrev": 0
+    },
+    {
+      "code": "712",
+      "name": "Angola",
+      "prevYear": 34,
+      "currYear": 15,
+      "pctOfPrev": 44.1
+    },
+    {
+      "code": "248",
+      "name": "Trinidad y Tobago",
+      "prevYear": 8,
+      "currYear": 13,
+      "pctOfPrev": 162.5
+    },
+    {
+      "code": "302",
+      "name": "Guyana Britanica",
+      "prevYear": 17,
+      "currYear": 11,
+      "pctOfPrev": 64.7
+    },
+    {
+      "code": "535",
+      "name": "China",
+      "prevYear": 23,
+      "currYear": 7,
+      "pctOfPrev": 30.4
+    },
+    {
+      "code": "463",
+      "name": "Turkmenistán",
+      "prevYear": 0,
+      "currYear": 6,
+      "pctOfPrev": 0
+    },
+    {
+      "code": "304",
+      "name": "Surinam",
+      "prevYear": 1,
+      "currYear": 3,
+      "pctOfPrev": 300
+    },
+    {
+      "code": "471",
+      "name": "República Checa",
+      "prevYear": 5,
+      "currYear": 3,
+      "pctOfPrev": 60
+    },
+    {
+      "code": "425",
+      "name": "Polonia",
+      "prevYear": 2,
+      "currYear": 2,
+      "pctOfPrev": 100
+    },
+    {
+      "code": "208",
+      "name": "Nicaragua",
+      "prevYear": 12,
+      "currYear": 1,
+      "pctOfPrev": 8.3
+    },
+    {
+      "code": "OTROS",
+      "name": "Otros",
+      "prevYear": 126,
+      "currYear": 4,
+      "pctOfPrev": 3.2
+    }
+  ],
+  "regions": [
+    {
+      "code": "010",
+      "name": "AMÉRICAS",
+      "isMacroRegion": true,
+      "prevYear": 1189807,
+      "currYear": 422055,
+      "pctOfPrev": 35.5,
+      "sharePct": 78.5
+    },
+    {
+      "code": "015",
+      "name": "América Septentrional",
+      "isMacroRegion": false,
+      "prevYear": 767245,
+      "currYear": 187003,
+      "pctOfPrev": 24.4,
+      "sharePct": 34.8
+    },
+    {
+      "code": "020",
+      "name": "América Central",
+      "isMacroRegion": false,
+      "prevYear": 68050,
+      "currYear": 34245,
+      "pctOfPrev": 50.3,
+      "sharePct": 6.4
+    },
+    {
+      "code": "030",
+      "name": "América del Sur",
+      "isMacroRegion": false,
+      "prevYear": 129281,
+      "currYear": 45809,
+      "pctOfPrev": 35.4,
+      "sharePct": 8.5
+    },
+    {
+      "code": "040",
+      "name": "El Caribe",
+      "isMacroRegion": false,
+      "prevYear": 225231,
+      "currYear": 154998,
+      "pctOfPrev": 68.8,
+      "sharePct": 28.8
+    },
+    {
+      "code": "050",
+      "name": "EUROPA",
+      "isMacroRegion": true,
+      "prevYear": 367837,
+      "currYear": 88792,
+      "pctOfPrev": 24.1,
+      "sharePct": 16.5
+    },
+    {
+      "code": "051",
+      "name": "Europa Oriental",
+      "isMacroRegion": false,
+      "prevYear": 152648,
+      "currYear": 34512,
+      "pctOfPrev": 22.6,
+      "sharePct": 6.4
+    },
+    {
+      "code": "053",
+      "name": "Europa Septentrional",
+      "isMacroRegion": false,
+      "prevYear": 20462,
+      "currYear": 5428,
+      "pctOfPrev": 26.5,
+      "sharePct": 1
+    },
+    {
+      "code": "055",
+      "name": "Europa Occidental",
+      "isMacroRegion": false,
+      "prevYear": 83402,
+      "currYear": 20692,
+      "pctOfPrev": 24.8,
+      "sharePct": 3.8
+    },
+    {
+      "code": "057",
+      "name": "Europa Meridional",
+      "isMacroRegion": false,
+      "prevYear": 111325,
+      "currYear": 28160,
+      "pctOfPrev": 25.3,
+      "sharePct": 5.2
+    },
+    {
+      "code": "070",
+      "name": "ASIA",
+      "isMacroRegion": true,
+      "prevYear": 62567,
+      "currYear": 22883,
+      "pctOfPrev": 36.6,
+      "sharePct": 4.3
+    },
+    {
+      "code": "071",
+      "name": "Asia Oriental",
+      "isMacroRegion": false,
+      "prevYear": 25895,
+      "currYear": 13018,
+      "pctOfPrev": 50.3,
+      "sharePct": 2.4
+    },
+    {
+      "code": "073",
+      "name": "Asia Meridional",
+      "isMacroRegion": false,
+      "prevYear": 6945,
+      "currYear": 1386,
+      "pctOfPrev": 20,
+      "sharePct": 0.3
+    },
+    {
+      "code": "075",
+      "name": "Asia Central",
+      "isMacroRegion": false,
+      "prevYear": 496,
+      "currYear": 139,
+      "pctOfPrev": 28,
+      "sharePct": 0
+    },
+    {
+      "code": "077",
+      "name": "Asia Sudoriental",
+      "isMacroRegion": false,
+      "prevYear": 10470,
+      "currYear": 2462,
+      "pctOfPrev": 23.5,
+      "sharePct": 0.5
+    },
+    {
+      "code": "079",
+      "name": "Asia Occidental",
+      "isMacroRegion": false,
+      "prevYear": 18761,
+      "currYear": 5878,
+      "pctOfPrev": 31.3,
+      "sharePct": 1.1
+    },
+    {
+      "code": "082",
+      "name": "OCEANÍA",
+      "isMacroRegion": true,
+      "prevYear": 1424,
+      "currYear": 380,
+      "pctOfPrev": 26.7,
+      "sharePct": 0.1
+    },
+    {
+      "code": "083",
+      "name": "Australia y Nueva Zelandia",
+      "isMacroRegion": false,
+      "prevYear": 1400,
+      "currYear": 365,
+      "pctOfPrev": 26.1,
+      "sharePct": 0.1
+    },
+    {
+      "code": "085",
+      "name": "Polinesia",
+      "isMacroRegion": false,
+      "prevYear": 1,
+      "currYear": 0,
+      "pctOfPrev": 0,
+      "sharePct": 0
+    },
+    {
+      "code": "087",
+      "name": "Melanesia",
+      "isMacroRegion": false,
+      "prevYear": 20,
+      "currYear": 9,
+      "pctOfPrev": 45,
+      "sharePct": 0
+    },
+    {
+      "code": "089",
+      "name": "Micronesia",
+      "isMacroRegion": false,
+      "prevYear": 3,
+      "currYear": 6,
+      "pctOfPrev": 200,
+      "sharePct": 0
+    },
+    {
+      "code": "091",
+      "name": "ÁFRICA",
+      "isMacroRegion": true,
+      "prevYear": 8071,
+      "currYear": 3718,
+      "pctOfPrev": 46.1,
+      "sharePct": 0.7
+    },
+    {
+      "code": "092",
+      "name": "África Occidental",
+      "isMacroRegion": false,
+      "prevYear": 1166,
+      "currYear": 426,
+      "pctOfPrev": 36.5,
+      "sharePct": 0.1
+    },
+    {
+      "code": "094",
+      "name": "África Oriental",
+      "isMacroRegion": false,
+      "prevYear": 1173,
+      "currYear": 444,
+      "pctOfPrev": 37.9,
+      "sharePct": 0.1
+    },
+    {
+      "code": "096",
+      "name": "África Septentrional",
+      "isMacroRegion": false,
+      "prevYear": 3343,
+      "currYear": 1361,
+      "pctOfPrev": 40.7,
+      "sharePct": 0.3
+    },
+    {
+      "code": "098",
+      "name": "África Central",
+      "isMacroRegion": false,
+      "prevYear": 1121,
+      "currYear": 572,
+      "pctOfPrev": 51,
+      "sharePct": 0.1
+    },
+    {
+      "code": "100",
+      "name": "África Meridional",
+      "isMacroRegion": false,
+      "prevYear": 1268,
+      "currYear": 915,
+      "pctOfPrev": 72.2,
+      "sharePct": 0.2
+    },
+    {
+      "code": "900",
+      "name": "OTROS",
+      "isMacroRegion": true,
+      "prevYear": 13,
+      "currYear": 0,
+      "pctOfPrev": 0,
+      "sharePct": 0
+    }
+  ],
+  "demographics": [
+    {
+      "code": "00-14",
+      "ageGroup": "Menores de 15",
+      "total": 41207,
+      "male": 21045,
+      "female": 20162
+    },
+    {
+      "code": "15-24",
+      "ageGroup": "De 15 a 24",
+      "total": 31259,
+      "male": 14641,
+      "female": 16618
+    },
+    {
+      "code": "25-44",
+      "ageGroup": "De 25 a 44",
+      "total": 150955,
+      "male": 83890,
+      "female": 67065
+    },
+    {
+      "code": "45-59",
+      "ageGroup": "De 45 a 59",
+      "total": 169509,
+      "male": 97442,
+      "female": 72067
+    },
+    {
+      "code": "60+",
+      "ageGroup": "De 60 y más",
+      "total": 144898,
+      "male": 86817,
+      "female": 58081
+    }
+  ],
+  "travelPurposes": [
+    {
+      "code": "OCIO",
+      "purpose": "Ocio, Recreo y Vacaciones",
+      "prevYear": 1544856,
+      "currYear": 505344,
+      "pctOfPrev": 32.7,
+      "sharePct": 94
+    },
+    {
+      "code": "NEG",
+      "purpose": "Negocios y Motivos Profesionales",
+      "prevYear": 21659,
+      "currYear": 11209,
+      "pctOfPrev": 51.8,
+      "sharePct": 2.1
+    },
+    {
+      "code": "EVE",
+      "purpose": "Eventos",
+      "prevYear": 841,
+      "currYear": 289,
+      "pctOfPrev": 34.4,
+      "sharePct": 0.1
+    },
+    {
+      "code": "OTR",
+      "purpose": "Otros Motivos",
+      "prevYear": 62363,
+      "currYear": 20986,
+      "pctOfPrev": 33.7,
+      "sharePct": 3.9
+    }
+  ],
+  "residentDepartures": [
+    {
+      "code": "estados unidos",
+      "country": "Estados Unidos",
+      "prevYear": 401103,
+      "currYear": 358496,
+      "pctOfPrev": 89.4
+    },
+    {
+      "code": "guyana britanica",
+      "country": "Guyana Britanica",
+      "prevYear": 52056,
+      "currYear": 73902,
+      "pctOfPrev": 142
+    },
+    {
+      "code": "mexico",
+      "country": "México",
+      "prevYear": 80941,
+      "currYear": 72123,
+      "pctOfPrev": 89.1
+    },
+    {
+      "code": "espana",
+      "country": "España",
+      "prevYear": 90203,
+      "currYear": 67233,
+      "pctOfPrev": 74.5
+    },
+    {
+      "code": "panama",
+      "country": "Panamá",
+      "prevYear": 60817,
+      "currYear": 56283,
+      "pctOfPrev": 92.5
+    },
+    {
+      "code": "republica dominicana",
+      "country": "República Dominicana",
+      "prevYear": 20334,
+      "currYear": 20925,
+      "pctOfPrev": 102.9
+    },
+    {
+      "code": "republica bolivariana de venezuela",
+      "country": "República Bolivariana de Venezuela",
+      "prevYear": 19643,
+      "currYear": 12174,
+      "pctOfPrev": 62
+    },
+    {
+      "code": "italia",
+      "country": "Italia",
+      "prevYear": 11692,
+      "currYear": 11784,
+      "pctOfPrev": 100.8
+    },
+    {
+      "code": "surinam",
+      "country": "Surinam",
+      "prevYear": 15063,
+      "currYear": 8923,
+      "pctOfPrev": 59.2
+    },
+    {
+      "code": "colombia",
+      "country": "Colombia",
+      "prevYear": 7441,
+      "currYear": 6158,
+      "pctOfPrev": 82.8
+    },
+    {
+      "code": "OTROS",
+      "country": "Otros",
+      "prevYear": 122229,
+      "currYear": 71346,
+      "pctOfPrev": 58.4
+    }
+  ],
+  "internationalIndicators": [
+    {
+      "code": "VIS",
+      "label": "Visitantes",
+      "prevYear": 985606,
+      "currYear": 387591,
+      "pctOfPrev": 39.3
+    },
+    {
+      "code": "PER",
+      "label": "Pernoctaciones",
+      "prevYear": 5734676,
+      "currYear": 2067495,
+      "pctOfPrev": 36.1
+    },
+    {
+      "code": "TOC",
+      "label": "Tasa de Ocupación",
+      "prevYear": 21.53,
+      "currYear": 7.57,
+      "pctOfPrev": 35.4
+    },
+    {
+      "code": "01",
+      "label": "Ingresos (Entidades Turísticas)",
+      "prevYear": 56244938.5,
+      "currYear": 27065808.8,
+      "pctOfPrev": 48.1
+    }
+  ],
+  "nationalIndicators": [
+    {
+      "code": "16",
+      "label": "Turistas físicos totales",
+      "prevYear": 797440,
+      "currYear": 447146,
+      "pctOfPrev": 56.1
+    },
+    {
+      "code": "18",
+      "label": "Turistas - días totales (Pernoctaciones)",
+      "prevYear": 2484533,
+      "currYear": 1563650,
+      "pctOfPrev": 62.9
+    },
+    {
+      "code": "21",
+      "label": "Habitaciones - días ocupadas",
+      "prevYear": 1031253,
+      "currYear": 595819,
+      "pctOfPrev": 57.8
+    },
+    {
+      "code": "19",
+      "label": "Habitaciones - días existentes",
+      "prevYear": 14426915,
+      "currYear": 15457547,
+      "pctOfPrev": 107.1
+    },
+    {
+      "code": "02",
+      "label": "Ingresos (Entidades Turísticas)",
+      "prevYear": 29868757.5,
+      "currYear": 14703119.6,
+      "pctOfPrev": 49.2
+    },
+    {
+      "code": "IMD",
+      "label": "Ingreso medio por turistas - días",
+      "prevYear": 12021.88,
+      "currYear": 9403.08,
+      "pctOfPrev": 78.2
+    },
+    {
+      "code": "TOC",
+      "label": "Tasa de Ocupación",
+      "prevYear": 7.15,
+      "currYear": 3.85,
+      "pctOfPrev": 54.9
+    }
+  ],
+  "nationalRevenueBreakdown": [
+    {
+      "code": "04",
+      "concept": "Alojamiento",
+      "prevYear": 4614659.5,
+      "currYear": 3232065.41,
+      "pctOfPrev": 70
+    },
+    {
+      "code": "06",
+      "concept": "Comercio Minorista",
+      "prevYear": 2422684.3,
+      "currYear": 613761.12,
+      "pctOfPrev": 25.3
+    },
+    {
+      "code": "08",
+      "concept": "Gastronomía",
+      "prevYear": 15254509,
+      "currYear": 7130602.31,
+      "pctOfPrev": 46.7
+    },
+    {
+      "code": "10",
+      "concept": "Transporte",
+      "prevYear": 4055741.8,
+      "currYear": 1533518.5,
+      "pctOfPrev": 37.8
+    },
+    {
+      "code": "12",
+      "concept": "Recreación",
+      "prevYear": 664315.7,
+      "currYear": 211243.81,
+      "pctOfPrev": 31.8
+    },
+    {
+      "code": "14",
+      "concept": "Otros ingresos",
+      "prevYear": 2856847.2,
+      "currYear": 1981928.45,
+      "pctOfPrev": 69.4
+    }
+  ],
+  "totalRevenueBreakdown": [
+    {
+      "code": "03",
+      "concept": "Alojamiento",
+      "prevYear": 22974943.5,
+      "currYear": 11444002.8,
+      "pctOfPrev": 49.8
+    },
+    {
+      "code": "05",
+      "concept": "Comercio Minorista",
+      "prevYear": 4991178.5,
+      "currYear": 1824659.3,
+      "pctOfPrev": 36.6
+    },
+    {
+      "code": "07",
+      "concept": "Gastronomía",
+      "prevYear": 36076351.4,
+      "currYear": 15971493.6,
+      "pctOfPrev": 44.3
+    },
+    {
+      "code": "09",
+      "concept": "Transporte",
+      "prevYear": 10444419.5,
+      "currYear": 6870115.2,
+      "pctOfPrev": 65.8
+    },
+    {
+      "code": "11",
+      "concept": "Recreación",
+      "prevYear": 1582222.6,
+      "currYear": 672754.5,
+      "pctOfPrev": 42.5
+    },
+    {
+      "code": "13",
+      "concept": "Otros ingresos",
+      "prevYear": 10044580.5,
+      "currYear": 4985903,
+      "pctOfPrev": 49.6
+    }
+  ],
+  "botInsights": [
+    "La Comunidad Cubana en el Exterior pasó a ser el emisor #1 en enero–noviembre 2026 (146,844 visitantes; 27.3% del total y 69.9% de retención frente a 2025), superando a Canadá (131,476). Para Airbnb esto refuerza la prioridad en casas/apartamentos familiares en La Habana y Varadero.",
+    "La ocupación hotelera internacional oficial (Form. 1394, ene–jun 2026) cayó a 7.6% frente a 21.5% en 2025, mientras que los viajes de Negocios y Motivos Profesionales retuvieron el 51.8% del volumen previo — el segmento más resiliente junto a la diáspora."
+  ],
+  "syncedAt": 1798222020672,
+  "syncedBy": "Extracción inicial ONEI"
+}
