@@ -16,7 +16,6 @@ export type PendingHardDeleteTable =
   | 'marketingCampaigns'
   | 'agentArtifacts'
   | 'quickInboxItems'
-  | 'calendarEvents'
 
 const PENDING_HARD_DELETES_KEY = 'seven_note_pending_hard_deletes_v1'
 
@@ -32,8 +31,7 @@ function readPendingHardDeletesMap(): PendingHardDeletesMap {
     tags: [],
     marketingCampaigns: [],
     agentArtifacts: [],
-    quickInboxItems: [],
-    calendarEvents: []
+    quickInboxItems: []
   }
   if (typeof localStorage === 'undefined') return empty
   try {
@@ -49,8 +47,7 @@ function readPendingHardDeletesMap(): PendingHardDeletesMap {
       tags: Array.isArray(parsed?.tags) ? parsed.tags : [],
       marketingCampaigns: Array.isArray(parsed?.marketingCampaigns) ? parsed.marketingCampaigns : [],
       agentArtifacts: Array.isArray(parsed?.agentArtifacts) ? parsed.agentArtifacts : [],
-      quickInboxItems: Array.isArray(parsed?.quickInboxItems) ? parsed.quickInboxItems : [],
-      calendarEvents: Array.isArray(parsed?.calendarEvents) ? parsed.calendarEvents : []
+      quickInboxItems: Array.isArray(parsed?.quickInboxItems) ? parsed.quickInboxItems : []
     }
   } catch {
     return empty
@@ -617,28 +614,6 @@ export interface QuickInboxRecord {
   syncStatus: SyncStatus
 }
 
-export type CalendarEventCategory = 'operacion' | 'campana' | 'airbnb' | 'reunion' | 'entrega' | 'recordatorio'
-
-export interface CalendarEventItem {
-  id: string
-  title: string
-  description: string
-  location: string
-  startIso: string
-  endIso: string
-  isAllDay: boolean
-  category: CalendarEventCategory
-  color: string
-  workspaceId?: string
-  campaignId?: string
-  googleEventId?: string
-  createdBy?: string
-  createdAt: number
-  updatedAt: number
-  isDeleted?: boolean
-  syncStatus: SyncStatus
-}
-
 export interface DocumentConflictItem {
   id: string
   workspaceId: string
@@ -670,7 +645,6 @@ export class SevenNoteDatabase extends Dexie {
   agentArtifacts!: Table<AgentArtifactRecord, string>
   airbnbStudies!: Table<AirbnbStudyRecord, string>
   quickInboxItems!: Table<QuickInboxRecord, string>
-  calendarEvents!: Table<CalendarEventItem, string>
   documentConflicts!: Table<DocumentConflictItem, string>
 
   constructor() {
@@ -737,6 +711,9 @@ export class SevenNoteDatabase extends Dexie {
       calendarEvents: 'id, startIso, endIso, category, workspaceId, campaignId, updatedAt, isDeleted, syncStatus',
       documentConflicts: 'id, workspaceId, resolved, detectedAt'
     })
+    this.version(10).stores({
+      calendarEvents: null
+    })
 
     // Auto-hook: Mark any newly created or modified items as 'pending'
     const setupAutoSyncHooks = (table: Table<any, string>) => {
@@ -765,7 +742,6 @@ export class SevenNoteDatabase extends Dexie {
     setupAutoSyncHooks(this.agentArtifacts)
     setupAutoSyncHooks(this.airbnbStudies)
     setupAutoSyncHooks(this.quickInboxItems)
-    setupAutoSyncHooks(this.calendarEvents)
   }
 }
 

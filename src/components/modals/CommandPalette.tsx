@@ -21,7 +21,6 @@ import {
   Megaphone,
   Brain,
   Sparkle,
-  CalendarBlank,
   GlobeHemisphereWest,
   Lightning,
   ArrowsClockwise,
@@ -29,7 +28,7 @@ import {
 } from '@phosphor-icons/react'
 import { toast } from '../../lib/toast'
 import { EmojiPickerPopover } from './EmojiPickerPopover'
-import { db, type WorkspaceItem, type CanvasNodeItem, type CalendarEventItem } from '../../db'
+import { db, type WorkspaceItem, type CanvasNodeItem } from '../../db'
 import { isItemUnread, NewBadge, useUnreadTrigger } from '../../lib/unreadTracker'
 import { getCurrentMember, isUserAdmin } from '../../lib/teamAuth'
 import { useAppStore } from '../../store/useAppStore'
@@ -62,7 +61,6 @@ interface CommandPaletteProps {
   onOpenAllDocs?: () => void
   onOpenKnowledgeGraph?: () => void
   onOpenTemplates?: () => void
-  onOpenCalendar?: () => void
   onOpenMarketing?: () => void
   onOpenAirbnbMarket?: () => void
   onOpenAgents?: () => void
@@ -71,7 +69,6 @@ interface CommandPaletteProps {
 type SearchMode = 'local' | 'semantic'
 
 const EMPTY_CANVAS_NODES: CanvasNodeItem[] = []
-const EMPTY_CALENDAR_ITEMS: CalendarEventItem[] = []
 
 function SourceBadge({ type }: { type: UnifiedSearchSourceType }) {
   switch (type) {
@@ -87,8 +84,6 @@ function SourceBadge({ type }: { type: UnifiedSearchSourceType }) {
       return <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-500/12 text-rose-500 font-medium">Airbnb</span>
     case 'onei':
       return <span className="text-[10px] px-1.5 py-0.5 rounded bg-teal-500/12 text-teal-500 font-medium">ONEI</span>
-    case 'calendar':
-      return <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/12 text-indigo-500 font-medium">Agenda</span>
   }
 }
 
@@ -108,7 +103,6 @@ export function CommandPalette({
   onOpenAllDocs,
   onOpenKnowledgeGraph,
   onOpenTemplates,
-  onOpenCalendar,
   onOpenMarketing,
   onOpenAirbnbMarket,
   onOpenAgents
@@ -135,11 +129,6 @@ export function CommandPalette({
       () => (isOpen ? db.canvasNodes.filter((n) => !n.isDeleted).toArray() : Promise.resolve<CanvasNodeItem[]>(EMPTY_CANVAS_NODES)),
       [isOpen]
     ) ?? EMPTY_CANVAS_NODES
-  const queriedCalendar =
-    useLiveQuery<CalendarEventItem[]>(
-      () => (isOpen ? db.calendarEvents.filter((e) => !e.isDeleted).toArray() : Promise.resolve<CalendarEventItem[]>(EMPTY_CALENDAR_ITEMS)),
-      [isOpen]
-    ) ?? EMPTY_CALENDAR_ITEMS
   const effectiveNodes = nodes ?? queriedNodes
 
   useEffect(() => {
@@ -194,12 +183,11 @@ export function CommandPalette({
         campaigns: loadMarketingCampaigns(),
         artifacts: loadAgentArtifacts(),
         airbnbStudy: loadAirbnbMarketStudy(),
-        oneiData: loadOneiTamiTurData(),
-        calendarEvents: queriedCalendar
+        oneiData: loadOneiTamiTurData()
       },
       { limit: 20 }
     )
-  }, [isOpen, query, activeWorkspaces, activeNodes, queriedCalendar])
+  }, [isOpen, query, activeWorkspaces, activeNodes])
 
   const handleOpenUnifiedResult = (item: UnifiedSearchResult) => {
     switch (item.sourceType) {
@@ -232,15 +220,6 @@ export function CommandPalette({
           window.dispatchEvent(
             new CustomEvent('seven-note-navigate-workspace', {
               detail: { viewType: 'airbnb-market', title: 'Mercado Airbnb' }
-            })
-          )
-        break
-      case 'calendar':
-        if (onOpenCalendar) onOpenCalendar()
-        else
-          window.dispatchEvent(
-            new CustomEvent('seven-note-navigate-workspace', {
-              detail: { viewType: 'calendar', title: 'Calendario' }
             })
           )
         break
@@ -572,25 +551,6 @@ export function CommandPalette({
                             </span>
                           </Command.Item>
                         )}
-
-                        <Command.Item
-                          onSelect={() => {
-                            if (onOpenCalendar) onOpenCalendar()
-                            else
-                              window.dispatchEvent(
-                                new CustomEvent('seven-note-navigate-workspace', {
-                                  detail: { viewType: 'calendar', title: 'Calendario' }
-                                })
-                              )
-                            onClose()
-                          }}
-                          className={itemClass}
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <CalendarBlank size={15} className="text-indigo-500" />
-                            <span className="font-medium">Calendario Operativo Unificado</span>
-                          </div>
-                        </Command.Item>
 
                         <Command.Item
                           onSelect={() => {

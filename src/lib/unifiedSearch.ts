@@ -1,4 +1,4 @@
-import { db, type WorkspaceItem, type CanvasNodeItem, type CalendarEventItem } from '../db'
+import { db, type WorkspaceItem, type CanvasNodeItem } from '../db'
 import { loadMarketingCampaigns, type MarketingCampaign } from './marketingCampaigns'
 import { loadAgentArtifacts, type AgentArtifact } from './agentHub'
 import { loadAirbnbMarketStudy, type AirbnbMarketStudy } from './airbnbMarket'
@@ -12,7 +12,6 @@ export type UnifiedSearchSourceType =
   | 'agent_artifact'
   | 'airbnb_market'
   | 'onei'
-  | 'calendar'
 
 export interface UnifiedSearchResult {
   id: string
@@ -88,13 +87,12 @@ export interface LocalSearchDataset {
   artifacts?: AgentArtifact[]
   airbnbStudy?: AirbnbMarketStudy
   oneiData?: OneiTamiTurData
-  calendarEvents?: CalendarEventItem[]
 }
 
 /**
  * 0ms offline unified search across all Seven Note modules:
  * Documents, Canvas cards, Marketing Campaigns, Agent Hub Skills/Contexts,
- * Airbnb Market Study (markets/submarkets/listings), ONEI TAMI TUR, and Operational Calendar.
+ * Airbnb Market Study (markets/submarkets/listings), and ONEI TAMI TUR.
  */
 export function searchLocalUnified(
   rawQuery: string,
@@ -322,28 +320,6 @@ export function searchLocalUnified(
     }
   }
 
-  // 7. Operational Calendar Events
-  if (wants('calendar') && dataset.calendarEvents) {
-    for (const ev of dataset.calendarEvents) {
-      if (ev.isDeleted) continue
-      const body = [ev.description, ev.location, ev.startIso.slice(0, 10)].filter(Boolean).join(' · ')
-      const score = scoreFields(query, effectiveTerms, ev.title, body, [ev.category, 'calendario'])
-      if (score > 0) {
-        results.push({
-          id: `cal:${ev.id}`,
-          sourceType: 'calendar',
-          sourceId: ev.id,
-          title: ev.title,
-          subtitle: `Calendario · ${ev.startIso.slice(0, 10)}`,
-          snippet: makeSnippet(body, rawQuery),
-          tags: [ev.category],
-          score: score * 0.9,
-          updatedAt: ev.updatedAt
-        })
-      }
-    }
-  }
-
   results.sort((a, b) => b.score - a.score || (b.updatedAt || 0) - (a.updatedAt || 0))
   return results.slice(0, limit)
 }
@@ -362,7 +338,7 @@ export async function querySemanticBrain(
       }
     }
 
-    const remoteTypes = options.sourceTypes?.filter((t) => t !== 'calendar')
+    const remoteTypes = options.sourceTypes
     const res = await fetch('/api/semantic-search', {
       method: 'POST',
       headers,
@@ -439,18 +415,14 @@ export async function triggerSemanticReindex(): Promise<{
 }
 
 export async function loadAllLocalSearchData(workspaces: WorkspaceItem[]): Promise<LocalSearchDataset> {
-  const [canvasNodes, calendarEvents] = await Promise.all([
-    db.canvasNodes.filter((n) => !n.isDeleted).toArray().catch(() => []),
-    db.calendarEvents.filter((e) => !e.isDeleted).toArray().catch(() => [])
-  ])
+  const canvasNodes = await db.canvasNodes.filter((n) => !n.isDeleted).toArray().catch(() => [])
   return {
     workspaces,
     canvasNodes,
     campaigns: loadMarketingCampaigns(),
     artifacts: loadAgentArtifacts(),
     airbnbStudy: loadAirbnbMarketStudy(),
-    oneiData: loadOneiTamiTurData(),
-    calendarEvents
+    oneiData: loadOneiTamiTurData()
   }
 }
 

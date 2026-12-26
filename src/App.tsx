@@ -137,7 +137,6 @@ const KnowledgeGraphPage = lazy(() => import('./components/views/KnowledgeGraphP
 const TrashPage = lazy(() => import('./components/views/TrashPage').then(m => ({ default: m.TrashPage })))
 const TemplatesPage = lazy(() => import('./components/views/TemplatesPage').then(m => ({ default: m.TemplatesPage })))
 const MarketingCampaignsPage = lazy(() => import('./components/views/MarketingCampaignsPage').then(m => ({ default: m.MarketingCampaignsPage })))
-const OperationalCalendarPage = lazy(() => import('./components/views/OperationalCalendarPage').then(m => ({ default: m.OperationalCalendarPage })))
 const AirbnbMarketPage = lazy(() => import('./components/views/AirbnbMarketPage').then(m => ({ default: m.AirbnbMarketPage })))
 const AgentHubPage = lazy(() => import('./components/views/AgentHubPage').then(m => ({ default: m.AgentHubPage })))
 const PluginsPage = lazy(() => import('./components/views/PluginsPage').then(m => ({ default: m.PluginsPage })))
@@ -761,7 +760,7 @@ function MainApp() {
   }, [currentSpaceId, effectiveWorkspaces, currentMember, authUser?.id])
 
   const openSpecialViewTab = (
-    viewType: 'home' | 'all-docs' | 'knowledge-graph' | 'trash' | 'templates' | 'marketing' | 'calendar' | 'airbnb-market' | 'agents' | 'plugins' | 'focus-mode' | 'quick-inbox',
+    viewType: 'home' | 'all-docs' | 'knowledge-graph' | 'trash' | 'templates' | 'marketing' | 'airbnb-market' | 'agents' | 'plugins' | 'focus-mode' | 'quick-inbox',
     title: string
   ) => {
     if (typeof window !== 'undefined' && window.innerWidth < 768) {
@@ -1870,7 +1869,6 @@ function MainApp() {
           onOpenAllDocs={() => openSpecialViewTab('all-docs', 'Todos los documentos')}
           onOpenTemplates={() => openSpecialViewTab('templates', 'Plantillas')}
           onOpenMarketing={() => openSpecialViewTab('marketing', 'Campañas')}
-          onOpenCalendar={() => openSpecialViewTab('calendar', 'Calendario')}
           onOpenAirbnbMarket={() => openSpecialViewTab('airbnb-market', 'Mercado Airbnb')}
           onOpenAgents={() => openSpecialViewTab('agents', 'Agentes')}
           onOpenPlugins={() => openSpecialViewTab('plugins', 'Plugins')}
@@ -2852,14 +2850,6 @@ function MainApp() {
                   return newWs
                 }}
               />
-            ) : activeTab?.viewType === 'calendar' ? (
-              <OperationalCalendarPage
-                workspaces={effectiveWorkspaces}
-                currentMember={currentMember}
-                onOpenWorkspace={(id) => selectWorkspaceWithTab(id)}
-                onOpenMarketing={() => openSpecialViewTab('marketing', 'Campañas')}
-                wallpaperHandledByShell={showFullAppWallpaper}
-              />
             ) : activeTab?.viewType === 'airbnb-market' ? (
               <AirbnbMarketPage
                 currentMember={currentMember}
@@ -3187,7 +3177,6 @@ function MainApp() {
         onOpenAllDocs={() => openSpecialViewTab('all-docs', 'Todos los documentos')}
         onOpenKnowledgeGraph={() => openSpecialViewTab('knowledge-graph', 'Grafo de Conocimiento')}
         onOpenTemplates={() => setIsTemplatesOpen(true)}
-        onOpenCalendar={() => openSpecialViewTab('calendar', 'Calendario')}
         onOpenMarketing={() => openSpecialViewTab('marketing', 'Campañas')}
         onOpenAirbnbMarket={() => openSpecialViewTab('airbnb-market', 'Mercado Airbnb')}
         onOpenAgents={() => openSpecialViewTab('agents', 'Agentes')}

@@ -41,7 +41,6 @@ import { flushPendingMarketingCampaigns } from './marketingCampaigns'
 import { flushPendingAgentArtifacts } from './agentHub'
 import { flushPendingAirbnbStudies } from './airbnbMarket'
 import { flushPendingQuickInbox } from './quickInboxStorage'
-import { flushPendingCalendarEvents, syncPullCalendarEvents } from './calendarEvents'
 import { detectWorkspaceConflict, recordDocumentConflict } from './conflictResolver'
 
 function isUntitledNoteTitle(title?: string | null): boolean {
@@ -454,8 +453,7 @@ class SyncEngine {
         pendingCampaigns,
         pendingArtifacts,
         pendingAirbnb,
-        pendingInbox,
-        pendingCalendar
+        pendingInbox
       ] = await Promise.all([
         db.workspaces.where('syncStatus').equals('pending').count(),
         db.canvasNodes.where('syncStatus').equals('pending').count(),
@@ -468,8 +466,7 @@ class SyncEngine {
         db.marketingCampaigns.where('syncStatus').equals('pending').count(),
         db.agentArtifacts.where('syncStatus').equals('pending').count(),
         db.airbnbStudies.where('syncStatus').equals('pending').count(),
-        db.quickInboxItems.where('syncStatus').equals('pending').count(),
-        db.calendarEvents.where('syncStatus').equals('pending').count()
+        db.quickInboxItems.where('syncStatus').equals('pending').count()
       ])
 
       this.pendingCount =
@@ -484,8 +481,7 @@ class SyncEngine {
         pendingCampaigns +
         pendingArtifacts +
         pendingAirbnb +
-        pendingInbox +
-        pendingCalendar
+        pendingInbox
 
       this.notify()
     } catch (e) {
@@ -2115,16 +2111,14 @@ class SyncEngine {
         // Ignorar silenciosamente si seven_notifications aún no está creada en Supabase
       }
 
-      // Sincronizar módulos unificados en Dexie (Campañas, Hub de Agentes, Airbnb/ONEI, Bandeja de Ideas y Calendario)
+      // Sincronizar módulos unificados en Dexie (Campañas, Hub de Agentes, Airbnb/ONEI y Bandeja de Ideas)
       try {
         await ensureDexieModulesMigrated()
         await Promise.allSettled([
           flushPendingMarketingCampaigns(),
           flushPendingAgentArtifacts(),
           flushPendingAirbnbStudies(),
-          flushPendingQuickInbox(),
-          flushPendingCalendarEvents(),
-          syncPullCalendarEvents()
+          flushPendingQuickInbox()
         ])
       } catch {
         // Non-blocking: module queues retry automatically on next sync cycle

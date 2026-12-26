@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { searchLocalUnified } from '../unifiedSearch'
-import type { WorkspaceItem, CalendarEventItem } from '../../db'
+import type { WorkspaceItem } from '../../db'
 import type { MarketingCampaign } from '../marketingCampaigns'
 import type { AgentArtifact } from '../agentHub'
 
@@ -91,38 +91,19 @@ const mockArtifacts: AgentArtifact[] = [
   }
 ]
 
-const mockCalendar: CalendarEventItem[] = [
-  {
-    id: 'ev-1',
-    title: 'Visita técnica energía solar Vedado',
-    description: 'Revisar inversor y baterías',
-    location: 'Vedado',
-    startIso: '2026-12-27T10:00:00',
-    endIso: '2026-12-27T11:00:00',
-    isAllDay: false,
-    category: 'airbnb',
-    color: '#FF5A5F',
-    createdAt: 1000,
-    updatedAt: 2600,
-    syncStatus: 'synced'
-  }
-]
-
 describe('unifiedSearch (local cross-module)', () => {
-  it('searches across documents, campaigns, agent hub, Airbnb, ONEI, and calendar ignoring accents and deleted items', () => {
+  it('searches across documents, campaigns, agent hub, Airbnb, and ONEI ignoring accents and deleted items', () => {
     const hits = searchLocalUnified('energia solar', {
       workspaces: mockWorkspaces,
       canvasNodes: [],
       campaigns: mockCampaigns,
-      artifacts: mockArtifacts,
-      calendarEvents: mockCalendar
+      artifacts: mockArtifacts
     })
 
     const types = new Set(hits.map((h) => h.sourceType))
     expect(types.has('document')).toBe(true)
     expect(types.has('campaign')).toBe(true)
     expect(types.has('agent_artifact')).toBe(true)
-    expect(types.has('calendar')).toBe(true)
     expect(hits.some((h) => h.sourceId === 'w-del')).toBe(false)
   })
 
@@ -132,8 +113,7 @@ describe('unifiedSearch (local cross-module)', () => {
       {
         workspaces: mockWorkspaces,
         campaigns: mockCampaigns,
-        artifacts: mockArtifacts,
-        calendarEvents: mockCalendar
+        artifacts: mockArtifacts
       },
       { sourceTypes: ['campaign'] }
     )

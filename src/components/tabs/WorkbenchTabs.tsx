@@ -20,7 +20,7 @@ import {
   Network,
   Home
 } from 'lucide-react'
-import { Megaphone, CalendarBlank } from '@phosphor-icons/react'
+import { Megaphone } from '@phosphor-icons/react'
 
 function BotEyesTabIcon({ size = 14, className = '' }: { size?: number; className?: string }) {
   return (
@@ -47,7 +47,7 @@ export interface WorkbenchTab {
   id: string
   workspaceId: string
   pinned?: boolean
-  viewType?: 'doc' | 'home' | 'all-docs' | 'knowledge-graph' | 'trash' | 'templates' | 'marketing' | 'calendar' | 'airbnb-market' | 'agents' | 'plugins' | 'focus-mode' | 'quick-inbox'
+  viewType?: 'doc' | 'home' | 'all-docs' | 'knowledge-graph' | 'trash' | 'templates' | 'marketing' | 'airbnb-market' | 'agents' | 'plugins' | 'focus-mode' | 'quick-inbox'
   title?: string
   icon?: string
   spaceId?: string
@@ -190,8 +190,6 @@ export function WorkbenchTabs({
       return { title: 'Plantillas', icon: '📋', viewMode: 'doc' }
     } else if (tab.viewType === 'marketing') {
       return { title: 'Campañas', icon: '', viewMode: 'doc' }
-    } else if (tab.viewType === 'calendar') {
-      return { title: 'Calendario', icon: '', viewMode: 'doc' }
     } else if (tab.viewType === 'airbnb-market') {
       return { title: 'Mercado Airbnb', icon: '', viewMode: 'doc' }
     } else if (tab.viewType === 'agents') {
@@ -388,8 +386,6 @@ export function WorkbenchTabs({
                   <Home className="w-3.5 h-3.5 text-[var(--app-accent)]" />
                 ) : tab.viewType === 'marketing' ? (
                   <Megaphone size={14} weight="duotone" className="text-[var(--app-accent)]" />
-                ) : tab.viewType === 'calendar' ? (
-                  <CalendarBlank size={14} weight="duotone" className="text-[var(--app-accent)]" />
                 ) : tab.viewType === 'airbnb-market' ? (
                   <AirbnbIcon size={14} className="text-[#FF5A5F]" />
                 ) : tab.viewType === 'agents' ? (
@@ -462,8 +458,6 @@ export function WorkbenchTabs({
                   <Home className="w-3.5 h-3.5 text-[var(--app-accent)]" />
                 ) : tab.viewType === 'marketing' ? (
                   <Megaphone size={14} weight="duotone" className="text-[var(--app-accent)]" />
-                ) : tab.viewType === 'calendar' ? (
-                  <CalendarBlank size={14} weight="duotone" className="text-[var(--app-accent)]" />
                 ) : tab.viewType === 'airbnb-market' ? (
                   <AirbnbIcon size={14} className="text-[#FF5A5F]" />
                 ) : tab.viewType === 'agents' ? (
