@@ -13,6 +13,10 @@ export type PendingHardDeleteTable =
   | 'canvasEdges'
   | 'collections'
   | 'tags'
+  | 'marketingCampaigns'
+  | 'agentArtifacts'
+  | 'quickInboxItems'
+  | 'calendarEvents'
 
 const PENDING_HARD_DELETES_KEY = 'seven_note_pending_hard_deletes_v1'
 
@@ -25,7 +29,11 @@ function readPendingHardDeletesMap(): PendingHardDeletesMap {
     canvasNodes: [],
     canvasEdges: [],
     collections: [],
-    tags: []
+    tags: [],
+    marketingCampaigns: [],
+    agentArtifacts: [],
+    quickInboxItems: [],
+    calendarEvents: []
   }
   if (typeof localStorage === 'undefined') return empty
   try {
@@ -38,7 +46,11 @@ function readPendingHardDeletesMap(): PendingHardDeletesMap {
       canvasNodes: Array.isArray(parsed?.canvasNodes) ? parsed.canvasNodes : [],
       canvasEdges: Array.isArray(parsed?.canvasEdges) ? parsed.canvasEdges : [],
       collections: Array.isArray(parsed?.collections) ? parsed.collections : [],
-      tags: Array.isArray(parsed?.tags) ? parsed.tags : []
+      tags: Array.isArray(parsed?.tags) ? parsed.tags : [],
+      marketingCampaigns: Array.isArray(parsed?.marketingCampaigns) ? parsed.marketingCampaigns : [],
+      agentArtifacts: Array.isArray(parsed?.agentArtifacts) ? parsed.agentArtifacts : [],
+      quickInboxItems: Array.isArray(parsed?.quickInboxItems) ? parsed.quickInboxItems : [],
+      calendarEvents: Array.isArray(parsed?.calendarEvents) ? parsed.calendarEvents : []
     }
   } catch {
     return empty
@@ -168,6 +180,48 @@ export interface CustomPropertyItem {
 
 export type NotionDatabaseViewType = 'table' | 'board' | 'list' | 'timeline' | 'calendar' | 'gallery'
 
+export type NotionDatabaseColumnType =
+  | 'text'
+  | 'number'
+  | 'currency'
+  | 'percent'
+  | 'select'
+  | 'multi_select'
+  | 'checkbox'
+  | 'date'
+  | 'url'
+  | 'person'
+  | 'relation'
+  | 'formula'
+
+export interface NotionDatabaseColumn {
+  id: string
+  name: string
+  type: NotionDatabaseColumnType
+  /** Options for select / multi_select columns */
+  options?: string[]
+  /** Currency symbol (e.g. 'USD', '$', 'EUR') */
+  currency?: string
+  /** Relation target ('workspace' | 'campaign') */
+  relationTarget?: 'workspace' | 'campaign'
+  /** Formula expression referencing built-in or column ids/names, e.g. "price * occ / 100" */
+  formula?: string
+  width?: number
+  hidden?: boolean
+}
+
+export interface NotionDatabaseFilter {
+  id: string
+  field: string
+  operator: 'contains' | 'equals' | 'not_equals' | 'gt' | 'lt' | 'is_empty' | 'is_not_empty' | 'is_checked'
+  value?: string
+}
+
+export interface NotionDatabaseSort {
+  field: string
+  direction: 'asc' | 'desc'
+}
+
 export interface NotionDatabaseItem {
   id: string
   title: string
@@ -180,6 +234,8 @@ export interface NotionDatabaseItem {
   coverColor?: string
   description?: string
   completed?: boolean
+  /** Dynamic typed property values keyed by NotionDatabaseColumn.id */
+  customValues?: Record<string, any>
 }
 
 export interface NotionDatabaseView {
@@ -193,6 +249,38 @@ export interface NotionDatabaseData {
   activeView: NotionDatabaseViewType
   views: NotionDatabaseView[]
   items: NotionDatabaseItem[]
+  /** Custom user-defined columns extending the core schema */
+  columns?: NotionDatabaseColumn[]
+  /** Optional saved view sort */
+  sortBy?: NotionDatabaseSort | null
+  /** Optional saved view filters */
+  filters?: NotionDatabaseFilter[]
+}
+
+export interface InlineCommentReply {
+  id: string
+  authorName: string
+  authorId?: string
+  authorColor?: string
+  body: string
+  mentions?: string[]
+  createdAt: number
+}
+
+export interface InlineCommentThread {
+  id: string
+  quote: string
+  authorName: string
+  authorId?: string
+  authorColor?: string
+  body: string
+  mentions?: string[]
+  resolved: boolean
+  resolvedBy?: string
+  resolvedAt?: number
+  createdAt: number
+  updatedAt: number
+  replies: InlineCommentReply[]
 }
 
 export interface WorkspaceItem {
@@ -244,6 +332,12 @@ export interface WorkspaceItem {
 
   // Notion Database Views (Table, Board, List, Timeline, Calendar, Gallery)
   databaseData?: NotionDatabaseData
+
+  // Inline Document Comment Threads (anchored to text marks in TipTap)
+  inlineComments?: InlineCommentThread[]
+
+  // Last server-acknowledged updatedAt timestamp (used for conflict detection)
+  lastSyncedUpdatedAt?: number
 
   // Canvas visual configuration
   canvasGridVariant?: 'dots' | 'lines' | 'none'
@@ -483,6 +577,84 @@ export interface DocumentVersionItem {
   syncStatus?: SyncStatus
 }
 
+export interface MarketingCampaignRecord {
+  id: string
+  payload: any
+  updatedAt: number
+  isDeleted?: boolean
+  syncStatus: SyncStatus
+}
+
+export interface AgentArtifactRecord {
+  id: string
+  kind: string
+  slug: string
+  payload: any
+  updatedAt: number
+  isDeleted?: boolean
+  syncStatus: SyncStatus
+}
+
+export interface AirbnbStudyRecord {
+  id: string
+  payload: any
+  updatedAt: number
+  syncStatus: SyncStatus
+}
+
+export interface QuickInboxRecord {
+  id: string
+  userKey: string
+  userId?: string
+  content: string
+  kind: 'idea' | 'link' | 'todo'
+  color: string
+  pinned: boolean
+  completed: boolean
+  createdAt: number
+  updatedAt: number
+  isDeleted?: boolean
+  syncStatus: SyncStatus
+}
+
+export type CalendarEventCategory = 'operacion' | 'campana' | 'airbnb' | 'reunion' | 'entrega' | 'recordatorio'
+
+export interface CalendarEventItem {
+  id: string
+  title: string
+  description: string
+  location: string
+  startIso: string
+  endIso: string
+  isAllDay: boolean
+  category: CalendarEventCategory
+  color: string
+  workspaceId?: string
+  campaignId?: string
+  googleEventId?: string
+  createdBy?: string
+  createdAt: number
+  updatedAt: number
+  isDeleted?: boolean
+  syncStatus: SyncStatus
+}
+
+export interface DocumentConflictItem {
+  id: string
+  workspaceId: string
+  localTitle: string
+  localContent: string
+  localUpdatedAt: number
+  remoteTitle: string
+  remoteContent: string
+  remoteUpdatedAt: number
+  remoteAuthor: string
+  remoteIsBot: boolean
+  remotePayload?: Record<string, any>
+  detectedAt: number
+  resolved: boolean
+}
+
 export class SevenNoteDatabase extends Dexie {
   workspaces!: Table<WorkspaceItem, string>
   canvasNodes!: Table<CanvasNodeItem, string>
@@ -494,6 +666,12 @@ export class SevenNoteDatabase extends Dexie {
   tags!: Table<TagItem, string>
   notifications!: Table<NotificationItem, string>
   documentVersions!: Table<DocumentVersionItem, string>
+  marketingCampaigns!: Table<MarketingCampaignRecord, string>
+  agentArtifacts!: Table<AgentArtifactRecord, string>
+  airbnbStudies!: Table<AirbnbStudyRecord, string>
+  quickInboxItems!: Table<QuickInboxRecord, string>
+  calendarEvents!: Table<CalendarEventItem, string>
+  documentConflicts!: Table<DocumentConflictItem, string>
 
   constructor() {
     super('SevenNoteDB')
@@ -551,6 +729,14 @@ export class SevenNoteDatabase extends Dexie {
     this.version(8).stores({
       documentVersions: 'id, workspaceId, versionNumber, authorType, changeSource, createdAt, syncStatus, [workspaceId+versionNumber]'
     })
+    this.version(9).stores({
+      marketingCampaigns: 'id, updatedAt, isDeleted, syncStatus',
+      agentArtifacts: 'id, kind, slug, updatedAt, isDeleted, syncStatus',
+      airbnbStudies: 'id, updatedAt, syncStatus',
+      quickInboxItems: 'id, userKey, updatedAt, isDeleted, syncStatus, [userKey+updatedAt]',
+      calendarEvents: 'id, startIso, endIso, category, workspaceId, campaignId, updatedAt, isDeleted, syncStatus',
+      documentConflicts: 'id, workspaceId, resolved, detectedAt'
+    })
 
     // Auto-hook: Mark any newly created or modified items as 'pending'
     const setupAutoSyncHooks = (table: Table<any, string>) => {
@@ -575,6 +761,11 @@ export class SevenNoteDatabase extends Dexie {
     setupAutoSyncHooks(this.collections)
     setupAutoSyncHooks(this.tags)
     setupAutoSyncHooks(this.notifications)
+    setupAutoSyncHooks(this.marketingCampaigns)
+    setupAutoSyncHooks(this.agentArtifacts)
+    setupAutoSyncHooks(this.airbnbStudies)
+    setupAutoSyncHooks(this.quickInboxItems)
+    setupAutoSyncHooks(this.calendarEvents)
   }
 }
 

@@ -16,7 +16,7 @@ export function getLocalViewedIds(type: 'workspace' | 'space', identifier?: stri
       const arr = JSON.parse(raw)
       if (Array.isArray(arr)) return new Set(arr)
     }
-  } catch (e) {
+  } catch {
     // ignore
   }
   return new Set()
@@ -34,7 +34,7 @@ export function saveLocalViewedId(type: 'workspace' | 'space', id: string, ident
       set.add(id)
       localStorage.setItem(key, JSON.stringify(Array.from(set)))
     }
-  } catch (e) {
+  } catch {
     // ignore
   }
 }

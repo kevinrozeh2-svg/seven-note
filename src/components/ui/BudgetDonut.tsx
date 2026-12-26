@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion } from "motion/react";
 
 /* ══ Budget donut ═══════════════════════════════════════════
    A month's budget as a ring of soft slices, one a category. Tap one

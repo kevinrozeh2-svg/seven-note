@@ -13,7 +13,8 @@ import {
   PuzzlePiece,
   Headphones,
   Tray,
-  Megaphone
+  Megaphone,
+  CalendarBlank
 } from '@phosphor-icons/react'
 
 function BotEyesIcon({ size = 20, active = false }: { size?: number; active?: boolean }) {
@@ -66,6 +67,7 @@ export interface ObsidianRibbonProps {
   onOpenAllDocs: () => void
   onOpenTemplates: () => void
   onOpenMarketing?: () => void
+  onOpenCalendar?: () => void
   onOpenAirbnbMarket?: () => void
   onOpenAgents?: () => void
   onOpenPlugins?: () => void
@@ -106,6 +108,7 @@ export function ObsidianRibbon({
   onOpenAllDocs,
   onOpenTemplates,
   onOpenMarketing,
+  onOpenCalendar,
   onOpenAirbnbMarket,
   onOpenAgents,
   onOpenPlugins,
@@ -310,6 +313,24 @@ export function ObsidianRibbon({
             title="Campañas de Marketing"
           >
             <Megaphone size={20} weight={activeView === 'marketing' ? 'fill' : 'regular'} />
+          </button>
+        )}
+
+        {/* Calendario Operativo Unificado */}
+        {onOpenCalendar && (
+          <button
+            type="button"
+            onClick={onOpenCalendar}
+            aria-label="Calendario Operativo"
+            aria-current={activeView === 'calendar' ? 'page' : undefined}
+            className={`w-9 h-9 rounded-md flex items-center justify-center transition cursor-pointer ${
+              activeView === 'calendar'
+                ? 'text-[var(--app-accent)] bg-[var(--app-accent-soft)]'
+                : 'text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
+            }`}
+            title="Calendario Operativo Unificado"
+          >
+            <CalendarBlank size={20} weight={activeView === 'calendar' ? 'fill' : 'regular'} />
           </button>
         )}
 

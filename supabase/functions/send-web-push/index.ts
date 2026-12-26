@@ -70,12 +70,18 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'Forbidden' }, 403)
     }
 
+    const stripControlChars = (input: string) =>
+      Array.from(input)
+        .filter((ch) => {
+          const code = ch.charCodeAt(0)
+          return code >= 0x20 && code !== 0x7f
+        })
+        .join('')
+
     // 3. Parse and strictly validate payload
     const body = await req.json()
-    const title = String(body?.title || 'Seven Note').replace(/[\u0000-\u001F\u007F]/g, '').slice(0, 120)
-    const message = String(body?.body || body?.message || 'Nueva notificación')
-      .replace(/[\u0000-\u001F\u007F]/g, '')
-      .slice(0, 400)
+    const title = stripControlChars(String(body?.title || 'Seven Note')).slice(0, 120)
+    const message = stripControlChars(String(body?.body || body?.message || 'Nueva notificación')).slice(0, 400)
 
     const rawWorkspaceId = String(body?.workspaceId || '').trim()
     const rawNodeId = String(body?.nodeId || '').trim()

@@ -90,7 +90,7 @@ export function getRecentEmojis(): string[] {
     if (Array.isArray(parsed) && parsed.length > 0) {
       return parsed
     }
-  } catch (_) {}
+  } catch {}
   return DEFAULT_RECENTS
 }
 
@@ -99,7 +99,7 @@ export function addRecentEmoji(emoji: string) {
     const recents = getRecentEmojis().filter((e) => e !== emoji)
     recents.unshift(emoji)
     localStorage.setItem(RECENT_KEY, JSON.stringify(recents.slice(0, 36)))
-  } catch (_) {}
+  } catch {}
 }
 
 export function searchEmojis(query: string, maxResults = 120): IndexedEmojiEntry[] {

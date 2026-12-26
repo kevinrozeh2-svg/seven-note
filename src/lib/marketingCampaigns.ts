@@ -1,4 +1,11 @@
 import { getSupabaseClient, isSupabaseConfigured } from './supabase'
+import {
+  db,
+  getPendingHardDeletes,
+  recordPendingHardDeletes,
+  clearPendingHardDeletes
+} from '../db'
+import { ensureDexieModulesMigrated } from './dexieModulesMigration'
 
 export type CampaignStatus = 'idea' | 'planning' | 'active' | 'paused' | 'completed'
 
@@ -327,7 +334,10 @@ export function normalizeCampaign(raw: any): MarketingCampaign {
 const STORAGE_KEY = 'seven_note_marketing_campaigns_v1'
 export const MARKETING_CAMPAIGNS_CHANGED_EVENT = 'seven_note_marketing_campaigns_changed'
 
-export function loadMarketingCampaigns(): MarketingCampaign[] {
+let campaignsMemoryCache: MarketingCampaign[] | null = null
+let campaignsHydrated = false
+
+function readLegacyCampaignsSync(): MarketingCampaign[] {
   if (typeof localStorage === 'undefined') return []
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
@@ -343,45 +353,159 @@ export function loadMarketingCampaigns(): MarketingCampaign[] {
   }
 }
 
-export function saveMarketingCampaigns(campaigns: MarketingCampaign[]): void {
-  if (typeof localStorage === 'undefined') return
+export function loadMarketingCampaigns(): MarketingCampaign[] {
+  if (campaignsMemoryCache) return campaignsMemoryCache
+  const initial = readLegacyCampaignsSync()
+  campaignsMemoryCache = initial
+  // Kick off async Dexie hydration once
+  if (!campaignsHydrated && typeof window !== 'undefined') {
+    void hydrateMarketingCampaignsFromDexie()
+  }
+  return initial
+}
+
+export async function hydrateMarketingCampaignsFromDexie(): Promise<MarketingCampaign[]> {
+  await ensureDexieModulesMigrated()
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(campaigns))
-    window.dispatchEvent(new CustomEvent(MARKETING_CAMPAIGNS_CHANGED_EVENT))
+    const rows = await db.marketingCampaigns.filter((r) => !r.isDeleted).toArray()
+    const list = rows
+      .map((r) => (r.payload ? normalizeCampaign(r.payload) : null))
+      .filter((c): c is MarketingCampaign => Boolean(c))
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+    campaignsHydrated = true
+    campaignsMemoryCache = list
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(MARKETING_CAMPAIGNS_CHANGED_EVENT))
+    }
+    return list
   } catch {
-    // ignore storage quota errors
+    return campaignsMemoryCache || []
+  }
+}
+
+export function saveMarketingCampaigns(
+  campaigns: MarketingCampaign[],
+  options: { fromRemote?: boolean } = {}
+): void {
+  const normalized = campaigns
+    .map(normalizeCampaign)
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+  campaignsMemoryCache = normalized
+  campaignsHydrated = true
+
+  const syncStatus = options.fromRemote ? ('synced' as const) : ('pending' as const)
+  void db.transaction('rw', db.marketingCampaigns, async () => {
+    const existing = await db.marketingCampaigns.toArray()
+    const existingMap = new Map(existing.map((r) => [r.id, r]))
+    const nextIds = new Set(normalized.map((c) => c.id))
+    const toPut = normalized.map((c) => {
+      const prev = existingMap.get(c.id)
+      // Preserve pending status if local record has unsynced edits newer than remote
+      const nextStatus =
+        options.fromRemote && prev?.syncStatus === 'pending' && prev.updatedAt > c.updatedAt
+          ? 'pending'
+          : syncStatus
+      return {
+        id: c.id,
+        payload: c,
+        updatedAt: c.updatedAt || Date.now(),
+        isDeleted: false,
+        syncStatus: nextStatus
+      }
+    })
+    if (toPut.length > 0) {
+      await db.marketingCampaigns.bulkPut(toPut)
+    }
+    const removedIds = existing
+      .filter((r) => !nextIds.has(r.id) && (options.fromRemote ? r.syncStatus === 'synced' : true))
+      .map((r) => r.id)
+    if (removedIds.length > 0) {
+      await db.marketingCampaigns.bulkDelete(removedIds)
+    }
+  }).catch((err) => {
+    console.warn('[MarketingCampaigns] Dexie persist failed:', err)
+  })
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(MARKETING_CAMPAIGNS_CHANGED_EVENT))
   }
 }
 
 export function subscribeMarketingCampaigns(cb: () => void): () => void {
   const onCustom = () => cb()
-  const onStorage = (e: StorageEvent) => {
-    if (e.key === STORAGE_KEY) cb()
-  }
   window.addEventListener(MARKETING_CAMPAIGNS_CHANGED_EVENT, onCustom)
-  window.addEventListener('storage', onStorage)
+  void hydrateMarketingCampaignsFromDexie()
   return () => {
     window.removeEventListener(MARKETING_CAMPAIGNS_CHANGED_EVENT, onCustom)
-    window.removeEventListener('storage', onStorage)
   }
 }
 
-export async function syncPullMarketingCampaigns(): Promise<MarketingCampaign[] | null> {
-  if (!isSupabaseConfigured()) return null
+export async function flushPendingMarketingCampaigns(): Promise<{ pushed: number; deleted: number }> {
+  let pushed = 0
+  let deleted = 0
+  if (!isSupabaseConfigured()) return { pushed, deleted }
   const supabase = getSupabaseClient()
-  if (!supabase) return null
+  if (!supabase) return { pushed, deleted }
+
+  await ensureDexieModulesMigrated()
+
+  // 1. Flush offline hard deletes
+  const pendingDeletes = getPendingHardDeletes('marketingCampaigns')
+  if (pendingDeletes.length > 0) {
+    const { error } = await supabase.from('marketing_campaigns').delete().in('id', pendingDeletes)
+    if (!error) {
+      clearPendingHardDeletes('marketingCampaigns', pendingDeletes)
+      deleted = pendingDeletes.length
+    }
+  }
+
+  // 2. Push pending upserts
+  const pendingRows = await db.marketingCampaigns.where('syncStatus').equals('pending').toArray()
+  for (const row of pendingRows) {
+    if (row.isDeleted) continue
+    const campaign = normalizeCampaign(row.payload)
+    const { error } = await supabase.from('marketing_campaigns').upsert(
+      {
+        id: campaign.id,
+        payload: campaign,
+        updated_at: new Date(campaign.updatedAt || Date.now()).toISOString()
+      },
+      { onConflict: 'id' }
+    )
+    if (!error) {
+      await db.marketingCampaigns.update(row.id, { syncStatus: 'synced' })
+      pushed += 1
+    }
+  }
+
+  return { pushed, deleted }
+}
+
+export async function syncPullMarketingCampaigns(): Promise<MarketingCampaign[] | null> {
+  await hydrateMarketingCampaignsFromDexie()
+  if (!isSupabaseConfigured()) return campaignsMemoryCache
+  const supabase = getSupabaseClient()
+  if (!supabase) return campaignsMemoryCache
   try {
+    // First push any queued offline mutations before pulling remote state
+    await flushPendingMarketingCampaigns()
+
     const { data, error } = await supabase
       .from('marketing_campaigns')
       .select('id, payload, updated_at')
       .order('updated_at', { ascending: false })
     if (error || !Array.isArray(data)) return null
+    const pendingDeletes = new Set(getPendingHardDeletes('marketingCampaigns'))
     const remote = data
       .map((row: any) => (row?.payload ? normalizeCampaign(row.payload) : null))
-      .filter((c): c is MarketingCampaign => Boolean(c))
-    const local = loadMarketingCampaigns()
+      .filter((c): c is MarketingCampaign => c !== null && !pendingDeletes.has(c.id))
+    const localRows = await db.marketingCampaigns.filter((r) => !r.isDeleted).toArray()
     const mergedMap = new Map<string, MarketingCampaign>()
-    for (const c of local) mergedMap.set(c.id, c)
+    for (const row of localRows) {
+      if (row.syncStatus === 'pending' && row.payload) {
+        mergedMap.set(row.id, normalizeCampaign(row.payload))
+      }
+    }
     for (const c of remote) {
       const prev = mergedMap.get(c.id)
       if (!prev || (c.updatedAt || 0) >= (prev.updatedAt || 0)) {
@@ -389,7 +513,7 @@ export async function syncPullMarketingCampaigns(): Promise<MarketingCampaign[] 
       }
     }
     const merged = Array.from(mergedMap.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
-    saveMarketingCampaigns(merged)
+    saveMarketingCampaigns(merged, { fromRemote: true })
     return merged
   } catch {
     return null
@@ -397,28 +521,48 @@ export async function syncPullMarketingCampaigns(): Promise<MarketingCampaign[] 
 }
 
 export async function syncPushMarketingCampaign(campaign: MarketingCampaign): Promise<void> {
+  const normalized = normalizeCampaign(campaign)
+  await db.marketingCampaigns
+    .put({
+      id: normalized.id,
+      payload: normalized,
+      updatedAt: normalized.updatedAt || Date.now(),
+      isDeleted: false,
+      syncStatus: 'pending'
+    })
+    .catch(() => {})
+
   if (!isSupabaseConfigured()) return
   const supabase = getSupabaseClient()
   if (!supabase) return
   try {
-    await supabase.from('marketing_campaigns').upsert({
-      id: campaign.id,
-      payload: campaign,
-      updated_at: new Date(campaign.updatedAt).toISOString()
+    const { error } = await supabase.from('marketing_campaigns').upsert({
+      id: normalized.id,
+      payload: normalized,
+      updated_at: new Date(normalized.updatedAt).toISOString()
     })
+    if (!error) {
+      await db.marketingCampaigns.update(normalized.id, { syncStatus: 'synced' }).catch(() => {})
+    }
   } catch {
-    // local persistence already succeeded
+    // Stays 'pending' in Dexie for offline retry on reconnect
   }
 }
 
 export async function syncDeleteMarketingCampaign(campaignId: string): Promise<void> {
+  await db.marketingCampaigns.delete(campaignId).catch(() => {})
+  recordPendingHardDeletes('marketingCampaigns', [campaignId])
+
   if (!isSupabaseConfigured()) return
   const supabase = getSupabaseClient()
   if (!supabase) return
   try {
-    await supabase.from('marketing_campaigns').delete().eq('id', campaignId)
+    const { error } = await supabase.from('marketing_campaigns').delete().eq('id', campaignId)
+    if (!error) {
+      clearPendingHardDeletes('marketingCampaigns', [campaignId])
+    }
   } catch {
-    // ignore
+    // Kept in pending hard deletes queue for next sync
   }
 }
 

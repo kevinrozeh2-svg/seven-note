@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useId } from 'react'
 import {
   ResponsiveContainer,
   AreaChart,
@@ -13,9 +13,6 @@ import {
 } from 'recharts'
 import {
   MagnifyingGlass,
-  CaretUp,
-  CaretDown,
-  CaretUpDown,
   Plus,
   X,
   CheckCircle,
@@ -23,33 +20,37 @@ import {
   Circle,
   Warning,
   Target,
-  Robot,
   Trash,
   Scales,
   ListBullets,
   GlobeHemisphereWest,
   Buildings,
-  Lightning,
   ArrowLeft,
   ArrowRight,
+  ArrowsLeftRight,
   SidebarSimple,
-  Tag,
-  CurrencyDollar,
-  HouseLine,
-  TrendDown,
   TrendUp,
-  Star,
-  Bed,
-  Users,
-  Sparkle,
-  MapPin,
-  ChartBar,
   ChartLineUp,
-  Briefcase,
-  ArrowUpRight
+  CaretDown
 } from '@phosphor-icons/react'
 import { CubaMarketMap, type MapMetricKey, type MapMetricConfig } from './CubaMarketMap'
 import { OneiTourismSection } from './OneiTourismSection'
+import { AirbnbIcon } from '../ui/AirbnbIcon'
+import {
+  DataTableRegion,
+  FlatChartTooltip,
+  SegmentedFilter,
+  SortCaret,
+  StatusTag,
+  UnderlineTabs
+} from './airbnbMarketUi'
+import {
+  PANEL_CLASS,
+  TABLE_CELL_CLASS,
+  TABLE_HEAD_CELL_CLASS,
+  semanticToneTextClass,
+  type SemanticTone
+} from './airbnbMarketTokens'
 import {
   loadOneiTamiTurData,
   syncPullOneiTamiTurData,
@@ -71,14 +72,6 @@ import {
 } from '../../lib/airbnbMarket'
 import { type TeamMember } from '../../lib/teamAuth'
 import { toast } from '../../lib/toast'
-import {
-  loadHomeWallpaperPrefs,
-  subscribeHomeWallpaperPrefs,
-  type HomeWallpaperPrefs
-} from '../../lib/homeWallpapers'
-import { AmbientGlowBackdrop } from '../ui/AmbientGlowBackdrop'
-import { Card, CardHeader, CardContent, CardFooter } from '../ui/Card'
-import { BudgetDonut } from '../ui/BudgetDonut'
 
 export interface AirbnbMarketPageProps {
   currentMember?: TeamMember
@@ -95,20 +88,48 @@ type NavTarget =
   | 'onei'
   | `market:${string}`
 
+type OpportunityFilter = 'Todas' | 'Crecimiento' | 'Sin leads' | 'Alta prima' | 'Revisar lead'
+type OpportunitySortField = 'zone' | 'score' | 'multMax' | 'activeLeads'
+
 const TEXT_COLLATOR = new Intl.Collator('es', { numeric: true, sensitivity: 'base' })
 
-function priorityColor(tone: AirbnbMarket['priorityTone']): string {
-  if (tone === 'success') return '#10b981'
-  if (tone === 'accent') return 'var(--app-accent)'
-  if (tone === 'warning') return '#f59e0b'
-  return 'var(--app-text-muted)'
+const MARKET_ICON_MAP: Record<string, string> = {
+  varadero: '/airbnb-icons/varadero.avif',
+  habana: '/airbnb-icons/habana.avif',
+  'la habana': '/airbnb-icons/habana.avif',
+  cienfuegos: '/airbnb-icons/cienfuegos.avif',
+  trinidad: '/airbnb-icons/trinidad.avif',
+  vinales: '/airbnb-icons/vinales.avif',
+  viñales: '/airbnb-icons/vinales.avif'
 }
 
-function riskTone(level?: AirbnbSubmarket['riskLevel']): 'success' | 'warning' | 'rose' | 'muted' {
+function nowTimestamp(): number {
+  return Date.now()
+}
+
+function getMarketIconSrc(idOrName?: string): string | null {
+  if (!idOrName) return null
+  return MARKET_ICON_MAP[idOrName.trim().toLowerCase()] || null
+}
+
+function mapPriorityTone(tone: AirbnbMarket['priorityTone']): SemanticTone {
+  if (tone === 'success') return 'success'
+  if (tone === 'accent') return 'accent'
+  if (tone === 'warning') return 'warning'
+  return 'neutral'
+}
+
+function mapListingTone(tone: AirbnbTopListing['tone']): SemanticTone {
+  if (tone === 'success') return 'success'
+  if (tone === 'accent') return 'accent'
+  return 'neutral'
+}
+
+function riskTone(level?: AirbnbSubmarket['riskLevel']): SemanticTone {
   if (level === 'bajo') return 'success'
   if (level === 'medio') return 'warning'
-  if (level === 'alto') return 'rose'
-  return 'muted'
+  if (level === 'alto') return 'danger'
+  return 'neutral'
 }
 
 function riskLabel(level?: AirbnbSubmarket['riskLevel']): string {
@@ -118,7 +139,10 @@ function riskLabel(level?: AirbnbSubmarket['riskLevel']): string {
   return 'Sin evaluar'
 }
 
-function computeAdrGap(s: AirbnbSubmarket, fallbackAvg?: number): { avg: number; gapText: string; multText: string } | null {
+function computeAdrGap(
+  s: AirbnbSubmarket,
+  fallbackAvg?: number
+): { avg: number; gapText: string; multText: string } | null {
   const avg = s.avgAdr ?? fallbackAvg
   if (!avg || !s.targetAdrMin || !s.targetAdrMax) return null
   const diffMin = s.targetAdrMin - avg
@@ -133,171 +157,25 @@ function computeAdrGap(s: AirbnbSubmarket, fallbackAvg?: number): { avg: number;
   }
 }
 
-function SortIcon({ active, asc }: { active: boolean; asc: boolean }) {
-  if (!active) return <CaretUpDown size={11} className="opacity-35 shrink-0" aria-hidden="true" />
-  return asc ? (
-    <CaretUp size={11} className="text-[var(--app-accent)] shrink-0" aria-hidden="true" />
-  ) : (
-    <CaretDown size={11} className="text-[var(--app-accent)] shrink-0" aria-hidden="true" />
-  )
+function parseSignedPercent(raw: string): number {
+  const num = parseFloat(raw.replace(',', '.').replace(/[^0-9.+-]/g, ''))
+  return Number.isFinite(num) ? num : 0
 }
 
-function ChartTooltip({ active, payload, label, formatter }: any) {
-  if (!active || !payload?.length) return null
-  return (
-    <div
-      className="rounded-xl border border-[var(--app-border-strong)] bg-[var(--app-bg-overlay)]/95 backdrop-blur-xl px-3 py-2 shadow-xl text-xs max-w-[240px]"
-      style={PRISM_CARD_STYLE}
-    >
-      <div className="font-semibold text-[var(--app-text-primary)] mb-1">{label}</div>
-      {formatter ? (
-        formatter(payload)
-      ) : (
-        <div className="space-y-0.5">
-          {payload.map((entry: any, i: number) => (
-            <div key={i} className="flex items-center justify-between gap-3 tabular-nums">
-              <span className="text-[var(--app-text-muted)]">{entry.name}</span>
-              <span className="font-semibold text-[var(--app-text-primary)]">{entry.value}</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-const PRISM_GRADIENT =
-  'linear-gradient(135deg, var(--prism-1) 0%, var(--prism-2) 60%, var(--prism-3) 100%)'
-
-const PRISM_GLOW_SHADOW =
-  '0 0 14px -2px color-mix(in srgb, var(--prism-1) 48%, transparent)'
-
-const PRISM_CARD_STYLE: React.CSSProperties = {
-  backgroundImage: 'var(--prism-sheen)',
-  boxShadow: 'inset 0 1px 0 var(--prism-specular), 0 14px 40px -10px rgba(0, 0, 0, 0.28)'
-}
-
-const PRISM_RIM_STYLE: React.CSSProperties = {
-  background:
-    'linear-gradient(90deg, transparent, var(--prism-1) 24%, var(--prism-2) 50%, var(--prism-3) 76%, var(--prism-4) 90%, transparent)'
-}
-
-const PRISM_PILL_CONTAINER_STYLE: React.CSSProperties = {
-  boxShadow: 'inset 0 1px 0 var(--prism-specular), 0 6px 20px -8px rgba(0, 0, 0, 0.28)'
-}
-
-const CLEAN_CARD_CLASS =
-  'sn-card relative rounded-2xl border border-[var(--app-border-strong)] bg-[var(--app-bg-overlay)]/88 backdrop-blur-xl'
-
-const GRID_WRAP_CLASS =
-  'sn-card relative overflow-x-auto rounded-2xl border border-[var(--app-border-strong)] bg-[var(--app-bg-overlay)]/85 backdrop-blur-xl'
-
-const GRID_HEAD_ROW_CLASS = 'bg-transparent'
-
-const GRID_TH_CLASS =
-  'py-2.5 px-3 text-left text-xs font-medium text-[var(--app-text-secondary)] border-b border-[var(--app-border)] whitespace-nowrap'
-
-const GRID_TD_CLASS =
-  'py-3.5 px-3 text-sm leading-6 border-b border-[var(--app-border)]/70 align-top'
-
-function toneTextClass(tone: 'success' | 'accent' | 'warning' | 'info' | 'rose' | 'muted' | string): string {
-  switch (tone) {
-    case 'success':
-      return 'text-emerald-400'
-    case 'accent':
-      return 'text-[var(--app-accent)]'
-    case 'warning':
-      return 'text-amber-400'
-    case 'info':
-      return 'text-[var(--app-text-primary)]'
-    case 'rose':
-      return 'text-rose-400'
-    default:
-      return 'text-[var(--app-text-secondary)]'
-  }
-}
-
-function toneDotClass(tone: 'success' | 'accent' | 'warning' | 'info' | 'rose' | 'muted' | string): string {
-  switch (tone) {
-    case 'success':
-      return 'bg-emerald-400'
-    case 'accent':
-      return 'bg-[var(--app-accent)]'
-    case 'warning':
-      return 'bg-amber-400'
-    case 'info':
-      return 'bg-[var(--app-text-primary)]'
-    case 'rose':
-      return 'bg-rose-400'
-    default:
-      return 'bg-[var(--app-text-muted)]'
-  }
-}
-
-const MARKET_ICON_MAP: Record<string, string> = {
-  varadero: '/airbnb-icons/varadero.avif',
-  habana: '/airbnb-icons/habana.avif',
-  'la habana': '/airbnb-icons/habana.avif',
-  cienfuegos: '/airbnb-icons/cienfuegos.avif',
-  trinidad: '/airbnb-icons/trinidad.avif',
-  vinales: '/airbnb-icons/vinales.avif',
-  viñales: '/airbnb-icons/vinales.avif'
-}
-
-function getMarketIconSrc(idOrName?: string): string | null {
-  if (!idOrName) return null
-  const key = idOrName.trim().toLowerCase()
-  return MARKET_ICON_MAP[key] || null
-}
-
-function EntityBadge({
-  label
-}: {
-  label: string
-  tone?: 'success' | 'accent' | 'warning' | 'info' | 'rose' | 'muted' | string
-}) {
-  const iconSrc = getMarketIconSrc(label)
-  if (!iconSrc) return null
+function MarketThumb({ idOrName, size = 18 }: { idOrName?: string; size?: number }) {
+  const src = getMarketIconSrc(idOrName)
+  if (!src) return null
   return (
     <img
-      src={iconSrc}
+      src={src}
       alt=""
       aria-hidden="true"
-      className="w-5 h-5 object-contain shrink-0"
+      width={size}
+      height={size}
+      style={{ width: size, height: size }}
+      className="object-contain shrink-0 select-none"
       loading="lazy"
     />
-  )
-}
-
-function ThLabel({
-  children,
-  align = 'left'
-}: {
-  icon?: React.ReactNode
-  children: React.ReactNode
-  align?: 'left' | 'right'
-}) {
-  return (
-    <span className={`inline-flex items-center ${align === 'right' ? 'justify-end w-full' : ''}`}>
-      {children}
-    </span>
-  )
-}
-
-function Pill({
-  tone,
-  children
-}: {
-  tone: 'success' | 'accent' | 'warning' | 'info' | 'rose' | 'muted' | string
-  children: React.ReactNode
-}) {
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${toneTextClass(tone)}`}
-    >
-      <span aria-hidden="true" className={`w-1.5 h-1.5 rounded-full shrink-0 ${toneDotClass(tone)}`} />
-      <span>{children}</span>
-    </span>
   )
 }
 
@@ -308,9 +186,6 @@ export function AirbnbMarketPage({
   const [study, setStudy] = useState<AirbnbMarketStudy>(() => loadAirbnbMarketStudy())
   const [oneiData, setOneiData] = useState<OneiTamiTurData>(() => loadOneiTamiTurData())
   const [oneiSyncing, setOneiSyncing] = useState(false)
-  const [wallpaperPrefs, setWallpaperPrefs] = useState<HomeWallpaperPrefs>(() =>
-    loadHomeWallpaperPrefs()
-  )
   const [nav, setNav] = useState<NavTarget>('overview')
   const [overviewTab, setOverviewTab] = useState<'panorama' | 'markets'>('panorama')
   const [cityTab, setCityTab] = useState<'resumen' | 'barrios' | 'alojamientos'>('resumen')
@@ -323,8 +198,12 @@ export function AirbnbMarketPage({
   // Compare state
   const [compareLeftId, setCompareLeftId] = useState<string>('habana')
   const [compareRightId, setCompareRightId] = useState<string>('varadero')
+
+  // Filters & sorting
   const [submarketFilter, setSubmarketFilter] = useState<string>('Todos')
-  const [opportunityFilter, setOpportunityFilter] = useState<'Todas' | 'Crecimiento' | 'Sin leads' | 'Alta prima' | 'Revisar lead'>('Todas')
+  const [opportunityFilter, setOpportunityFilter] = useState<OpportunityFilter>('Todas')
+  const [opportunitySortField, setOpportunitySortField] = useState<OpportunitySortField>('score')
+  const [opportunitySortAsc, setOpportunitySortAsc] = useState<boolean>(false)
 
   // Listings state
   const [listingSearch, setListingSearch] = useState('')
@@ -333,6 +212,7 @@ export function AirbnbMarketPage({
   const [listingSortAsc, setListingSortAsc] = useState(false)
 
   // Add Listing modal
+  const formId = useId()
   const [isAddListingOpen, setIsAddListingOpen] = useState(false)
   const [newListing, setNewListing] = useState({
     name: '',
@@ -344,10 +224,6 @@ export function AirbnbMarketPage({
     feat: 'Luz 24h · Piscina',
     tone: 'success' as AirbnbTopListing['tone']
   })
-
-  useEffect(() => {
-    return subscribeHomeWallpaperPrefs(setWallpaperPrefs)
-  }, [])
 
   useEffect(() => {
     let mounted = true
@@ -377,6 +253,18 @@ export function AirbnbMarketPage({
     }
   }, [])
 
+  const activeCityId = nav.startsWith('market:') ? nav.slice('market:'.length) : null
+
+  // Escape key closes modal
+  useEffect(() => {
+    if (!isAddListingOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsAddListingOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [isAddListingOpen])
+
   const handleSyncOnei = async () => {
     if (oneiSyncing) return
     setOneiSyncing(true)
@@ -393,16 +281,27 @@ export function AirbnbMarketPage({
     }
   }
 
-  const persistStudy = async (next: AirbnbMarketStudy, toastMessage?: string) => {
+  const persistStudy = async (
+    next: AirbnbMarketStudy,
+    toastMessage?: string,
+    toastAction?: { label: string; onClick: () => void }
+  ) => {
     const stamped: AirbnbMarketStudy = {
       ...next,
-      updatedAt: Date.now(),
+      updatedAt: nowTimestamp(),
       updatedBy: currentMember?.name || 'Equipo'
     }
     setStudy(stamped)
     saveAirbnbMarketStudy(stamped)
     const ok = await syncPushAirbnbMarketStudy(stamped)
-    if (toastMessage) toast.success(ok ? toastMessage : `${toastMessage} (local)`)
+    if (toastMessage) {
+      const msg = ok ? toastMessage : `${toastMessage} (local)`
+      if (toastAction) {
+        toast.action(msg, { action: toastAction })
+      } else {
+        toast.success(msg)
+      }
+    }
   }
 
   const marketsByRank = useMemo(
@@ -415,7 +314,41 @@ export function AirbnbMarketPage({
     [study.markets]
   )
 
-  const activeCityId = nav.startsWith('market:') ? nav.slice('market:'.length) : null
+  const totalActiveListings = useMemo(
+    () => study.markets.reduce((s, m) => s + (m.activeListings || 0), 0),
+    [study.markets]
+  )
+
+  // Dynamic Overview KPIs (no hardcoded values)
+  const overviewKpis = useMemo(() => {
+    const byRev = [...study.markets].sort((a, b) => b.annualRevenue - a.annualRevenue)
+    const byVol = [...study.markets].sort((a, b) => b.activeListings - a.activeListings)
+    const byGrowth = [...study.markets].sort(
+      (a, b) => parseSignedPercent(b.revenueYoY) - parseSignedPercent(a.revenueYoY)
+    )
+    const topRev = byRev[0]
+    const topVol = byVol[0]
+    const topGrowth = byGrowth[0]
+
+    const comboPremium =
+      study.amenityPremiums.find((p) => p.id === 'habana-combo') ||
+      [...study.amenityPremiums]
+        .filter((p) => p.baseAdr > 0 && p.premiumAdr > p.baseAdr)
+        .sort((a, b) => b.premiumAdr / b.baseAdr - a.premiumAdr / a.baseAdr)[0]
+
+    const comboPct =
+      comboPremium && comboPremium.baseAdr > 0
+        ? Math.round(((comboPremium.premiumAdr - comboPremium.baseAdr) / comboPremium.baseAdr) * 100)
+        : null
+
+    const topVolShare =
+      topVol && totalActiveListings > 0
+        ? Math.round((topVol.activeListings / totalActiveListings) * 100)
+        : 0
+
+    return { topRev, topVol, topVolShare, topGrowth, comboPremium, comboPct }
+  }, [study.markets, study.amenityPremiums, totalActiveListings])
+
   const activeCity = useMemo(
     () => (activeCityId ? study.markets.find((m) => m.id === activeCityId) || null : null),
     [study.markets, activeCityId]
@@ -425,6 +358,9 @@ export function AirbnbMarketPage({
     () => (activeCity ? study.submarkets.filter((s) => s.marketId === activeCity.id) : []),
     [study.submarkets, activeCity]
   )
+
+  const effectiveCityTab =
+    cityTab === 'barrios' && activeCitySubmarkets.length === 0 ? 'resumen' : cityTab
 
   const activeCityPremiums = useMemo(
     () =>
@@ -482,12 +418,28 @@ export function AirbnbMarketPage({
     }
   }
 
+  const handleSortOpportunities = (field: OpportunitySortField) => {
+    if (opportunitySortField === field) setOpportunitySortAsc((p) => !p)
+    else {
+      setOpportunitySortField(field)
+      setOpportunitySortAsc(field === 'zone')
+    }
+  }
+
+  const openAddListingModal = (defaultMarketId?: string) => {
+    setNewListing((prev) => ({
+      ...prev,
+      marketId: defaultMarketId || activeCity?.id || study.markets[0]?.id || 'habana'
+    }))
+    setIsAddListingOpen(true)
+  }
+
   const handleAddListingSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!newListing.name.trim()) return
     const targetMarket = study.markets.find((m) => m.id === newListing.marketId)
     const created: AirbnbTopListing = {
-      id: `lst-${Date.now()}`,
+      id: `lst-${nowTimestamp()}`,
       name: newListing.name.trim(),
       marketId: newListing.marketId,
       market: targetMarket?.name || 'La Habana',
@@ -513,10 +465,17 @@ export function AirbnbMarketPage({
     setIsAddListingOpen(false)
   }
 
-  const handleDeleteListing = async (id: string) => {
+  const handleDeleteListing = async (listing: AirbnbTopListing) => {
+    const previousStudy = study
     await persistStudy(
-      { ...study, listings: study.listings.filter((l) => l.id !== id) },
-      'Alojamiento eliminado'
+      { ...study, listings: study.listings.filter((l) => l.id !== listing.id) },
+      `«${listing.name}» eliminado`,
+      {
+        label: 'Deshacer',
+        onClick: () => {
+          void persistStudy(previousStudy, 'Alojamiento restaurado')
+        }
+      }
     )
   }
 
@@ -533,87 +492,105 @@ export function AirbnbMarketPage({
   const mapMetricConfig: Record<MapMetricKey, MapMetricConfig> = {
     rev: {
       label: 'Ingreso',
-      caption: 'Ingreso anual promedio',
-      palette: ['#322359', '#4c2f8f', '#6d39d1', '#8b5cf6'],
-      max: Math.max(...study.markets.map((m) => m.annualRevenue), 10115),
+      caption: 'Ingreso anual promedio (USD)',
+      baseColor: 'var(--app-accent)',
+      max: Math.max(...study.markets.map((m) => m.annualRevenue), 1),
       getVal: (m) => m.annualRevenue,
-      format: (m) => `$${m.annualRevenue.toLocaleString()}`
+      format: (m) => `$${m.annualRevenue.toLocaleString('en-US')}`
     },
     active: {
       label: 'Activos',
       caption: 'Alojamientos activos',
-      palette: ['#13382c', '#145c45', '#108a64', '#10b981'],
-      max: Math.max(...study.markets.map((m) => m.activeListings), 2151),
+      baseColor: '#10b981',
+      max: Math.max(...study.markets.map((m) => m.activeListings), 1),
       getVal: (m) => m.activeListings,
-      format: (m) => `${m.activeListings.toLocaleString()}`
+      format: (m) => m.activeListings.toLocaleString('en-US')
     },
     drop: {
-      label: 'Purga',
-      caption: 'Caída de oferta 1a',
-      palette: ['#4a2d14', '#854612', '#c2650e', '#f59e0b'],
-      max: Math.max(...study.markets.map((m) => m.supplyDropPct), 67.2),
+      label: 'Purga 1a',
+      caption: 'Caída interanual de oferta',
+      baseColor: '#d97706',
+      max: Math.max(...study.markets.map((m) => m.supplyDropPct), 1),
       getVal: (m) => m.supplyDropPct,
       format: (m) => `-${m.supplyDropPct}%`
     },
     leads: {
       label: 'Leads',
-      caption: 'Prospectos A7RBNB',
-      palette: ['#252528', '#3f3278', '#653dc2', '#8b5cf6'],
-      max: Math.max(...study.markets.map((m) => m.leadsActive), 30),
+      caption: 'Prospectos activos A7RBNB',
+      baseColor: 'var(--app-accent)',
+      max: Math.max(...study.markets.map((m) => m.leadsActive), 1),
       getVal: (m) => m.leadsActive,
       format: (m) => `${m.leadsActive}`
     }
   }
 
   const activeMapMeta = mapMetricConfig[mapMetric]
-  const compareLeft = study.markets.find((m) => m.id === compareLeftId) || study.markets[1] || study.markets[0]
+  const compareLeft =
+    study.markets.find((m) => m.id === compareLeftId) || study.markets[1] || study.markets[0]
   const compareRight = study.markets.find((m) => m.id === compareRightId) || study.markets[0]
 
-  const activeCityIndex = activeCity ? marketsByRank.findIndex((m) => m.id === activeCity.id) : -1
+  const activeCityIndex = activeCity
+    ? marketsByRank.findIndex((m) => m.id === activeCity.id)
+    : -1
   const prevCity = activeCityIndex > 0 ? marketsByRank[activeCityIndex - 1] : null
   const nextCity =
     activeCityIndex >= 0 && activeCityIndex < marketsByRank.length - 1
       ? marketsByRank[activeCityIndex + 1]
       : null
 
-  const shellBgClass = wallpaperHandledByShell ? 'bg-transparent' : 'bg-[var(--app-bg-primary)]'
+  const opportunityCount = useMemo(
+    () => study.markets.filter((m) => m.revenueYoYPositive || m.leadsActive === 0).length,
+    [study.markets]
+  )
+
+  const marketsByVolume = useMemo(
+    () => [...study.markets].sort((a, b) => b.activeListings - a.activeListings),
+    [study.markets]
+  )
+
+  // Tonal shades derived from --app-accent & neutral ink for stacked bar (no rainbow candy colors)
+  const shareBarColor = (idx: number): string => {
+    const mixSteps = [
+      'var(--app-accent)',
+      'color-mix(in srgb, var(--app-accent) 55%, var(--app-text-secondary))',
+      'color-mix(in srgb, var(--app-text-secondary) 75%, var(--app-bg-primary))',
+      'color-mix(in srgb, var(--app-text-muted) 65%, var(--app-bg-primary))',
+      'var(--app-border-strong)'
+    ]
+    return mixSteps[idx % mixSteps.length]
+  }
 
   const navItemClass = (active: boolean) =>
-    `relative w-full flex items-center justify-between gap-2 pl-4 pr-2.5 py-2 rounded-xl text-[13px] transition cursor-pointer ${
+    `relative w-full flex items-center justify-between gap-2 pl-3 pr-2.5 py-1.5 rounded-md text-[13px] transition-colors cursor-pointer ${
       active
-        ? 'bg-[var(--app-bg-overlay)]/85 backdrop-blur-md border border-[var(--app-border-strong)] text-[var(--app-text-primary)] font-semibold shadow-sm'
-        : 'border border-transparent text-[var(--app-text-secondary)] hover:bg-[var(--app-hover)] hover:text-[var(--app-text-primary)] font-normal'
+        ? 'bg-[var(--app-active)] text-[var(--app-text-primary)] font-medium'
+        : 'text-[var(--app-text-secondary)] hover:bg-[var(--app-hover)] hover:text-[var(--app-text-primary)] font-normal'
     }`
 
   const renderActiveBar = (active: boolean) =>
     active ? (
       <span
         aria-hidden="true"
-        className="absolute left-1.5 top-1/2 -translate-y-1/2 w-[3px] h-4 rounded-full bg-[var(--app-accent)]"
+        className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-full bg-[var(--app-accent)]"
       />
     ) : null
 
   return (
     <div
-      className={`sn-view-surface relative h-full w-full flex flex-col md:flex-row ${shellBgClass} text-[var(--app-text-primary)] overflow-hidden sn-view-enter`}
+      className={`relative h-full w-full flex flex-col md:flex-row ${
+        wallpaperHandledByShell
+          ? 'bg-[var(--app-bg-primary)]/94 backdrop-blur-sm'
+          : 'bg-[var(--app-bg-primary)]'
+      } text-[var(--app-text-primary)] overflow-hidden`}
     >
-      {wallpaperPrefs.showAmbientGlow && <AmbientGlowBackdrop variant="hero" />}
-
-      {/* Collapsible Left Sidebar (Seven Note Workspace style) */}
+      {/* Left Navigation Sidebar */}
       {sidebarOpen && (
-        <aside className="relative z-10 hidden md:flex md:w-64 shrink-0 flex-col border-r border-[var(--app-border)] bg-[var(--app-bg-secondary)]/85 backdrop-blur-xl overflow-y-auto select-none">
-          {/* Workspace-style Header */}
-          <div className="flex items-center justify-between px-4 py-3.5 border-b border-[var(--app-border)]">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span
-                aria-hidden="true"
-                className="w-6 h-6 rounded-lg text-white inline-flex items-center justify-center shrink-0 shadow-sm"
-                style={{ background: PRISM_GRADIENT, boxShadow: PRISM_GLOW_SHADOW }}
-              >
-                <HouseLine size={13} weight="fill" />
-              </span>
+        <aside className="hidden md:flex md:w-60 shrink-0 flex-col border-r border-[var(--app-border)] bg-[var(--app-bg-secondary)] overflow-y-auto select-none">
+          <div className="flex items-center justify-between px-3.5 py-3 border-b border-[var(--app-border)]">
+            <div className="flex items-center gap-2 min-w-0">
+              <AirbnbIcon size={16} className="text-[var(--app-accent)] shrink-0" />
               <span className="text-[13px] font-semibold tracking-tight text-[var(--app-text-primary)] truncate">
-                A7RBNB
+                A7RBNB · Cuba
               </span>
             </div>
             <button
@@ -621,26 +598,23 @@ export function AirbnbMarketPage({
               onClick={() => setSidebarOpen(false)}
               aria-label="Ocultar barra lateral"
               title="Ocultar barra lateral"
-              className="h-6 w-6 rounded-md hover:bg-[var(--app-hover)] text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] inline-flex items-center justify-center transition cursor-pointer"
+              className="h-6 w-6 rounded-md hover:bg-[var(--app-hover)] text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] inline-flex items-center justify-center transition-colors cursor-pointer"
             >
               <SidebarSimple size={14} />
             </button>
           </div>
 
-          {/* Collapsible Section: Mercados */}
+          {/* Mercados */}
           <div className="border-b border-[var(--app-border)]">
             <button
               type="button"
               onClick={() => setMarketsSectionOpen((v) => !v)}
               aria-expanded={marketsSectionOpen}
-              className="w-full flex items-center justify-between px-4 py-3 text-[13px] font-semibold text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]/50 transition cursor-pointer"
+              className="w-full flex items-center justify-between px-3.5 py-2.5 text-[12px] font-semibold text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] transition-colors cursor-pointer"
             >
-              <span className="inline-flex items-center gap-2.5">
-                <GlobeHemisphereWest size={15} className="text-[var(--app-text-muted)]" />
-                <span>Mercados</span>
-              </span>
+              <span>Mercados</span>
               <CaretDown
-                size={13}
+                size={12}
                 className={`text-[var(--app-text-muted)] transition-transform duration-150 ${
                   marketsSectionOpen ? '' : '-rotate-90'
                 }`}
@@ -648,11 +622,23 @@ export function AirbnbMarketPage({
             </button>
 
             {marketsSectionOpen && (
-              <nav className="px-2.5 pb-3 space-y-0.5" aria-label="Navegación de mercados">
-                <button type="button" onClick={() => setNav('overview')} className={navItemClass(nav === 'overview')}>
+              <nav className="px-2 pb-2.5 space-y-0.5" aria-label="Navegación de mercados">
+                <button
+                  type="button"
+                  onClick={() => setNav('overview')}
+                  aria-current={nav === 'overview' ? 'page' : undefined}
+                  className={navItemClass(nav === 'overview')}
+                >
                   {renderActiveBar(nav === 'overview')}
-                  <span className="inline-flex items-center gap-2.5 truncate">
-                    <GlobeHemisphereWest size={15} className={nav === 'overview' ? 'text-[var(--app-text-primary)]' : 'text-[var(--app-text-muted)]'} />
+                  <span className="inline-flex items-center gap-2 truncate">
+                    <GlobeHemisphereWest
+                      size={14}
+                      className={
+                        nav === 'overview'
+                          ? 'text-[var(--app-accent)] shrink-0'
+                          : 'text-[var(--app-text-muted)] shrink-0'
+                      }
+                    />
                     <span className="truncate">Resumen Cuba</span>
                   </span>
                 </button>
@@ -660,19 +646,17 @@ export function AirbnbMarketPage({
                 {marketsByRank.map((m) => {
                   const target: NavTarget = `market:${m.id}`
                   const active = nav === target
-                  const iconSrc = getMarketIconSrc(m.id)
                   return (
-                    <button key={m.id} type="button" onClick={() => setNav(target)} className={navItemClass(active)}>
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setNav(target)}
+                      aria-current={active ? 'page' : undefined}
+                      className={navItemClass(active)}
+                    >
                       {renderActiveBar(active)}
-                      <span className="inline-flex items-center gap-2.5 truncate">
-                        {iconSrc ? (
-                          <img src={iconSrc} alt="" aria-hidden="true" className="w-4 h-4 object-contain shrink-0" />
-                        ) : (
-                          <span
-                            className="w-1.5 h-1.5 rounded-full shrink-0"
-                            style={{ background: priorityColor(m.priorityTone) }}
-                          />
-                        )}
+                      <span className="inline-flex items-center gap-2 truncate">
+                        <MarketThumb idOrName={m.id} size={15} />
                         <span className="truncate">{m.name}</span>
                       </span>
                       <span className="text-[11px] tabular-nums text-[var(--app-text-muted)]">
@@ -685,20 +669,17 @@ export function AirbnbMarketPage({
             )}
           </div>
 
-          {/* Collapsible Section: Herramientas */}
-          <div className="border-b border-[var(--app-border)]">
+          {/* Herramientas */}
+          <div>
             <button
               type="button"
               onClick={() => setToolsSectionOpen((v) => !v)}
               aria-expanded={toolsSectionOpen}
-              className="w-full flex items-center justify-between px-4 py-3 text-[13px] font-semibold text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]/50 transition cursor-pointer"
+              className="w-full flex items-center justify-between px-3.5 py-2.5 text-[12px] font-semibold text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] transition-colors cursor-pointer"
             >
-              <span className="inline-flex items-center gap-2.5">
-                <ChartBar size={15} className="text-[var(--app-text-muted)]" />
-                <span>Herramientas</span>
-              </span>
+              <span>Análisis</span>
               <CaretDown
-                size={13}
+                size={12}
                 className={`text-[var(--app-text-muted)] transition-transform duration-150 ${
                   toolsSectionOpen ? '' : '-rotate-90'
                 }`}
@@ -706,55 +687,93 @@ export function AirbnbMarketPage({
             </button>
 
             {toolsSectionOpen && (
-              <nav className="px-2.5 pb-3 space-y-0.5" aria-label="Herramientas de análisis">
-                <button type="button" onClick={() => setNav('opportunities')} className={navItemClass(nav === 'opportunities')}>
+              <nav className="px-2 pb-3 space-y-0.5" aria-label="Herramientas de análisis">
+                <button
+                  type="button"
+                  onClick={() => setNav('opportunities')}
+                  aria-current={nav === 'opportunities' ? 'page' : undefined}
+                  className={navItemClass(nav === 'opportunities')}
+                >
                   {renderActiveBar(nav === 'opportunities')}
-                  <span className="inline-flex items-center gap-2.5 truncate">
-                    <TrendUp size={15} className={nav === 'opportunities' ? 'text-[var(--app-text-primary)]' : 'text-[var(--app-text-muted)]'} />
+                  <span className="inline-flex items-center gap-2 truncate">
+                    <TrendUp size={14} className="text-[var(--app-text-muted)] shrink-0" />
                     <span className="truncate">Oportunidades</span>
                   </span>
                   <span className="text-[11px] tabular-nums text-[var(--app-text-muted)]">
-                    {study.markets.filter((m) => m.revenueYoYPositive || m.leadsActive === 0).length}
+                    {opportunityCount}
                   </span>
                 </button>
-                <button type="button" onClick={() => setNav('submarkets')} className={navItemClass(nav === 'submarkets')}>
+                <button
+                  type="button"
+                  onClick={() => setNav('submarkets')}
+                  aria-current={nav === 'submarkets' ? 'page' : undefined}
+                  className={navItemClass(nav === 'submarkets')}
+                >
                   {renderActiveBar(nav === 'submarkets')}
-                  <span className="inline-flex items-center gap-2.5 truncate">
-                    <Buildings size={15} className={nav === 'submarkets' ? 'text-[var(--app-text-primary)]' : 'text-[var(--app-text-muted)]'} />
+                  <span className="inline-flex items-center gap-2 truncate">
+                    <Buildings size={14} className="text-[var(--app-text-muted)] shrink-0" />
                     <span className="truncate">Submercados</span>
                   </span>
-                  <span className="text-[11px] tabular-nums text-[var(--app-text-muted)]">{study.submarkets.length}</span>
+                  <span className="text-[11px] tabular-nums text-[var(--app-text-muted)]">
+                    {study.submarkets.length}
+                  </span>
                 </button>
-                <button type="button" onClick={() => setNav('compare')} className={navItemClass(nav === 'compare')}>
+                <button
+                  type="button"
+                  onClick={() => setNav('compare')}
+                  aria-current={nav === 'compare' ? 'page' : undefined}
+                  className={navItemClass(nav === 'compare')}
+                >
                   {renderActiveBar(nav === 'compare')}
-                  <span className="inline-flex items-center gap-2.5 truncate">
-                    <Scales size={15} className={nav === 'compare' ? 'text-[var(--app-text-primary)]' : 'text-[var(--app-text-muted)]'} />
+                  <span className="inline-flex items-center gap-2 truncate">
+                    <Scales size={14} className="text-[var(--app-text-muted)] shrink-0" />
                     <span className="truncate">Comparador</span>
                   </span>
                 </button>
-                <button type="button" onClick={() => setNav('listings')} className={navItemClass(nav === 'listings')}>
+                <button
+                  type="button"
+                  onClick={() => setNav('listings')}
+                  aria-current={nav === 'listings' ? 'page' : undefined}
+                  className={navItemClass(nav === 'listings')}
+                >
                   {renderActiveBar(nav === 'listings')}
-                  <span className="inline-flex items-center gap-2.5 truncate">
-                    <ListBullets size={15} className={nav === 'listings' ? 'text-[var(--app-text-primary)]' : 'text-[var(--app-text-muted)]'} />
+                  <span className="inline-flex items-center gap-2 truncate">
+                    <ListBullets size={14} className="text-[var(--app-text-muted)] shrink-0" />
                     <span className="truncate">Alojamientos</span>
                   </span>
-                  <span className="text-[11px] tabular-nums text-[var(--app-text-muted)]">{study.listings.length}</span>
+                  <span className="text-[11px] tabular-nums text-[var(--app-text-muted)]">
+                    {study.listings.length}
+                  </span>
                 </button>
-                <button type="button" onClick={() => setNav('plan')} className={navItemClass(nav === 'plan')}>
+                <button
+                  type="button"
+                  onClick={() => setNav('plan')}
+                  aria-current={nav === 'plan' ? 'page' : undefined}
+                  className={navItemClass(nav === 'plan')}
+                >
                   {renderActiveBar(nav === 'plan')}
-                  <span className="inline-flex items-center gap-2.5 truncate">
-                    <Target size={15} className={nav === 'plan' ? 'text-[var(--app-text-primary)]' : 'text-[var(--app-text-muted)]'} />
+                  <span className="inline-flex items-center gap-2 truncate">
+                    <Target size={14} className="text-[var(--app-text-muted)] shrink-0" />
                     <span className="truncate">Plan y Leads</span>
                   </span>
-                  <span className="text-[11px] tabular-nums text-[var(--app-text-muted)]">{totalLeads}</span>
+                  <span className="text-[11px] tabular-nums text-[var(--app-text-muted)]">
+                    {totalLeads}
+                  </span>
                 </button>
-                <button type="button" onClick={() => setNav('onei')} className={navItemClass(nav === 'onei')}>
+                <button
+                  type="button"
+                  onClick={() => setNav('onei')}
+                  aria-current={nav === 'onei' ? 'page' : undefined}
+                  className={navItemClass(nav === 'onei')}
+                >
                   {renderActiveBar(nav === 'onei')}
-                  <span className="inline-flex items-center gap-2.5 truncate">
-                    <ChartLineUp size={15} className={nav === 'onei' ? 'text-[var(--app-text-primary)]' : 'text-[var(--app-text-muted)]'} />
+                  <span className="inline-flex items-center gap-2 truncate">
+                    <ChartLineUp size={14} className="text-[var(--app-text-muted)] shrink-0" />
                     <span className="truncate">ONEI · TAMI TUR</span>
                   </span>
-                  <span className="text-[10.5px] tabular-nums text-[var(--app-text-muted)]">{oneiData.edition}</span>
+                  <span className="text-[10.5px] tabular-nums text-[var(--app-text-muted)]">
+                    {oneiData.edition}
+                  </span>
                 </button>
               </nav>
             )}
@@ -762,86 +781,85 @@ export function AirbnbMarketPage({
         </aside>
       )}
 
-      {/* Mobile horizontal nav */}
-      <div className="relative z-10 flex md:hidden items-center gap-1.5 px-3 py-2 border-b border-[var(--app-border)] bg-[var(--app-bg-secondary)]/85 backdrop-blur-xl overflow-x-auto shrink-0">
+      {/* Mobile horizontal navigation */}
+      <nav
+        aria-label="Navegación Airbnb Cuba"
+        className="flex md:hidden items-center gap-1 px-3 py-2 border-b border-[var(--app-border)] bg-[var(--app-bg-secondary)] overflow-x-auto no-scrollbar shrink-0"
+      >
         {(
           [
-            ['overview', 'Cuba'],
+            ['overview', 'Resumen'],
             ...marketsByRank.map((m) => [`market:${m.id}`, m.name] as [NavTarget, string]),
-            ['opportunities', 'Oport.'],
+            ['opportunities', 'Oportunidades'],
             ['submarkets', 'Submercados'],
-            ['compare', 'Comparar'],
-            ['listings', 'Líderes'],
+            ['compare', 'Comparador'],
+            ['listings', 'Alojamientos'],
             ['plan', 'Plan'],
             ['onei', 'ONEI']
           ] as [NavTarget, string][]
-        ).map(([target, label]) => (
-          <button
-            key={target}
-            type="button"
-            onClick={() => setNav(target)}
-            className={`h-7 px-3 rounded-full text-xs shrink-0 cursor-pointer transition-all ${
-              nav === target
-                ? 'text-white font-medium shadow-sm'
-                : 'text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)]'
-            }`}
-            style={
-              nav === target
-                ? { background: PRISM_GRADIENT, boxShadow: PRISM_GLOW_SHADOW }
-                : undefined
-            }
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+        ).map(([target, label]) => {
+          const active = nav === target
+          return (
+            <button
+              key={target}
+              type="button"
+              aria-current={active ? 'page' : undefined}
+              onClick={() => setNav(target)}
+              className={`h-7 px-2.5 rounded-md text-xs font-medium shrink-0 cursor-pointer transition-colors ${
+                active
+                  ? 'bg-[var(--app-active)] text-[var(--app-text-primary)] border border-[var(--app-border-strong)]'
+                  : 'border border-transparent text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)]'
+              }`}
+            >
+              {label}
+            </button>
+          )
+        })}
+      </nav>
 
-      {/* Main Content Canvas */}
-      <main
-        className={`relative z-10 flex-1 min-w-0 overflow-y-auto custom-scrollbar ${
-          wallpaperHandledByShell ? 'bg-black/45 backdrop-blur-[2px]' : ''
-        }`}
-      >
+      {/* Main Content */}
+      <main className="flex-1 min-w-0 overflow-y-auto custom-scrollbar">
         <div className="max-w-5xl mx-auto px-5 sm:px-8 py-5 sm:py-7 space-y-6">
-          {/* Compact Editorial Topbar */}
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-2">
-              {!sidebarOpen && (
-                <button
-                  type="button"
-                  onClick={() => setSidebarOpen(true)}
-                  aria-label="Mostrar barra lateral"
-                  title="Mostrar barra lateral"
-                  className="hidden md:inline-flex h-8 w-8 rounded-full border border-[var(--app-border-strong)] bg-[var(--app-bg-overlay)]/85 backdrop-blur-md hover:bg-[var(--app-hover)] text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] items-center justify-center transition cursor-pointer"
-                >
-                  <SidebarSimple size={15} />
-                </button>
-              )}
+          {/* Compact utility bar (only shown when sidebar collapsed or navigating away from overview) */}
+          {(!sidebarOpen || nav !== 'overview') && (
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2">
+                {!sidebarOpen && (
+                  <button
+                    type="button"
+                    onClick={() => setSidebarOpen(true)}
+                    aria-label="Mostrar barra lateral"
+                    title="Mostrar barra lateral"
+                    className="hidden md:inline-flex h-7 w-7 rounded-md border border-[var(--app-border-strong)] bg-[var(--app-bg-secondary)] hover:bg-[var(--app-hover)] text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] items-center justify-center transition-colors cursor-pointer"
+                  >
+                    <SidebarSimple size={14} />
+                  </button>
+                )}
 
-              {nav !== 'overview' && (
-                <button
-                  type="button"
-                  onClick={() => setNav('overview')}
-                  className="inline-flex items-center gap-1.5 h-7 px-3 rounded-full border border-[var(--app-border-strong)] bg-[var(--app-bg-overlay)]/85 backdrop-blur-md text-xs text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)] transition cursor-pointer"
-                >
-                  <ArrowLeft size={13} />
-                  <span>Resumen Cuba</span>
-                </button>
-              )}
-            </div>
+                {nav !== 'overview' && (
+                  <button
+                    type="button"
+                    onClick={() => setNav('overview')}
+                    className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border border-[var(--app-border)] bg-[var(--app-bg-secondary)] text-xs text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)] transition-colors cursor-pointer"
+                  >
+                    <ArrowLeft size={13} aria-hidden="true" />
+                    <span>Resumen Cuba</span>
+                  </button>
+                )}
+              </div>
 
-            {activeCity && (
-              <div className="flex items-center gap-1.5">
-                <div className="inline-flex items-center gap-0.5 mr-1">
+              {activeCity && (
+                <div className="inline-flex items-center gap-1">
                   <button
                     type="button"
                     disabled={!prevCity}
                     onClick={() => prevCity && setNav(`market:${prevCity.id}`)}
                     aria-label={prevCity ? `Ir a ${prevCity.name}` : 'Mercado anterior'}
                     title={prevCity ? prevCity.name : 'Sin mercado anterior'}
-                    className="h-7 w-7 rounded-full hover:bg-[var(--app-hover)] disabled:opacity-25 disabled:cursor-not-allowed text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] inline-flex items-center justify-center transition cursor-pointer"
+                    className="h-7 px-2 rounded-md border border-[var(--app-border)] hover:bg-[var(--app-hover)] disabled:opacity-35 disabled:cursor-not-allowed text-xs text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] inline-flex items-center gap-1 transition-colors cursor-pointer"
                   >
-                    <ArrowLeft size={14} />
+                    <ArrowLeft size={12} aria-hidden="true" />
+                    <span className="hidden sm:inline">{prevCity ? prevCity.name : 'Anterior'}</span>
                   </button>
                   <button
                     type="button"
@@ -849,205 +867,199 @@ export function AirbnbMarketPage({
                     onClick={() => nextCity && setNav(`market:${nextCity.id}`)}
                     aria-label={nextCity ? `Ir a ${nextCity.name}` : 'Siguiente mercado'}
                     title={nextCity ? nextCity.name : 'Sin mercado siguiente'}
-                    className="h-7 w-7 rounded-full hover:bg-[var(--app-hover)] disabled:opacity-25 disabled:cursor-not-allowed text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] inline-flex items-center justify-center transition cursor-pointer"
+                    className="h-7 px-2 rounded-md border border-[var(--app-border)] hover:bg-[var(--app-hover)] disabled:opacity-35 disabled:cursor-not-allowed text-xs text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] inline-flex items-center gap-1 transition-colors cursor-pointer"
                   >
-                    <ArrowRight size={14} />
+                    <span className="hidden sm:inline">{nextCity ? nextCity.name : 'Siguiente'}</span>
+                    <ArrowRight size={12} aria-hidden="true" />
                   </button>
                 </div>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          )}
 
           {/* ============================================================== */}
           {/* VIEW 1: RESUMEN CUBA                                           */}
           {/* ============================================================== */}
           {nav === 'overview' && (
             <div className="space-y-6">
-              {/* Header — Seven Note Web rhythm: Prism Mark + Title + Segmented Prism Pill */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[var(--app-divider)]">
-                <div className="flex items-center gap-3">
-                  <span
-                    aria-hidden="true"
-                    className="w-8 h-8 rounded-lg text-white flex items-center justify-center shrink-0 shadow-sm"
-                    style={{ background: PRISM_GRADIENT, boxShadow: PRISM_GLOW_SHADOW }}
-                  >
-                    <GlobeHemisphereWest size={17} weight="fill" />
-                  </span>
-                  <div className="space-y-0.5">
-                    <h1 className="text-lg sm:text-[21px] font-medium tracking-tight text-[var(--app-text-primary)]">
+              <header className="space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+                  <div className="space-y-1">
+                    <h1 className="text-xl sm:text-[22px] font-semibold tracking-tight text-[var(--app-text-primary)]">
                       Estudio Airbnb Cuba
                     </h1>
-                    <p className="text-xs text-[var(--app-text-secondary)]">
-                      Corredor Occidente–Centro · {study.markets.length} mercados · {totalLeads} leads activos
+                    <p className="text-[12.5px] text-[var(--app-text-secondary)]">
+                      Corredor Occidente–Centro · {study.markets.length} mercados ·{' '}
+                      {totalActiveListings.toLocaleString('en-US')} anuncios activos · {totalLeads}{' '}
+                      leads · Actualizado {study.updatedLabel}
                     </p>
                   </div>
                 </div>
 
-                <div
-                  role="tablist"
-                  aria-label="Vista del estudio"
-                  className="inline-flex items-center p-1 rounded-full bg-[var(--app-bg-overlay)]/85 backdrop-blur-md border border-[var(--app-border-strong)] select-none self-start sm:self-auto"
-                  style={PRISM_PILL_CONTAINER_STYLE}
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={overviewTab === 'panorama'}
-                    onClick={() => setOverviewTab('panorama')}
-                    className={`h-7 px-3.5 rounded-full text-xs font-medium transition-all cursor-pointer ${
-                      overviewTab === 'panorama'
-                        ? 'text-white shadow-sm'
-                        : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)]'
-                    }`}
-                    style={
-                      overviewTab === 'panorama'
-                        ? { background: PRISM_GRADIENT, boxShadow: PRISM_GLOW_SHADOW }
-                        : undefined
-                    }
-                  >
-                    Panorama
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={overviewTab === 'markets'}
-                    onClick={() => setOverviewTab('markets')}
-                    className={`h-7 px-3.5 rounded-full text-xs font-medium transition-all cursor-pointer ${
-                      overviewTab === 'markets'
-                        ? 'text-white shadow-sm'
-                        : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)]'
-                    }`}
-                    style={
-                      overviewTab === 'markets'
-                        ? { background: PRISM_GRADIENT, boxShadow: PRISM_GLOW_SHADOW }
-                        : undefined
-                    }
-                  >
-                    Mercados
-                  </button>
-                </div>
-              </div>
+                <UnderlineTabs
+                  ariaLabel="Vistas del resumen Cuba"
+                  value={overviewTab}
+                  onChange={setOverviewTab}
+                  options={[
+                    { value: 'panorama', label: 'Panorama' },
+                    { value: 'markets', label: 'Tabla comparativa', count: marketsByRank.length }
+                  ]}
+                />
+              </header>
 
               {overviewTab === 'panorama' ? (
-                <>
-                  {/* Prism Glass Metric Strip */}
+                <div role="tabpanel" className="space-y-6">
+                  {/* Dynamic KPI Strip */}
                   <div
-                    className={`${CLEAN_CARD_CLASS} p-4 sm:p-5 grid grid-cols-2 sm:grid-cols-4 gap-y-4 sm:gap-y-0 sm:divide-x sm:divide-[var(--app-border)]`}
-                    style={PRISM_CARD_STYLE}
+                    className={`${PANEL_CLASS} grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--app-border)]`}
                   >
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-4 top-0 h-px opacity-80"
-                      style={PRISM_RIM_STYLE}
-                    />
-                    <div className="sm:pr-5">
-                      <div className="text-[11px] text-[var(--app-text-muted)]">Top ingreso / año</div>
-                      <div className="text-2xl font-semibold tabular-nums tracking-tight mt-0.5">$10,115</div>
-                      <div className="text-[11px] text-[var(--app-text-secondary)] mt-0.5">Varadero · -15.6% YoY</div>
+                    <div className="p-4">
+                      <div className="text-xs text-[var(--app-text-secondary)]">Top ingreso anual</div>
+                      <div className="text-2xl font-semibold tabular-nums tracking-tight text-[var(--app-text-primary)] mt-1">
+                        ${overviewKpis.topRev?.annualRevenue.toLocaleString('en-US') ?? '—'}
+                      </div>
+                      <div className="text-xs text-[var(--app-text-secondary)] mt-1 tabular-nums">
+                        {overviewKpis.topRev?.name} ·{' '}
+                        <span
+                          className={
+                            overviewKpis.topRev?.revenueYoYPositive
+                              ? 'text-emerald-700 dark:text-emerald-400 font-medium'
+                              : 'text-rose-700 dark:text-rose-400 font-medium'
+                          }
+                        >
+                          {overviewKpis.topRev?.revenueYoY} YoY
+                        </span>
+                      </div>
                     </div>
-                    <div className="sm:px-5">
-                      <div className="text-[11px] text-[var(--app-text-muted)]">Mayor volumen</div>
-                      <div className="text-2xl font-semibold tabular-nums tracking-tight mt-0.5">2,151</div>
-                      <div className="text-[11px] text-[var(--app-text-secondary)] mt-0.5">La Habana · Top 25% $90+</div>
+
+                    <div className="p-4">
+                      <div className="text-xs text-[var(--app-text-secondary)]">Mayor volumen</div>
+                      <div className="text-2xl font-semibold tabular-nums tracking-tight text-[var(--app-text-primary)] mt-1">
+                        {overviewKpis.topVol?.activeListings.toLocaleString('en-US') ?? '—'}
+                      </div>
+                      <div className="text-xs text-[var(--app-text-secondary)] mt-1 tabular-nums">
+                        {overviewKpis.topVol?.name} · {overviewKpis.topVolShare}% de la oferta
+                      </div>
                     </div>
-                    <div className="sm:px-5">
-                      <div className="text-[11px] text-[var(--app-text-muted)]">Prima luz + piscina</div>
-                      <div className="text-2xl font-semibold tabular-nums tracking-tight text-emerald-400 mt-0.5">+53%</div>
-                      <div className="text-[11px] text-[var(--app-text-secondary)] mt-0.5">$101/n vs $66 base</div>
+
+                    <div className="p-4">
+                      <div className="text-xs text-[var(--app-text-secondary)]">
+                        Prima luz 24h + piscina
+                      </div>
+                      <div className="text-2xl font-semibold tabular-nums tracking-tight text-emerald-700 dark:text-emerald-400 mt-1">
+                        {overviewKpis.comboPct !== null ? `+${overviewKpis.comboPct}%` : '—'}
+                      </div>
+                      <div className="text-xs text-[var(--app-text-secondary)] mt-1 tabular-nums">
+                        {overviewKpis.comboPremium
+                          ? `$${overviewKpis.comboPremium.premiumAdr}/n vs $${overviewKpis.comboPremium.baseAdr} base`
+                          : 'Sin referencia'}
+                      </div>
                     </div>
-                    <div className="sm:pl-5">
-                      <div className="text-[11px] text-[var(--app-text-muted)]">Mayor crecimiento</div>
-                      <div className="text-2xl font-semibold tabular-nums tracking-tight text-emerald-400 mt-0.5">+5.4%</div>
-                      <div className="text-[11px] text-[var(--app-text-secondary)] mt-0.5">Cienfuegos · {totalLeads} leads</div>
+
+                    <div className="p-4">
+                      <div className="text-xs text-[var(--app-text-secondary)]">Mayor crecimiento</div>
+                      <div
+                        className={`text-2xl font-semibold tabular-nums tracking-tight mt-1 ${
+                          overviewKpis.topGrowth?.revenueYoYPositive
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-[var(--app-text-primary)]'
+                        }`}
+                      >
+                        {overviewKpis.topGrowth?.revenueYoY ?? '—'}
+                      </div>
+                      <div className="text-xs text-[var(--app-text-secondary)] mt-1 tabular-nums">
+                        {overviewKpis.topGrowth?.name} · {totalLeads} leads totales
+                      </div>
                     </div>
                   </div>
 
-                  {/* Corridor Map (full width) */}
-                  <section className={`${CLEAN_CARD_CLASS} p-4 sm:p-5 space-y-3`} style={PRISM_CARD_STYLE}>
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-4 top-0 h-px opacity-80"
-                      style={PRISM_RIM_STYLE}
-                    />
+                  {/* Corridor Map Section */}
+                  <section className={`${PANEL_CLASS} p-4 sm:p-5 space-y-3`}>
                     <div className="flex items-center justify-between flex-wrap gap-2">
-                      <h2 className="text-sm font-semibold">Corredor Occidente–Centro</h2>
-                      <div
-                        className="inline-flex items-center p-0.5 rounded-full bg-[var(--app-bg-overlay)]/85 backdrop-blur-md border border-[var(--app-border-strong)] gap-0.5"
-                        style={PRISM_PILL_CONTAINER_STYLE}
-                      >
-                        {(Object.keys(mapMetricConfig) as MapMetricKey[]).map((key) => (
-                          <button
-                            key={key}
-                            type="button"
-                            onClick={() => setMapMetric(key)}
-                            className={`h-6 px-2.5 rounded-full text-[11px] font-medium transition-all cursor-pointer ${
-                              mapMetric === key
-                                ? 'text-white shadow-sm'
-                                : 'text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)]'
-                            }`}
-                            style={
-                              mapMetric === key
-                                ? { background: PRISM_GRADIENT, boxShadow: PRISM_GLOW_SHADOW }
-                                : undefined
-                            }
-                          >
-                            {mapMetricConfig[key].label}
-                          </button>
-                        ))}
+                      <div>
+                        <h2 className="text-sm font-semibold text-[var(--app-text-primary)]">
+                          Corredor Occidente–Centro
+                        </h2>
+                        <p className="text-xs text-[var(--app-text-secondary)] mt-0.5">
+                          Selecciona una provincia para inspeccionar sus métricas; doble clic abre la ficha
+                        </p>
                       </div>
+                      <SegmentedFilter
+                        ariaLabel="Métrica del mapa"
+                        value={mapMetric}
+                        onChange={setMapMetric}
+                        size="sm"
+                        options={(Object.keys(mapMetricConfig) as MapMetricKey[]).map((key) => ({
+                          value: key,
+                          label: mapMetricConfig[key].label
+                        }))}
+                      />
                     </div>
 
                     <CubaMarketMap
                       markets={study.markets}
                       selectedMarketId={selectedMapMarketId}
-                      onSelectMarket={(id) => {
-                        setSelectedMapMarketId(id)
-                        setNav(`market:${id}`)
-                      }}
+                      onSelectMarket={(id) => setSelectedMapMarketId(id)}
+                      onOpenMarket={(id) => setNav(`market:${id}`)}
                       mapMetric={mapMetric}
                       metricConfig={activeMapMeta}
                     />
                   </section>
 
-                  {/* Revenue BarChart + Active Listings 3D Donut */}
-                  <section className="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-4 items-stretch">
-                    <div className={`${CLEAN_CARD_CLASS} p-4 sm:p-5 flex flex-col justify-between gap-3 min-w-0`} style={PRISM_CARD_STYLE}>
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-4 top-0 h-px opacity-75"
-                        style={PRISM_RIM_STYLE}
-                      />
-                      <div className="flex items-baseline justify-between">
-                        <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--app-text-muted)]">
-                          Ingreso anual promedio (USD)
-                        </h3>
-                        <span className="text-[11px] text-[var(--app-text-muted)]">Top 5 AirDNA</span>
+                  {/* Revenue Chart + Clean Active Listings Distribution */}
+                  <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+                    <div className={`${PANEL_CLASS} lg:col-span-7 p-4 sm:p-5 flex flex-col justify-between gap-3 min-w-0`}>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <div>
+                          <h2 className="text-sm font-semibold text-[var(--app-text-primary)]">
+                            Ingreso anual promedio (USD)
+                          </h2>
+                          <p className="text-xs text-[var(--app-text-secondary)] mt-0.5">
+                            Haz clic en una barra para abrir el detalle del mercado
+                          </p>
+                        </div>
+                        <span className="text-xs text-[var(--app-text-muted)]">Top 5 AirDNA</span>
                       </div>
-                      <div className="h-52 w-full">
+
+                      <div className="h-56 w-full">
                         <ResponsiveContainer width="100%" height="100%">
-                          <BarChart data={marketsByRank} margin={{ top: 6, right: 8, left: -12, bottom: 0 }}>
+                          <BarChart data={marketsByRank} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
                             <CartesianGrid strokeDasharray="3 3" stroke="var(--app-border)" vertical={false} />
-                            <XAxis dataKey="name" tick={{ fill: 'var(--app-text-muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
-                            <YAxis tick={{ fill: 'var(--app-text-muted)', fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={(v) => `$${v / 1000}k`} />
+                            <XAxis
+                              dataKey="name"
+                              tick={{ fill: 'var(--app-text-secondary)', fontSize: 11.5 }}
+                              axisLine={false}
+                              tickLine={false}
+                            />
+                            <YAxis
+                              tick={{ fill: 'var(--app-text-secondary)', fontSize: 11 }}
+                              axisLine={false}
+                              tickLine={false}
+                              tickFormatter={(v) => `$${v / 1000}k`}
+                            />
                             <Tooltip
                               cursor={{ fill: 'var(--app-hover)' }}
                               content={
-                                <ChartTooltip
+                                <FlatChartTooltip
                                   formatter={(payload: any[]) => {
                                     const m: AirbnbMarket = payload[0]?.payload
                                     return (
-                                      <div className="space-y-1 text-[11px] tabular-nums">
+                                      <div className="space-y-1 text-xs tabular-nums">
                                         <div className="flex justify-between gap-4">
-                                          <span className="text-[var(--app-text-muted)]">Ingreso/año</span>
-                                          <span className="font-semibold">${m.annualRevenue.toLocaleString()} ({m.revenueYoY})</span>
+                                          <span className="text-[var(--app-text-secondary)]">Ingreso/año</span>
+                                          <span className="font-semibold text-[var(--app-text-primary)]">
+                                            ${m.annualRevenue.toLocaleString('en-US')} ({m.revenueYoY})
+                                          </span>
                                         </div>
                                         <div className="flex justify-between gap-4">
-                                          <span className="text-[var(--app-text-muted)]">Activos / Purga</span>
-                                          <span>{m.activeListings} (-{m.supplyDropPct}%)</span>
+                                          <span className="text-[var(--app-text-secondary)]">Activos / Purga</span>
+                                          <span className="text-[var(--app-text-primary)]">
+                                            {m.activeListings.toLocaleString('en-US')} (-{m.supplyDropPct}%)
+                                          </span>
                                         </div>
                                         <div className="flex justify-between gap-4">
-                                          <span className="text-[var(--app-text-muted)]">ADR</span>
-                                          <span>{m.adrLabel}</span>
+                                          <span className="text-[var(--app-text-secondary)]">ADR</span>
+                                          <span className="text-[var(--app-text-primary)]">{m.adrLabel}</span>
                                         </div>
                                       </div>
                                     )
@@ -1055,11 +1067,11 @@ export function AirbnbMarketPage({
                                 />
                               }
                             />
-                            <Bar dataKey="annualRevenue" radius={[4, 4, 0, 0]} maxBarSize={36}>
+                            <Bar dataKey="annualRevenue" radius={[4, 4, 0, 0]} maxBarSize={38}>
                               {marketsByRank.map((m) => (
                                 <Cell
                                   key={m.id}
-                                  fill={m.rank <= 2 ? '#7c3aed' : 'var(--app-border-strong)'}
+                                  fill={m.rank <= 2 ? 'var(--app-accent)' : 'var(--app-border-strong)'}
                                   className="cursor-pointer"
                                   onClick={() => setNav(`market:${m.id}`)}
                                 />
@@ -1070,54 +1082,133 @@ export function AirbnbMarketPage({
                       </div>
                     </div>
 
-                    <BudgetDonut
-                      title="Anuncios activos"
-                      className="mx-auto lg:mx-0"
-                      formatValue={(n) => n.toLocaleString('en-US')}
-                      cats={marketsByRank.map((m, idx) => ({
-                        name: m.name,
-                        amount: m.activeListings,
-                        hue: ['#3d7bff', '#c86ff0', '#ffb224', '#34c759', '#38bdf8'][idx % 5]
-                      }))}
-                    />
+                    {/* Clean Active Listings Distribution (replaces 3D BudgetDonut) */}
+                    <div className={`${PANEL_CLASS} lg:col-span-5 p-4 sm:p-5 flex flex-col justify-between gap-4 min-w-0`}>
+                      <div className="space-y-3">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <h2 className="text-sm font-semibold text-[var(--app-text-primary)]">
+                            Oferta activa por mercado
+                          </h2>
+                          <span className="text-xs font-semibold tabular-nums text-[var(--app-text-primary)]">
+                            {totalActiveListings.toLocaleString('en-US')} anuncios
+                          </span>
+                        </div>
+
+                        {/* Clean proportional stacked bar */}
+                        <div
+                          className="h-2.5 w-full rounded-[4px] overflow-hidden flex gap-px bg-[var(--app-bg-tertiary)]"
+                          aria-hidden="true"
+                        >
+                          {marketsByVolume.map((m, idx) => (
+                            <div
+                              key={m.id}
+                              style={{
+                                width: `${(m.activeListings / (totalActiveListings || 1)) * 100}%`,
+                                background: shareBarColor(idx)
+                              }}
+                            />
+                          ))}
+                        </div>
+
+                        {/* Interactive breakdown list */}
+                        <div className="divide-y divide-[var(--app-border)]">
+                          {marketsByVolume.map((m, idx) => {
+                            const share = Math.round(
+                              (m.activeListings / (totalActiveListings || 1)) * 100
+                            )
+                            return (
+                              <button
+                                key={m.id}
+                                type="button"
+                                onClick={() => setNav(`market:${m.id}`)}
+                                className="w-full py-2 flex items-center justify-between gap-2 text-left hover:bg-[var(--app-hover)] -mx-2 px-2 rounded-md transition-colors cursor-pointer"
+                              >
+                                <span className="inline-flex items-center gap-2 min-w-0">
+                                  <span
+                                    aria-hidden="true"
+                                    className="w-2 h-2 rounded-[2px] shrink-0"
+                                    style={{ background: shareBarColor(idx) }}
+                                  />
+                                  <span className="text-[13px] font-medium text-[var(--app-text-primary)] truncate">
+                                    {m.name}
+                                  </span>
+                                </span>
+                                <span className="flex items-center gap-3 text-xs tabular-nums shrink-0">
+                                  <span className="font-semibold text-[var(--app-text-primary)]">
+                                    {m.activeListings.toLocaleString('en-US')}
+                                  </span>
+                                  <span className="text-[var(--app-text-muted)] w-8 text-right">
+                                    {share}%
+                                  </span>
+                                  <span className="text-amber-700 dark:text-amber-400 w-12 text-right">
+                                    -{m.supplyDropPct}%
+                                  </span>
+                                </span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+
+                      <p className="text-[11.5px] text-[var(--app-text-muted)]">
+                        La columna en ámbar indica la purga interanual de anuncios en los últimos 12 meses.
+                      </p>
+                    </div>
                   </section>
 
-                  {/* Seasonality AreaChart (full width) */}
-                  <section className={`${CLEAN_CARD_CLASS} p-4 sm:p-5 space-y-3`} style={PRISM_CARD_STYLE}>
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-4 top-0 h-px opacity-75"
-                        style={PRISM_RIM_STYLE}
-                      />
-                      <div className="flex items-baseline justify-between">
-                        <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--app-text-muted)]">
-                          Estacionalidad (Índice 0–100)
-                        </h3>
-                        <span className="text-[11px] text-[var(--app-text-muted)]">Ene – Dic</span>
+                  {/* Seasonality Chart + 3-Tier Strategy Strip */}
+                  <section className={`${PANEL_CLASS} overflow-hidden`}>
+                    <div className="p-4 sm:p-5 space-y-3">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <div>
+                          <h2 className="text-sm font-semibold text-[var(--app-text-primary)]">
+                            Estacionalidad anual (Índice 0–100)
+                          </h2>
+                          <p className="text-xs text-[var(--app-text-secondary)] mt-0.5">
+                            Demanda relativa mensual y estrategia de tarifas por temporada
+                          </p>
+                        </div>
+                        <span className="text-xs text-[var(--app-text-muted)]">Ene – Dic</span>
                       </div>
+
                       <div className="h-52 w-full">
                         <ResponsiveContainer width="100%" height="100%">
-                          <AreaChart data={study.monthlySeasonality} margin={{ top: 6, right: 8, left: -18, bottom: 0 }}>
+                          <AreaChart
+                            data={study.monthlySeasonality}
+                            margin={{ top: 8, right: 8, left: -18, bottom: 0 }}
+                          >
                             <defs>
-                              <linearGradient id="seasonFill" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="5%" stopColor="#7c3aed" stopOpacity={0.35} />
-                                <stop offset="95%" stopColor="#7c3aed" stopOpacity={0.0} />
+                              <linearGradient id="airbnbSeasonFill" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="5%" stopColor="var(--app-accent)" stopOpacity={0.22} />
+                                <stop offset="95%" stopColor="var(--app-accent)" stopOpacity={0} />
                               </linearGradient>
                             </defs>
                             <CartesianGrid strokeDasharray="3 3" stroke="var(--app-border)" vertical={false} />
-                            <XAxis dataKey="month" tick={{ fill: 'var(--app-text-muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
-                            <YAxis domain={[0, 100]} tick={{ fill: 'var(--app-text-muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
+                            <XAxis
+                              dataKey="month"
+                              tick={{ fill: 'var(--app-text-secondary)', fontSize: 11 }}
+                              axisLine={false}
+                              tickLine={false}
+                            />
+                            <YAxis
+                              domain={[0, 100]}
+                              tick={{ fill: 'var(--app-text-secondary)', fontSize: 11 }}
+                              axisLine={false}
+                              tickLine={false}
+                            />
                             <Tooltip
                               content={
-                                <ChartTooltip
+                                <FlatChartTooltip
                                   formatter={(payload: any[]) => {
                                     const pt = payload[0]?.payload
                                     return (
-                                      <div className="space-y-1 text-[11px]">
-                                        <div className="font-semibold text-[var(--app-accent)]">
+                                      <div className="space-y-1 text-xs">
+                                        <div className="font-semibold text-[var(--app-accent)] tabular-nums">
                                           Índice {pt.score}/100 · Temporada {pt.tier}
                                         </div>
-                                        <div className="text-[var(--app-text-secondary)] leading-snug">{pt.info}</div>
+                                        <div className="text-[var(--app-text-secondary)] leading-snug">
+                                          {pt.info}
+                                        </div>
                                       </div>
                                     )
                                   }}
@@ -1127,397 +1218,439 @@ export function AirbnbMarketPage({
                             <Area
                               type="monotone"
                               dataKey="score"
-                              stroke="#8b5cf6"
+                              stroke="var(--app-accent)"
                               strokeWidth={2}
-                              fill="url(#seasonFill)"
-                              activeDot={{ r: 4, fill: '#a78bfa', stroke: 'var(--app-bg-primary)', strokeWidth: 2 }}
+                              fill="url(#airbnbSeasonFill)"
+                              activeDot={{
+                                r: 4,
+                                fill: 'var(--app-accent)',
+                                stroke: 'var(--app-bg-primary)',
+                                strokeWidth: 2
+                              }}
                             />
                           </AreaChart>
                         </ResponsiveContainer>
                       </div>
+                    </div>
+
+                    {/* Seasonality Strategy Tiers (flat hairline columns, no nested cards) */}
+                    {study.seasonTiers.length > 0 && (
+                      <div className="grid grid-cols-1 md:grid-cols-3 border-t border-[var(--app-border)] divide-y md:divide-y-0 md:divide-x divide-[var(--app-border)] bg-[var(--app-bg-primary)]">
+                        {study.seasonTiers.map((tier) => (
+                          <div key={tier.id} className="p-4 space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <h3 className="text-[13px] font-semibold text-[var(--app-text-primary)]">
+                                {tier.name}
+                              </h3>
+                              <StatusTag
+                                tone={
+                                  tier.id === 'alta'
+                                    ? 'success'
+                                    : tier.id === 'media'
+                                    ? 'accent'
+                                    : 'warning'
+                                }
+                              >
+                                {tier.id === 'alta' ? 'Pico' : tier.id === 'media' ? 'Media' : 'Valle'}
+                              </StatusTag>
+                            </div>
+                            <p className="text-xs font-medium text-[var(--app-text-secondary)]">
+                              {tier.months}
+                            </p>
+                            <p className="text-xs leading-relaxed text-[var(--app-text-secondary)]">
+                              {tier.strategy}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </section>
-                </>
+
+                  {/* Executive Summary & Methodology Disclosure */}
+                  {(study.executiveSummary.length > 0 || study.methodology.length > 0) && (
+                    <details className={`${PANEL_CLASS} group`}>
+                      <summary className="px-4 py-3 text-[13px] font-medium text-[var(--app-text-primary)] hover:text-[var(--app-accent)] cursor-pointer select-none list-none flex items-center justify-between">
+                        <span>Resumen ejecutivo y notas metodológicas ({study.preparedBy})</span>
+                        <CaretDown
+                          size={14}
+                          className="text-[var(--app-text-secondary)] transition-transform group-open:rotate-180"
+                        />
+                      </summary>
+                      <div className="px-4 pb-4 pt-3 border-t border-[var(--app-border)] space-y-4 text-[13px] leading-relaxed text-[var(--app-text-secondary)]">
+                        {study.executiveSummary.length > 0 && (
+                          <div className="space-y-2 max-w-[75ch]">
+                            {study.executiveSummary.map((para, idx) => (
+                              <p key={idx}>{para}</p>
+                            ))}
+                          </div>
+                        )}
+                        {study.methodology.length > 0 && (
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-[var(--app-border)]">
+                            {study.methodology.map((item) => (
+                              <div key={item.id} className="space-y-1">
+                                <h3 className="text-xs font-semibold text-[var(--app-text-primary)]">
+                                  {item.title}
+                                </h3>
+                                <p className="text-xs leading-relaxed text-[var(--app-text-secondary)]">
+                                  {item.text}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        {study.excludedMarketsNote && (
+                          <p className="text-xs text-[var(--app-text-muted)] pt-1">
+                            {study.excludedMarketsNote}
+                          </p>
+                        )}
+                      </div>
+                    </details>
+                  )}
+                </div>
               ) : (
-                <>
-                  {/* Comparativa Top 5 Table (single source of truth, no duplicate card grid) */}
+                <div role="tabpanel" className="space-y-6">
+                  {/* Top 5 Comparison Table */}
                   <section className="space-y-2.5">
                     <h2 className="text-sm font-semibold text-[var(--app-text-primary)]">
-                      Comparativa Top 5
+                      Comparativa Top 5 mercados
                     </h2>
-                    <div className={GRID_WRAP_CLASS}>
-                      <table className="w-full border-collapse text-xs min-w-[700px]">
+                    <DataTableRegion label="Comparativa de los 5 mercados principales de Cuba">
+                      <table className="w-full border-collapse min-w-[720px]">
+                        <caption className="sr-only">
+                          Comparativa de ingresos, oferta activa, purga y tarifas del Top 5 mercados Airbnb en Cuba
+                        </caption>
                         <thead>
-                          <tr className={GRID_HEAD_ROW_CLASS}>
-                            <th scope="col" className={GRID_TH_CLASS}>
-                              <ThLabel icon={<Buildings size={13} />}>Ciudad</ThLabel>
-                            </th>
-                            <th scope="col" className={GRID_TH_CLASS}>
-                              <ThLabel icon={<Tag size={13} />}>Prioridad</ThLabel>
-                            </th>
-                            <th scope="col" className={`${GRID_TH_CLASS} text-right`}>
-                              <ThLabel icon={<CurrencyDollar size={13} />} align="right">Ingreso / año</ThLabel>
-                            </th>
-                            <th scope="col" className={`${GRID_TH_CLASS} text-right`}>
-                              <ThLabel icon={<HouseLine size={13} />} align="right">Activos</ThLabel>
-                            </th>
-                            <th scope="col" className={`${GRID_TH_CLASS} text-right`}>
-                              <ThLabel icon={<TrendDown size={13} />} align="right">Purga 1a</ThLabel>
-                            </th>
-                            <th scope="col" className={`${GRID_TH_CLASS} text-right`}>
-                              <ThLabel icon={<Star size={13} />} align="right">Nota</ThLabel>
-                            </th>
-                            <th scope="col" className={GRID_TH_CLASS}>
-                              <ThLabel icon={<ChartBar size={13} />}>Top 25%</ThLabel>
-                            </th>
+                          <tr>
+                            <th scope="col" className={TABLE_HEAD_CELL_CLASS}>Ciudad</th>
+                            <th scope="col" className={TABLE_HEAD_CELL_CLASS}>Prioridad</th>
+                            <th scope="col" className={`${TABLE_HEAD_CELL_CLASS} text-right`}>Ingreso / año</th>
+                            <th scope="col" className={`${TABLE_HEAD_CELL_CLASS} text-right`}>YoY</th>
+                            <th scope="col" className={`${TABLE_HEAD_CELL_CLASS} text-right`}>Activos</th>
+                            <th scope="col" className={`${TABLE_HEAD_CELL_CLASS} text-right`}>Purga 1a</th>
+                            <th scope="col" className={`${TABLE_HEAD_CELL_CLASS} text-right`}>Nota</th>
+                            <th scope="col" className={TABLE_HEAD_CELL_CLASS}>Top 25%</th>
                           </tr>
                         </thead>
                         <tbody>
                           {marketsByRank.map((m) => (
                             <tr
                               key={m.id}
-                              onClick={() => setNav(`market:${m.id}`)}
-                              className="group hover:bg-[var(--app-hover)] cursor-pointer transition-colors last:[&>th]:border-b-0 last:[&>td]:border-b-0"
+                              className="hover:bg-[var(--app-hover)] transition-colors last:[&>th]:border-b-0 last:[&>td]:border-b-0"
                             >
-                              <th scope="row" className={`${GRID_TD_CLASS} text-left font-medium text-[var(--app-text-primary)] whitespace-nowrap`}>
-                                <span className="inline-flex items-center gap-2.5">
-                                  <EntityBadge label={m.name} tone={m.priorityTone} />
-                                  <span className="group-hover:text-[var(--app-accent)] transition-colors">{m.name}</span>
-                                </span>
+                              <th scope="row" className={`${TABLE_CELL_CLASS} text-left whitespace-nowrap`}>
+                                <button
+                                  type="button"
+                                  onClick={() => setNav(`market:${m.id}`)}
+                                  className="inline-flex items-center gap-2 font-medium text-[var(--app-text-primary)] hover:text-[var(--app-accent)] cursor-pointer transition-colors"
+                                >
+                                  <MarketThumb idOrName={m.id} size={18} />
+                                  <span>{m.name}</span>
+                                </button>
                               </th>
-                              <td className={`${GRID_TD_CLASS} whitespace-nowrap`}>
-                                <div className="inline-flex items-center gap-1.5">
-                                  <Pill tone={m.priorityTone}>{m.priority}</Pill>
-                                  <Pill tone={m.revenueYoYPositive ? 'success' : 'rose'}>{m.revenueYoY}</Pill>
-                                </div>
+                              <td className={`${TABLE_CELL_CLASS} whitespace-nowrap`}>
+                                <StatusTag tone={mapPriorityTone(m.priorityTone)}>
+                                  {m.priority}
+                                </StatusTag>
                               </td>
-                              <td className={`${GRID_TD_CLASS} text-right tabular-nums font-semibold text-[var(--app-text-primary)] whitespace-nowrap`}>
-                                ${m.annualRevenue.toLocaleString()}
+                              <td className={`${TABLE_CELL_CLASS} text-right tabular-nums font-semibold text-[var(--app-text-primary)] whitespace-nowrap`}>
+                                ${m.annualRevenue.toLocaleString('en-US')}
                               </td>
-                              <td className={`${GRID_TD_CLASS} text-right tabular-nums text-[var(--app-text-primary)]`}>
-                                {m.activeListings.toLocaleString()}
+                              <td
+                                className={`${TABLE_CELL_CLASS} text-right tabular-nums font-medium whitespace-nowrap ${
+                                  m.revenueYoYPositive
+                                    ? 'text-emerald-700 dark:text-emerald-400'
+                                    : 'text-rose-700 dark:text-rose-400'
+                                }`}
+                              >
+                                {m.revenueYoY}
                               </td>
-                              <td className={`${GRID_TD_CLASS} text-right tabular-nums whitespace-nowrap`}>
-                                <Pill tone="warning">-{m.supplyDropPct}%</Pill>
+                              <td className={`${TABLE_CELL_CLASS} text-right tabular-nums text-[var(--app-text-primary)]`}>
+                                {m.activeListings.toLocaleString('en-US')}
                               </td>
-                              <td className={`${GRID_TD_CLASS} text-right tabular-nums font-medium text-[var(--app-text-primary)]`}>
+                              <td className={`${TABLE_CELL_CLASS} text-right tabular-nums font-medium text-amber-700 dark:text-amber-400 whitespace-nowrap`}>
+                                -{m.supplyDropPct}%
+                              </td>
+                              <td className={`${TABLE_CELL_CLASS} text-right tabular-nums text-[var(--app-text-primary)]`}>
                                 {m.score}
                               </td>
-                              <td className={`${GRID_TD_CLASS} text-[var(--app-text-secondary)] whitespace-nowrap`}>
+                              <td className={`${TABLE_CELL_CLASS} text-[var(--app-text-secondary)] whitespace-nowrap`}>
                                 {m.top25Range}
                               </td>
                             </tr>
                           ))}
                         </tbody>
                       </table>
-                    </div>
+                    </DataTableRegion>
                   </section>
 
-                  {/* Ventajas y riesgos por mercado */}
-                  <section className="space-y-3">
+                  {/* Advantages & Risks Table / Structured Matrix */}
+                  <section className="space-y-2.5">
                     <h2 className="text-sm font-semibold text-[var(--app-text-primary)]">
-                      Ventajas y riesgos por mercado
+                      Ventajas y riesgos operativos por mercado
                     </h2>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className={`${PANEL_CLASS} divide-y divide-[var(--app-border)]`}>
                       {marketsByRank.map((m) => (
-                        <Card key={m.id} interactive>
-                          <CardHeader
-                            icon={<EntityBadge label={m.name} tone={m.priorityTone} />}
-                            title={
-                              <button type="button" onClick={() => setNav(`market:${m.id}`)}>
-                                {m.name}{' '}
-                                <span className="font-normal text-[var(--app-text-muted)]">· {m.subname}</span>
-                              </button>
-                            }
-                            action={
-                              <span className="text-[12px] font-semibold tabular-nums text-[var(--app-text-primary)] whitespace-nowrap">
-                                {m.score}/100
-                              </span>
-                            }
-                          />
-                          <CardContent className="pl-7 space-y-2 text-[12.5px] leading-relaxed text-[var(--app-text-secondary)]">
-                            <div className="flex items-start gap-2">
-                              <TrendUp size={14} className="text-emerald-400 shrink-0 mt-0.5" />
+                        <div
+                          key={m.id}
+                          className="p-4 grid grid-cols-1 md:grid-cols-[190px_1fr_1fr] gap-3 md:gap-5 items-start"
+                        >
+                          <div className="space-y-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setNav(`market:${m.id}`)}
+                              className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--app-text-primary)] hover:text-[var(--app-accent)] transition-colors cursor-pointer"
+                            >
+                              <MarketThumb idOrName={m.id} size={18} />
+                              <span>{m.name}</span>
+                            </button>
+                            <div className="flex items-center gap-2 flex-wrap text-xs text-[var(--app-text-muted)] tabular-nums">
+                              <span>Nota {m.score}/100</span>
+                              <span>·</span>
                               <span>
-                                <strong className="font-medium text-[var(--app-text-primary)]">Ventaja: </strong>
-                                {m.advantages || m.idealOffer}
+                                {m.leadsActive} {m.leadsActive === 1 ? 'lead' : 'leads'}
                               </span>
                             </div>
-                            <div className="flex items-start gap-2">
-                              <Warning size={14} className="text-amber-400 shrink-0 mt-0.5" />
-                              <span>
-                                <strong className="font-medium text-[var(--app-text-primary)]">Riesgo: </strong>
-                                {m.operationalRisk}
-                              </span>
-                            </div>
-                          </CardContent>
-                          <CardFooter className="mt-auto">
-                            <Pill tone={m.priorityTone}>{m.priority}</Pill>
-                            <Pill tone={m.revenueYoYPositive ? 'success' : 'rose'}>{m.revenueYoY}</Pill>
-                            <span className="ml-auto inline-flex items-center gap-1 tabular-nums">
-                              <Users size={13} />
-                              <strong className="font-medium text-[var(--app-text-primary)]">{m.leadsActive}</strong>
-                              <span>{m.leadsActive === 1 ? 'lead' : 'leads'}</span>
+                          </div>
+
+                          <div className="text-[12.5px] leading-relaxed text-[var(--app-text-secondary)]">
+                            <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                              Ventaja:{' '}
                             </span>
-                          </CardFooter>
-                        </Card>
+                            {m.advantages || m.idealOffer}
+                          </div>
+
+                          <div className="text-[12.5px] leading-relaxed text-[var(--app-text-secondary)]">
+                            <span className="font-medium text-amber-700 dark:text-amber-400">
+                              Riesgo:{' '}
+                            </span>
+                            {m.operationalRisk}
+                          </div>
+                        </div>
                       ))}
                     </div>
                   </section>
-                </>
+                </div>
               )}
             </div>
           )}
 
           {/* ============================================================== */}
-          {/* VIEW 2: CITY DEEP-DIVE (AirDNA style)                          */}
+          {/* VIEW 2: FICHA DE CIUDAD                                        */}
           {/* ============================================================== */}
           {activeCity && (
             <div className="space-y-6">
-              {/* Centered Editorial City Header (emoji on top, title & subtitle centered below) */}
-              <header className="flex flex-col items-center text-center space-y-2 pb-5 border-b border-[var(--app-divider)]">
-                {getMarketIconSrc(activeCity.id) && (
-                  <img
-                    src={getMarketIconSrc(activeCity.id)!}
-                    alt={activeCity.name}
-                    className="w-14 h-14 object-contain shrink-0 select-none"
-                  />
-                )}
-                <div className="min-w-0 space-y-1">
-                  <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--app-text-primary)]">
-                    {activeCity.name}
-                  </h1>
-                  <p className="text-xs text-[var(--app-text-secondary)]">
-                    {activeCity.region} · {activeCity.subname} · {activeCity.priority} · Nota {activeCity.score}/100
-                  </p>
+              <header className="space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <MarketThumb idOrName={activeCity.id} size={36} />
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-2.5 flex-wrap">
+                        <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--app-text-primary)]">
+                          {activeCity.name}
+                        </h1>
+                        <StatusTag tone={mapPriorityTone(activeCity.priorityTone)}>
+                          {activeCity.priority}
+                        </StatusTag>
+                      </div>
+                      <p className="text-[12.5px] text-[var(--app-text-secondary)]">
+                        {activeCity.region} · {activeCity.subname} · Nota AirDNA {activeCity.score}/100
+                      </p>
+                    </div>
+                  </div>
                 </div>
+
+                {/* City KPI Strip */}
+                <div
+                  className={`${PANEL_CLASS} grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--app-border)]`}
+                >
+                  <div className="p-4">
+                    <div className="text-xs text-[var(--app-text-secondary)]">Ingreso anual</div>
+                    <div className="text-2xl font-semibold tabular-nums mt-1 text-[var(--app-text-primary)]">
+                      ${activeCity.annualRevenue.toLocaleString('en-US')}
+                    </div>
+                    <div
+                      className={`text-xs font-medium tabular-nums mt-1 ${
+                        activeCity.revenueYoYPositive
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-rose-700 dark:text-rose-400'
+                      }`}
+                    >
+                      {activeCity.revenueYoY} YoY
+                    </div>
+                  </div>
+
+                  <div className="p-4">
+                    <div className="text-xs text-[var(--app-text-secondary)]">Activos / Purga</div>
+                    <div className="text-2xl font-semibold tabular-nums mt-1 text-[var(--app-text-primary)]">
+                      {activeCity.activeListings.toLocaleString('en-US')}
+                    </div>
+                    <div className="text-xs font-medium text-amber-700 dark:text-amber-400 tabular-nums mt-1">
+                      -{activeCity.supplyDropPct}% en 1 año
+                    </div>
+                  </div>
+
+                  <div className="p-4">
+                    <div className="text-xs text-[var(--app-text-secondary)]">ADR / Top 25%</div>
+                    <div
+                      className="text-xl font-semibold tabular-nums mt-1 text-[var(--app-text-primary)] truncate"
+                      title={activeCity.adrLabel}
+                    >
+                      {activeCity.adrLabel.replace(' USD', '')}
+                    </div>
+                    <div
+                      className="text-xs text-[var(--app-text-secondary)] truncate mt-1"
+                      title={activeCity.top25Range}
+                    >
+                      {activeCity.top25Range}
+                    </div>
+                  </div>
+
+                  <div className="p-4">
+                    <div className="text-xs text-[var(--app-text-secondary)]">Leads / Ocupación</div>
+                    <div className="text-2xl font-semibold tabular-nums mt-1 text-[var(--app-text-primary)]">
+                      {activeCity.leadsActive}
+                    </div>
+                    <div
+                      className="text-xs text-[var(--app-text-secondary)] truncate mt-1"
+                      title={activeCity.occupancyLabel}
+                    >
+                      {activeCity.occupancyLabel}
+                    </div>
+                  </div>
+                </div>
+
+                <UnderlineTabs
+                  ariaLabel={`Secciones de ${activeCity.name}`}
+                  value={effectiveCityTab}
+                  onChange={setCityTab}
+                  options={[
+                    { value: 'resumen', label: 'Resumen' },
+                    ...(activeCitySubmarkets.length > 0
+                      ? [{ value: 'barrios' as const, label: 'Barrios', count: activeCitySubmarkets.length }]
+                      : []),
+                    { value: 'alojamientos', label: 'Alojamientos', count: activeCityListings.length }
+                  ]}
+                />
               </header>
 
-              {/* Prism Glass City Metrics Strip */}
-              <div
-                className={`${CLEAN_CARD_CLASS} p-4 sm:p-5 grid grid-cols-2 sm:grid-cols-4 gap-y-4 sm:gap-y-0 sm:divide-x sm:divide-[var(--app-border)]`}
-                style={PRISM_CARD_STYLE}
-              >
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-4 top-0 h-px opacity-80"
-                  style={PRISM_RIM_STYLE}
-                />
-                <div className="sm:pr-5">
-                  <div className="text-xs text-[var(--app-text-secondary)]">Ingreso anual</div>
-                  <div className="text-2xl font-semibold tabular-nums mt-1 text-[var(--app-text-primary)]">
-                    ${activeCity.annualRevenue.toLocaleString()}
-                  </div>
-                  <div className={`text-xs font-medium tabular-nums mt-1 ${activeCity.revenueYoYPositive ? 'text-emerald-400' : 'text-rose-400'}`}>
-                    {activeCity.revenueYoY} YoY
-                  </div>
-                </div>
-                <div className="sm:px-5">
-                  <div className="text-xs text-[var(--app-text-secondary)]">Activos / Purga</div>
-                  <div className="text-2xl font-semibold tabular-nums mt-1 text-[var(--app-text-primary)]">
-                    {activeCity.activeListings.toLocaleString()}
-                  </div>
-                  <div className="text-xs font-medium text-amber-400 tabular-nums mt-1">-{activeCity.supplyDropPct}% en 1 año</div>
-                </div>
-                <div className="sm:px-5">
-                  <div className="text-xs text-[var(--app-text-secondary)]">ADR / Top 25%</div>
-                  <div className="text-2xl font-semibold tabular-nums mt-1 text-[var(--app-text-primary)] truncate" title={activeCity.adrLabel}>
-                    {activeCity.adrLabel.replace(' USD', '')}
-                  </div>
-                  <div className="text-xs text-[var(--app-text-secondary)] truncate mt-1">{activeCity.top25Range}</div>
-                </div>
-                <div className="sm:pl-5">
-                  <div className="text-xs text-[var(--app-text-secondary)]">Ocupación / Leads</div>
-                  <div className="text-2xl font-semibold tabular-nums mt-1 text-[var(--app-text-primary)]">{activeCity.leadsActive}</div>
-                  <div className="text-xs text-[var(--app-text-secondary)] truncate mt-1">leads · {activeCity.occupancyLabel}</div>
-                </div>
-              </div>
-
-              {/* City Section Tabs — Centered Seven Note Segmented Prism Pill */}
-              <div className="flex justify-center pb-1">
-                <div
-                  role="tablist"
-                  aria-label="Secciones de la ciudad"
-                  className="inline-flex items-center p-1 rounded-full bg-[var(--app-bg-overlay)]/85 backdrop-blur-md border border-[var(--app-border-strong)]"
-                  style={PRISM_PILL_CONTAINER_STYLE}
-                >
-                  {(
-                    [
-                      ['resumen', 'Resumen'],
-                      ...(activeCitySubmarkets.length > 0 ? [['barrios', `Barrios (${activeCitySubmarkets.length})`]] : []),
-                      ['alojamientos', `Alojamientos (${activeCityListings.length})`]
-                    ] as ['resumen' | 'barrios' | 'alojamientos', string][]
-                  ).map(([tabKey, tabLabel]) => (
-                    <button
-                      key={tabKey}
-                      type="button"
-                      role="tab"
-                      aria-selected={cityTab === tabKey}
-                      onClick={() => setCityTab(tabKey)}
-                      className={`h-7 px-3.5 rounded-full text-xs font-medium transition-all cursor-pointer ${
-                        cityTab === tabKey
-                          ? 'text-white shadow-sm'
-                          : 'text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)]'
-                      }`}
-                      style={
-                        cityTab === tabKey
-                          ? { background: PRISM_GRADIENT, boxShadow: PRISM_GLOW_SHADOW }
-                          : undefined
-                      }
-                    >
-                      {tabLabel}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {cityTab === 'resumen' && (
-                <div className="space-y-5">
-                  {/* Operational Specs in Obsidian Prism Glass Cards */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div
-                      className={`${CLEAN_CARD_CLASS} p-5 space-y-2.5`}
-                      style={PRISM_CARD_STYLE}
-                    >
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-4 top-0 h-px opacity-70"
-                        style={PRISM_RIM_STYLE}
-                      />
-                      <div className="flex items-center gap-2">
-                        <span className="w-6 h-6 rounded-lg bg-[var(--app-accent)]/15 text-[var(--app-accent)] inline-flex items-center justify-center shrink-0">
-                          <Users size={13} weight="fill" />
-                        </span>
+              {effectiveCityTab === 'resumen' && (
+                <div role="tabpanel" className="space-y-6">
+                  {/* Single 2x2 Hairline-Divided Specification Grid */}
+                  <section className={`${PANEL_CLASS} grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 border-[var(--app-border)]`}>
+                    <div className="p-4 sm:p-5 space-y-2 md:border-r md:border-b border-[var(--app-border)]">
+                      <div className="flex items-baseline justify-between gap-2 flex-wrap">
                         <h2 className="text-sm font-semibold text-[var(--app-text-primary)]">
                           Huésped y estadía
                         </h2>
+                        <span className="text-xs text-[var(--app-text-muted)]">
+                          {activeCity.stayLength} · {activeCity.bookingWindow}
+                        </span>
                       </div>
-                      <div className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-[var(--app-bg-primary)]/60 border border-[var(--app-border)] text-[var(--app-text-primary)]">
-                        <Clock size={12} className="text-[var(--app-accent)]" />
-                        <span>{activeCity.stayLength} · {activeCity.bookingWindow}</span>
-                      </div>
-                      <p className="text-sm leading-relaxed text-[var(--app-text-secondary)]">
+                      <p className="text-[13px] leading-relaxed text-[var(--app-text-secondary)]">
                         {activeCity.guestProfile}
                       </p>
                     </div>
 
-                    <div
-                      className={`${CLEAN_CARD_CLASS} p-5 space-y-2.5`}
-                      style={PRISM_CARD_STYLE}
-                    >
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-4 top-0 h-px opacity-70"
-                        style={PRISM_RIM_STYLE}
-                      />
-                      <div className="flex items-center gap-2">
-                        <span className="w-6 h-6 rounded-lg bg-[var(--app-accent)]/15 text-[var(--app-accent)] inline-flex items-center justify-center shrink-0">
-                          <Sparkle size={13} weight="fill" />
-                        </span>
-                        <h2 className="text-sm font-semibold text-[var(--app-text-primary)]">
-                          Oferta sugerida
-                        </h2>
-                      </div>
-                      <p className="text-sm leading-relaxed text-[var(--app-text-secondary)]">
+                    <div className="p-4 sm:p-5 space-y-2 md:border-b border-[var(--app-border)]">
+                      <h2 className="text-sm font-semibold text-[var(--app-text-primary)]">
+                        Oferta sugerida
+                      </h2>
+                      <p className="text-[13px] leading-relaxed text-[var(--app-text-secondary)]">
                         {activeCity.idealOffer}
                       </p>
                     </div>
 
-                    <div
-                      className={`${CLEAN_CARD_CLASS} p-5 space-y-2.5`}
-                      style={PRISM_CARD_STYLE}
-                    >
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-4 top-0 h-px opacity-70"
-                        style={PRISM_RIM_STYLE}
-                      />
-                      <div className="flex items-center gap-2">
-                        <span className="w-6 h-6 rounded-lg bg-emerald-500/15 text-emerald-400 inline-flex items-center justify-center shrink-0">
-                          <TrendUp size={13} weight="bold" />
-                        </span>
-                        <h2 className="text-sm font-semibold text-[var(--app-text-primary)]">
-                          Ventaja del mercado
-                        </h2>
-                      </div>
-                      <p className="text-sm leading-relaxed text-[var(--app-text-secondary)]">
+                    <div className="p-4 sm:p-5 space-y-2 md:border-r border-[var(--app-border)]">
+                      <h2 className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+                        Ventaja competitiva
+                      </h2>
+                      <p className="text-[13px] leading-relaxed text-[var(--app-text-secondary)]">
                         {activeCity.advantages || activeCity.activeNote}
                       </p>
                     </div>
 
-                    <div
-                      className={`${CLEAN_CARD_CLASS} p-5 space-y-2.5`}
-                      style={PRISM_CARD_STYLE}
-                    >
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-4 top-0 h-px opacity-70"
-                        style={PRISM_RIM_STYLE}
-                      />
-                      <div className="flex items-center gap-2">
-                        <span className="w-6 h-6 rounded-lg bg-amber-500/15 text-amber-400 inline-flex items-center justify-center shrink-0">
-                          <Warning size={13} weight="fill" />
-                        </span>
-                        <h2 className="text-sm font-semibold text-[var(--app-text-primary)]">
-                          Riesgo principal
-                        </h2>
-                      </div>
-                      <p className="text-sm leading-relaxed text-[var(--app-text-secondary)]">
+                    <div className="p-4 sm:p-5 space-y-2">
+                      <h2 className="text-sm font-semibold text-amber-700 dark:text-amber-400">
+                        Riesgo principal
+                      </h2>
+                      <p className="text-[13px] leading-relaxed text-[var(--app-text-secondary)]">
                         {activeCity.operationalRisk}
                       </p>
                     </div>
-                  </div>
+                  </section>
 
-                  {/* Amenity Premiums Chart for this city */}
+                  {/* Amenity Premiums Chart */}
                   {activeCityPremiums.length > 0 && (
-                    <section
-                      className={`${CLEAN_CARD_CLASS} p-5 space-y-3`}
-                      style={PRISM_CARD_STYLE}
-                    >
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-4 top-0 h-px opacity-75"
-                        style={PRISM_RIM_STYLE}
-                      />
+                    <section className={`${PANEL_CLASS} p-4 sm:p-5 space-y-3`}>
                       <div className="flex items-baseline justify-between gap-2 flex-wrap">
                         <h2 className="text-sm font-semibold text-[var(--app-text-primary)]">
                           Prima por comodidades (USD / noche)
                         </h2>
-                        <span className="text-xs text-[var(--app-text-secondary)]">
+                        <span className="text-xs text-[var(--app-text-muted)]">
                           {activeCityPremiums.length} referencias comparables
                         </span>
                       </div>
-                      <div className="w-full" style={{ height: Math.max(160, activeCityPremiums.length * 48) }}>
+
+                      <div
+                        className="w-full"
+                        style={{ height: Math.max(150, activeCityPremiums.length * 46) }}
+                      >
                         <ResponsiveContainer width="100%" height="100%">
-                          <BarChart data={activeCityPremiums} layout="vertical" margin={{ top: 0, right: 28, left: 10, bottom: 0 }}>
+                          <BarChart
+                            data={activeCityPremiums}
+                            layout="vertical"
+                            margin={{ top: 4, right: 24, left: 4, bottom: 0 }}
+                          >
                             <CartesianGrid strokeDasharray="3 3" stroke="var(--app-border)" horizontal={false} />
-                            <XAxis type="number" tick={{ fill: 'var(--app-text-secondary)', fontSize: 12 }} axisLine={false} tickLine={false} tickFormatter={(v) => `$${v}`} />
-                            <YAxis type="category" dataKey="label" width={250} tick={{ fill: 'var(--app-text-primary)', fontSize: 12 }} axisLine={false} tickLine={false} />
+                            <XAxis
+                              type="number"
+                              tick={{ fill: 'var(--app-text-secondary)', fontSize: 11.5 }}
+                              axisLine={false}
+                              tickLine={false}
+                              tickFormatter={(v) => `$${v}`}
+                            />
+                            <YAxis
+                              type="category"
+                              dataKey="label"
+                              width={220}
+                              tick={{ fill: 'var(--app-text-primary)', fontSize: 11.5 }}
+                              axisLine={false}
+                              tickLine={false}
+                            />
                             <Tooltip
                               cursor={{ fill: 'var(--app-hover)' }}
                               content={
-                                <ChartTooltip
+                                <FlatChartTooltip
                                   formatter={(payload: any[]) => {
                                     const item = payload[0]?.payload
                                     return (
                                       <div className="space-y-1 text-xs">
-                                        <div className="font-semibold text-[var(--app-text-primary)]">
+                                        <div className="font-semibold text-[var(--app-text-primary)] tabular-nums">
                                           ${item.premiumAdr}/noche · {item.premiumPctLabel}
                                         </div>
-                                        <div className="text-[var(--app-text-secondary)] tabular-nums">
+                                        <div className="text-[var(--app-text-muted)] tabular-nums">
                                           Base ref.: ${item.baseAdr}/noche
                                         </div>
-                                        <div className="text-[var(--app-text-primary)]/90 leading-snug">{item.detail}</div>
+                                        <div className="text-[var(--app-text-secondary)] leading-snug">
+                                          {item.detail}
+                                        </div>
                                       </div>
                                     )
                                   }}
                                 />
                               }
                             />
-                            <Bar dataKey="premiumAdr" name="USD / noche" radius={[0, 4, 4, 0]} maxBarSize={24}>
+                            <Bar dataKey="premiumAdr" name="USD / noche" radius={[0, 4, 4, 0]} maxBarSize={22}>
                               {activeCityPremiums.map((item) => (
                                 <Cell
                                   key={item.id}
-                                  fill={item.tone === 'success' ? '#10b981' : item.tone === 'accent' ? '#7c3aed' : 'var(--app-border-strong)'}
+                                  fill={
+                                    item.tone === 'success'
+                                      ? '#10b981'
+                                      : item.tone === 'accent'
+                                      ? 'var(--app-accent)'
+                                      : 'var(--app-border-strong)'
+                                  }
                                 />
                               ))}
                             </Bar>
@@ -1529,128 +1662,156 @@ export function AirbnbMarketPage({
                 </div>
               )}
 
-              {/* Submarkets Tab */}
-              {cityTab === 'barrios' && activeCitySubmarkets.length > 0 && (
-                <section className="space-y-3">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {activeCitySubmarkets.map((s) => {
-                      const gap = computeAdrGap(s, activeCity.adrNumeric)
-                      return (
-                        <Card
-                          key={s.id}
-                          className={s.status === 'excluido' ? 'opacity-75' : undefined}
-                        >
-                          <CardHeader
-                            icon={<MapPin size={16} weight="duotone" />}
-                            title={s.name}
-                            description={`${s.propertyTypes}. ${s.guestProfile}`}
-                            action={
-                              <span className="text-[13px] font-semibold tabular-nums text-emerald-400 whitespace-nowrap">
-                                {s.targetAdrRange.replace(' USD/noche', '')}
-                                <span className="font-normal text-[var(--app-text-muted)] ml-1">/noche</span>
-                              </span>
-                            }
-                          />
-
+              {effectiveCityTab === 'barrios' && activeCitySubmarkets.length > 0 && (
+                <div role="tabpanel" className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  {activeCitySubmarkets.map((s) => {
+                    const gap = computeAdrGap(s, activeCity.adrNumeric)
+                    return (
+                      <article
+                        key={s.id}
+                        className={`${PANEL_CLASS} p-4 flex flex-col justify-between gap-3 ${
+                          s.status === 'excluido' ? 'opacity-70' : ''
+                        }`}
+                      >
+                        <div className="space-y-2">
+                          <div className="flex items-start justify-between gap-3">
+                            <h2 className="text-sm font-semibold text-[var(--app-text-primary)]">
+                              {s.name}
+                            </h2>
+                            <span className="text-xs font-semibold tabular-nums text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                              {s.targetAdrRange.replace(' USD/noche', '')}
+                              <span className="font-normal text-[var(--app-text-muted)]">/n</span>
+                            </span>
+                          </div>
+                          <p className="text-xs leading-relaxed text-[var(--app-text-secondary)]">
+                            {s.propertyTypes}. {s.guestProfile}
+                          </p>
                           {(s.operationalRisk || s.autonomyNote) && (
-                            <CardContent className="pl-7 space-y-1.5 text-[12.5px] leading-relaxed text-[var(--app-text-secondary)]">
+                            <div className="space-y-1 pt-1 text-xs leading-relaxed text-[var(--app-text-secondary)]">
                               {s.operationalRisk && (
-                                <div className="flex items-start gap-2">
-                                  <Warning size={14} className="text-amber-400 shrink-0 mt-0.5" />
-                                  <span>
-                                    <strong className="font-medium text-[var(--app-text-primary)]">Riesgo: </strong>
-                                    {s.operationalRisk}
-                                  </span>
-                                </div>
+                                <p>
+                                  <strong className="font-medium text-amber-700 dark:text-amber-400">
+                                    Riesgo:{' '}
+                                  </strong>
+                                  {s.operationalRisk}
+                                </p>
                               )}
                               {s.autonomyNote && (
-                                <div className="flex items-start gap-2">
-                                  <Lightning size={14} className="text-emerald-400 shrink-0 mt-0.5" />
-                                  <span>
-                                    <strong className="font-medium text-[var(--app-text-primary)]">Autonomía: </strong>
-                                    {s.autonomyNote}
-                                  </span>
-                                </div>
+                                <p>
+                                  <strong className="font-medium text-[var(--app-text-primary)]">
+                                    Autonomía:{' '}
+                                  </strong>
+                                  {s.autonomyNote}
+                                </p>
                               )}
-                            </CardContent>
+                            </div>
                           )}
+                        </div>
 
-                          <CardFooter className="mt-auto">
-                            {s.riskLevel && <Pill tone={riskTone(s.riskLevel)}>{riskLabel(s.riskLevel)}</Pill>}
-                            {s.status === 'observacion' && <Pill tone="warning">En observación</Pill>}
-                            {s.status === 'excluido' && <Pill tone="rose">Excluido</Pill>}
-                            {gap && (
-                              <span className="tabular-nums">
-                                Media ${gap.avg} · {gap.multText} ({gap.gapText})
-                              </span>
-                            )}
-                            <span className="ml-auto inline-flex items-center gap-1 tabular-nums">
-                              <Users size={13} />
-                              <strong className="font-medium text-[var(--app-text-primary)]">{s.activeLeads}</strong>
-                              <span>{s.activeLeads === 1 ? 'lead' : 'leads'}</span>
+                        <div className="pt-2.5 border-t border-[var(--app-border)] flex flex-wrap items-center gap-2 text-xs">
+                          {s.riskLevel && (
+                            <StatusTag tone={riskTone(s.riskLevel)}>
+                              {riskLabel(s.riskLevel)}
+                            </StatusTag>
+                          )}
+                          {s.status === 'observacion' && (
+                            <StatusTag tone="warning">Observación</StatusTag>
+                          )}
+                          {s.status === 'excluido' && (
+                            <StatusTag tone="danger">Excluido</StatusTag>
+                          )}
+                          {gap && (
+                            <span className="text-[var(--app-text-muted)] tabular-nums">
+                              Media ${gap.avg} · {gap.multText}
                             </span>
-                          </CardFooter>
-                        </Card>
-                      )
-                    })}
-                  </div>
-                </section>
+                          )}
+                          <span className="ml-auto tabular-nums text-[var(--app-text-secondary)]">
+                            <strong className="font-semibold text-[var(--app-text-primary)]">
+                              {s.activeLeads}
+                            </strong>{' '}
+                            {s.activeLeads === 1 ? 'lead' : 'leads'}
+                          </span>
+                        </div>
+                      </article>
+                    )
+                  })}
+                </div>
               )}
 
-              {/* Top Listings Tab */}
-              {cityTab === 'alojamientos' && (
-              <section className="space-y-3">
-                <div className={GRID_WRAP_CLASS}>
-                  <table className="w-full border-collapse text-[13px] min-w-[620px]">
-                    <thead>
-                      <tr className={GRID_HEAD_ROW_CLASS}>
-                        <th scope="col" className={GRID_TH_CLASS}>
-                          <ThLabel icon={<HouseLine size={13} />}>Alojamiento</ThLabel>
-                        </th>
-                        <th scope="col" className={GRID_TH_CLASS}>
-                          <ThLabel icon={<Tag size={13} />}>Destaca</ThLabel>
-                        </th>
-                        <th scope="col" className={`${GRID_TH_CLASS} text-right`}>
-                          <ThLabel icon={<Bed size={13} />} align="right">Hab.</ThLabel>
-                        </th>
-                        <th scope="col" className={`${GRID_TH_CLASS} text-right`}>
-                          <ThLabel icon={<Users size={13} />} align="right">Pers.</ThLabel>
-                        </th>
-                        <th scope="col" className={`${GRID_TH_CLASS} text-right`}>
-                          <ThLabel icon={<Star size={13} />} align="right">Nota</ThLabel>
-                        </th>
-                        <th scope="col" className={`${GRID_TH_CLASS} text-right`}>
-                          <ThLabel icon={<CurrencyDollar size={13} />} align="right">USD / noche</ThLabel>
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {activeCityListings.map((l) => (
-                        <tr key={l.id} className="hover:bg-[var(--app-hover)] transition-colors last:[&>th]:border-b-0 last:[&>td]:border-b-0">
-                          <th scope="row" className={`${GRID_TD_CLASS} text-left font-medium text-[var(--app-text-primary)]`}>
-                            <span>{l.name}</span>
-                          </th>
-                          <td className={`${GRID_TD_CLASS} whitespace-nowrap`}>
-                            <Pill tone={l.tone}>{l.feat}</Pill>
-                          </td>
-                          <td className={`${GRID_TD_CLASS} text-right tabular-nums text-[var(--app-text-primary)]`}>{l.beds}</td>
-                          <td className={`${GRID_TD_CLASS} text-right tabular-nums text-[var(--app-text-primary)]`}>{l.guests}</td>
-                          <td className={`${GRID_TD_CLASS} text-right tabular-nums text-[var(--app-text-secondary)]`}>
-                            {l.rating > 0 ? l.rating.toFixed(1) : '—'}
-                          </td>
-                          <td className={`${GRID_TD_CLASS} text-right tabular-nums font-semibold text-[var(--app-text-primary)]`}>${Math.round(l.adr)}</td>
+              {effectiveCityTab === 'alojamientos' && (
+                <div role="tabpanel" className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs text-[var(--app-text-secondary)]">
+                      Alojamientos de referencia ordenados por tarifa promedio nocturna (ADR)
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => openAddListingModal(activeCity.id)}
+                      className="h-7 px-2.5 rounded-md bg-[var(--app-accent)] hover:bg-[var(--app-accent-hover)] text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer transition-colors"
+                    >
+                      <Plus size={12} weight="bold" aria-hidden="true" />
+                      <span>Añadir en {activeCity.name}</span>
+                    </button>
+                  </div>
+
+                  <DataTableRegion label={`Alojamientos líderes en ${activeCity.name}`}>
+                    <table className="w-full border-collapse min-w-[600px]">
+                      <caption className="sr-only">
+                        Alojamientos de referencia en {activeCity.name}
+                      </caption>
+                      <thead>
+                        <tr>
+                          <th scope="col" className={TABLE_HEAD_CELL_CLASS}>Alojamiento</th>
+                          <th scope="col" className={TABLE_HEAD_CELL_CLASS}>Destaca</th>
+                          <th scope="col" className={`${TABLE_HEAD_CELL_CLASS} text-right`}>Hab.</th>
+                          <th scope="col" className={`${TABLE_HEAD_CELL_CLASS} text-right`}>Pers.</th>
+                          <th scope="col" className={`${TABLE_HEAD_CELL_CLASS} text-right`}>Nota</th>
+                          <th scope="col" className={`${TABLE_HEAD_CELL_CLASS} text-right`}>USD / noche</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {activeCityListings.map((l) => (
+                          <tr
+                            key={l.id}
+                            className="hover:bg-[var(--app-hover)] transition-colors last:[&>th]:border-b-0 last:[&>td]:border-b-0"
+                          >
+                            <th scope="row" className={`${TABLE_CELL_CLASS} text-left font-medium text-[var(--app-text-primary)]`}>
+                              {l.name}
+                            </th>
+                            <td className={`${TABLE_CELL_CLASS} whitespace-nowrap`}>
+                              <StatusTag tone={mapListingTone(l.tone)}>{l.feat}</StatusTag>
+                            </td>
+                            <td className={`${TABLE_CELL_CLASS} text-right tabular-nums text-[var(--app-text-primary)]`}>
+                              {l.beds}
+                            </td>
+                            <td className={`${TABLE_CELL_CLASS} text-right tabular-nums text-[var(--app-text-primary)]`}>
+                              {l.guests}
+                            </td>
+                            <td className={`${TABLE_CELL_CLASS} text-right tabular-nums text-[var(--app-text-secondary)]`}>
+                              {l.rating > 0 ? l.rating.toFixed(1) : '—'}
+                            </td>
+                            <td className={`${TABLE_CELL_CLASS} text-right tabular-nums font-semibold text-[var(--app-text-primary)]`}>
+                              ${Math.round(l.adr)}
+                            </td>
+                          </tr>
+                        ))}
+                        {activeCityListings.length === 0 && (
+                          <tr>
+                            <td colSpan={6} className="py-8 text-center text-xs text-[var(--app-text-muted)]">
+                              No hay alojamientos cargados para {activeCity.name}.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </DataTableRegion>
                 </div>
-              </section>
               )}
             </div>
           )}
 
           {/* ============================================================== */}
-          {/* VIEW: SUBMERCADOS Y COMODIDADES                                */}
+          {/* VIEW 3: SUBMERCADOS Y COMODIDADES                              */}
           {/* ============================================================== */}
           {nav === 'submarkets' && (() => {
             const filteredSubmarkets =
@@ -1662,264 +1823,316 @@ export function AirbnbMarketPage({
                 ? study.amenityPremiums
                 : study.amenityPremiums.filter((p) => p.marketName === submarketFilter)
             const marketAvgById = new Map(study.markets.map((m) => [m.id, m.adrNumeric]))
+
             return (
               <div className="space-y-8">
-                <section className="space-y-3">
-                  <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-[var(--app-border)]">
-                    <div>
-                      <h1 className="text-base font-semibold">Submercados y barrios</h1>
-                      <p className="text-xs text-[var(--app-text-muted)]">
-                        Brecha frente a tarifa promedio real, riesgo operativo y autonomía energética por zona
+                <section className="space-y-4">
+                  <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-4 border-b border-[var(--app-border)]">
+                    <div className="space-y-1">
+                      <h1 className="text-xl sm:text-[22px] font-semibold tracking-tight text-[var(--app-text-primary)]">
+                        Submercados y barrios
+                      </h1>
+                      <p className="text-[12.5px] text-[var(--app-text-secondary)]">
+                        Brecha frente a la tarifa promedio real, riesgo operativo y autonomía energética por zona
                       </p>
                     </div>
-                    <div
-                      className="inline-flex flex-wrap items-center p-1 rounded-full bg-[var(--app-bg-overlay)]/85 backdrop-blur-md border border-[var(--app-border-strong)] gap-0.5"
-                      style={PRISM_PILL_CONTAINER_STYLE}
-                    >
-                      {['Todos', ...Array.from(new Set(study.submarkets.map((s) => s.marketName)))].map((opt) => (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => setSubmarketFilter(opt)}
-                          className={`h-7 px-3 rounded-full text-xs cursor-pointer transition-all ${
-                            submarketFilter === opt
-                              ? 'text-white font-medium shadow-sm'
-                              : 'text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)]'
-                          }`}
-                          style={
-                            submarketFilter === opt
-                              ? { background: PRISM_GRADIENT, boxShadow: PRISM_GLOW_SHADOW }
-                              : undefined
-                          }
-                        >
-                          {opt}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                    <SegmentedFilter
+                      ariaLabel="Filtrar submercados por ciudad"
+                      value={submarketFilter}
+                      onChange={setSubmarketFilter}
+                      size="sm"
+                      options={[
+                        'Todos',
+                        ...Array.from(new Set(study.submarkets.map((s) => s.marketName)))
+                      ].map((opt) => ({ value: opt, label: opt }))}
+                    />
+                  </header>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                     {filteredSubmarkets.map((s) => {
                       const gap = computeAdrGap(s, marketAvgById.get(s.marketId))
                       return (
-                        <Card
+                        <article
                           key={s.id}
-                          className={s.status === 'excluido' ? 'opacity-75' : undefined}
+                          className={`${PANEL_CLASS} p-4 flex flex-col justify-between gap-3 ${
+                            s.status === 'excluido' ? 'opacity-70' : ''
+                          }`}
                         >
-                          <CardHeader
-                            icon={<MapPin size={16} weight="duotone" />}
-                            title={
-                              <span>
-                                {s.name}{' '}
-                                <span className="font-normal text-[var(--app-text-muted)]">· {s.marketName}</span>
-                              </span>
-                            }
-                            description={`${s.propertyTypes}. ${s.bookingDynamics}`}
-                            action={
-                              <span className="text-[13px] font-semibold tabular-nums text-emerald-400 whitespace-nowrap">
+                          <div className="space-y-2">
+                            <div className="flex items-start justify-between gap-3">
+                              <h2 className="text-sm font-semibold text-[var(--app-text-primary)]">
+                                {s.name}
+                                <span className="font-normal text-[var(--app-text-muted)]">
+                                  {' '}
+                                  · {s.marketName}
+                                </span>
+                              </h2>
+                              <span className="text-xs font-semibold tabular-nums text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
                                 {s.targetAdrRange.replace(' USD/noche', '')}
-                                <span className="font-normal text-[var(--app-text-muted)] ml-1">/noche</span>
+                                <span className="font-normal text-[var(--app-text-muted)]">/n</span>
                               </span>
-                            }
-                          />
-
-                          {(s.operationalRisk || s.autonomyNote) && (
-                            <CardContent className="pl-7 space-y-1.5 text-[12.5px] leading-relaxed text-[var(--app-text-secondary)]">
-                              {s.operationalRisk && (
-                                <div className="flex items-start gap-2">
-                                  <Warning size={14} className="text-amber-400 shrink-0 mt-0.5" />
-                                  <span>
-                                    <strong className="font-medium text-[var(--app-text-primary)]">Riesgo: </strong>
+                            </div>
+                            <p className="text-xs leading-relaxed text-[var(--app-text-secondary)]">
+                              {s.propertyTypes}. {s.bookingDynamics}
+                            </p>
+                            {(s.operationalRisk || s.autonomyNote) && (
+                              <div className="space-y-1 pt-1 text-xs leading-relaxed text-[var(--app-text-secondary)]">
+                                {s.operationalRisk && (
+                                  <p>
+                                    <strong className="font-medium text-amber-700 dark:text-amber-400">
+                                      Riesgo:{' '}
+                                    </strong>
                                     {s.operationalRisk}
-                                  </span>
-                                </div>
-                              )}
-                              {s.autonomyNote && (
-                                <div className="flex items-start gap-2">
-                                  <Lightning size={14} className="text-emerald-400 shrink-0 mt-0.5" />
-                                  <span>
-                                    <strong className="font-medium text-[var(--app-text-primary)]">Autonomía: </strong>
+                                  </p>
+                                )}
+                                {s.autonomyNote && (
+                                  <p>
+                                    <strong className="font-medium text-[var(--app-text-primary)]">
+                                      Autonomía:{' '}
+                                    </strong>
                                     {s.autonomyNote}
-                                  </span>
-                                </div>
-                              )}
-                            </CardContent>
-                          )}
+                                  </p>
+                                )}
+                              </div>
+                            )}
+                          </div>
 
-                          <CardFooter className="mt-auto">
-                            {s.riskLevel && <Pill tone={riskTone(s.riskLevel)}>{riskLabel(s.riskLevel)}</Pill>}
-                            {s.status === 'observacion' && <Pill tone="warning">Observación</Pill>}
-                            {s.status === 'excluido' && <Pill tone="rose">Excluido</Pill>}
+                          <div className="pt-2.5 border-t border-[var(--app-border)] flex flex-wrap items-center gap-2 text-xs">
+                            {s.riskLevel && (
+                              <StatusTag tone={riskTone(s.riskLevel)}>
+                                {riskLabel(s.riskLevel)}
+                              </StatusTag>
+                            )}
+                            {s.status === 'observacion' && (
+                              <StatusTag tone="warning">Observación</StatusTag>
+                            )}
+                            {s.status === 'excluido' && (
+                              <StatusTag tone="danger">Excluido</StatusTag>
+                            )}
                             {gap && (
-                              <span className="tabular-nums">
+                              <span className="text-[var(--app-text-muted)] tabular-nums">
                                 {s.avgAdrLabel || 'Media'} ${gap.avg} · {gap.multText} ({gap.gapText})
                               </span>
                             )}
-                            <span className="ml-auto inline-flex items-center gap-1 tabular-nums">
-                              <Users size={13} />
-                              <strong className="font-medium text-[var(--app-text-primary)]">{s.activeLeads}</strong>
-                              <span>{s.activeLeads === 1 ? 'lead' : 'leads'}</span>
+                            <span className="ml-auto tabular-nums text-[var(--app-text-secondary)]">
+                              <strong className="font-semibold text-[var(--app-text-primary)]">
+                                {s.activeLeads}
+                              </strong>{' '}
+                              {s.activeLeads === 1 ? 'lead' : 'leads'}
                             </span>
-                          </CardFooter>
-                        </Card>
+                          </div>
+                        </article>
                       )
                     })}
                   </div>
+
                   {study.submarketsFootnote && (
-                    <p className="text-xs text-[var(--app-text-secondary)] pt-1">{study.submarketsFootnote}</p>
+                    <p className="text-xs text-[var(--app-text-muted)]">{study.submarketsFootnote}</p>
                   )}
                 </section>
 
-                <section className="space-y-4 pt-3 border-t border-[var(--app-border)]">
-                  <div className="flex items-center justify-between flex-wrap gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <Lightning size={15} className="text-emerald-500" weight="duotone" />
-                      <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--app-text-muted)]">
-                        Prima por comodidades — {submarketFilter === 'Todos' ? '5 mercados' : submarketFilter} (USD / noche)
-                      </h2>
-                    </div>
-                    <span className="text-[11px] text-[var(--app-text-muted)]">
+                <section className="space-y-4 pt-6 border-t border-[var(--app-border)]">
+                  <div className="flex items-baseline justify-between flex-wrap gap-2">
+                    <h2 className="text-sm font-semibold text-[var(--app-text-primary)]">
+                      Prima por comodidades — {submarketFilter === 'Todos' ? '5 mercados' : submarketFilter} (USD / noche)
+                    </h2>
+                    <span className="text-xs text-[var(--app-text-muted)]">
                       {filteredPremiums.length} referencias comparables
                     </span>
                   </div>
 
-                  <div className="w-full" style={{ height: Math.max(200, filteredPremiums.length * 36) }}>
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={filteredPremiums} layout="vertical" margin={{ top: 0, right: 28, left: 10, bottom: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="var(--app-border)" horizontal={false} />
-                        <XAxis type="number" tick={{ fill: 'var(--app-text-muted)', fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={(v) => `$${v}`} />
-                        <YAxis
-                          type="category"
-                          dataKey="label"
-                          width={260}
-                          tick={{ fill: 'var(--app-text-secondary)', fontSize: 11 }}
-                          axisLine={false}
-                          tickLine={false}
-                        />
-                        <Tooltip
-                          cursor={{ fill: 'var(--app-hover)' }}
-                          content={
-                            <ChartTooltip
-                              formatter={(payload: any[]) => {
-                                const item = payload[0]?.payload
-                                return (
-                                  <div className="space-y-1 text-[11px]">
-                                    <div className="font-semibold text-[var(--app-text-primary)]">
-                                      {item.marketName}: ${item.premiumAdr}/noche ({item.premiumPctLabel})
+                  <div className={`${PANEL_CLASS} p-4`}>
+                    <div
+                      className="w-full"
+                      style={{ height: Math.max(190, filteredPremiums.length * 36) }}
+                    >
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart
+                          data={filteredPremiums}
+                          layout="vertical"
+                          margin={{ top: 0, right: 24, left: 4, bottom: 0 }}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" stroke="var(--app-border)" horizontal={false} />
+                          <XAxis
+                            type="number"
+                            tick={{ fill: 'var(--app-text-secondary)', fontSize: 11 }}
+                            axisLine={false}
+                            tickLine={false}
+                            tickFormatter={(v) => `$${v}`}
+                          />
+                          <YAxis
+                            type="category"
+                            dataKey="label"
+                            width={240}
+                            tick={{ fill: 'var(--app-text-secondary)', fontSize: 11 }}
+                            axisLine={false}
+                            tickLine={false}
+                          />
+                          <Tooltip
+                            cursor={{ fill: 'var(--app-hover)' }}
+                            content={
+                              <FlatChartTooltip
+                                formatter={(payload: any[]) => {
+                                  const item = payload[0]?.payload
+                                  return (
+                                    <div className="space-y-1 text-xs">
+                                      <div className="font-semibold text-[var(--app-text-primary)] tabular-nums">
+                                        {item.marketName}: ${item.premiumAdr}/noche ({item.premiumPctLabel})
+                                      </div>
+                                      <div className="text-[var(--app-text-muted)] tabular-nums">
+                                        Base ref.: ${item.baseAdr}/noche
+                                      </div>
+                                      <div className="text-[var(--app-text-secondary)] leading-snug">
+                                        {item.detail}
+                                      </div>
                                     </div>
-                                    <div className="text-[var(--app-text-muted)] tabular-nums">
-                                      Base ref.: ${item.baseAdr}/noche
-                                    </div>
-                                    <div className="text-[var(--app-text-secondary)] leading-snug">{item.detail}</div>
-                                  </div>
-                                )
-                              }}
-                            />
-                          }
-                        />
-                        <Bar dataKey="premiumAdr" name="USD / noche" radius={[0, 4, 4, 0]} maxBarSize={20}>
-                          {filteredPremiums.map((item) => (
-                            <Cell
-                              key={item.id}
-                              fill={item.tone === 'success' ? '#10b981' : item.tone === 'accent' ? '#7c3aed' : 'var(--app-border-strong)'}
-                            />
-                          ))}
-                        </Bar>
-                      </BarChart>
-                    </ResponsiveContainer>
+                                  )
+                                }}
+                              />
+                            }
+                          />
+                          <Bar dataKey="premiumAdr" name="USD / noche" radius={[0, 4, 4, 0]} maxBarSize={20}>
+                            {filteredPremiums.map((item) => (
+                              <Cell
+                                key={item.id}
+                                fill={
+                                  item.tone === 'success'
+                                    ? '#10b981'
+                                    : item.tone === 'accent'
+                                    ? 'var(--app-accent)'
+                                    : 'var(--app-border-strong)'
+                                }
+                              />
+                            ))}
+                          </Bar>
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
                   </div>
 
-                  <div className={GRID_WRAP_CLASS}>
-                    <table className="w-full border-collapse text-xs min-w-[700px]">
+                  <DataTableRegion label="Detalle de prima por comodidades">
+                    <table className="w-full border-collapse min-w-[700px]">
+                      <caption className="sr-only">
+                        Comparativa de tarifas base frente a propiedades con piscina y respaldo eléctrico
+                      </caption>
                       <thead>
-                        <tr className={GRID_HEAD_ROW_CLASS}>
-                          <th scope="col" className={GRID_TH_CLASS}>
-                            <ThLabel icon={<Buildings size={13} />}>Mercado</ThLabel>
-                          </th>
-                          <th scope="col" className={GRID_TH_CLASS}>
-                            <ThLabel icon={<Lightning size={13} />}>Configuración</ThLabel>
-                          </th>
-                          <th scope="col" className={`${GRID_TH_CLASS} text-right`}>
-                            <ThLabel icon={<CurrencyDollar size={13} />} align="right">Base</ThLabel>
-                          </th>
-                          <th scope="col" className={`${GRID_TH_CLASS} text-right`}>
-                            <ThLabel icon={<CurrencyDollar size={13} />} align="right">Tarifa</ThLabel>
-                          </th>
-                          <th scope="col" className={GRID_TH_CLASS}>
-                            <ThLabel icon={<Tag size={13} />}>Prima</ThLabel>
-                          </th>
-                          <th scope="col" className={GRID_TH_CLASS}>
-                            <ThLabel icon={<Sparkle size={13} />}>Evidencia</ThLabel>
-                          </th>
+                        <tr>
+                          <th scope="col" className={TABLE_HEAD_CELL_CLASS}>Mercado</th>
+                          <th scope="col" className={TABLE_HEAD_CELL_CLASS}>Configuración</th>
+                          <th scope="col" className={`${TABLE_HEAD_CELL_CLASS} text-right`}>Base</th>
+                          <th scope="col" className={`${TABLE_HEAD_CELL_CLASS} text-right`}>Tarifa</th>
+                          <th scope="col" className={TABLE_HEAD_CELL_CLASS}>Prima</th>
+                          <th scope="col" className={TABLE_HEAD_CELL_CLASS}>Evidencia</th>
                         </tr>
                       </thead>
                       <tbody>
                         {filteredPremiums.map((item) => (
-                          <tr key={item.id} className="hover:bg-[var(--app-hover)] transition-colors last:[&>th]:border-b-0 last:[&>td]:border-b-0">
-                            <th scope="row" className={`${GRID_TD_CLASS} text-left font-medium text-[var(--app-text-primary)] whitespace-nowrap`}>
+                          <tr
+                            key={item.id}
+                            className="hover:bg-[var(--app-hover)] transition-colors last:[&>th]:border-b-0 last:[&>td]:border-b-0"
+                          >
+                            <th scope="row" className={`${TABLE_CELL_CLASS} text-left font-medium text-[var(--app-text-primary)] whitespace-nowrap`}>
                               {item.marketName}
                             </th>
-                            <td className={`${GRID_TD_CLASS} text-[var(--app-text-primary)]`}>{item.label}</td>
-                            <td className={`${GRID_TD_CLASS} text-right tabular-nums text-[var(--app-text-muted)]`}>${item.baseAdr}</td>
-                            <td className={`${GRID_TD_CLASS} text-right tabular-nums font-semibold text-[var(--app-text-primary)]`}>${item.premiumAdr}</td>
-                            <td className={`${GRID_TD_CLASS} whitespace-nowrap`}>
-                              <Pill tone={item.tone}>{item.premiumPctLabel}</Pill>
+                            <td className={`${TABLE_CELL_CLASS} text-[var(--app-text-primary)]`}>
+                              {item.label}
                             </td>
-                            <td className={`${GRID_TD_CLASS} text-[var(--app-text-secondary)] max-w-[260px] leading-snug`}>
+                            <td className={`${TABLE_CELL_CLASS} text-right tabular-nums text-[var(--app-text-muted)]`}>
+                              ${item.baseAdr}
+                            </td>
+                            <td className={`${TABLE_CELL_CLASS} text-right tabular-nums font-semibold text-[var(--app-text-primary)]`}>
+                              ${item.premiumAdr}
+                            </td>
+                            <td className={`${TABLE_CELL_CLASS} whitespace-nowrap`}>
+                              <StatusTag tone={mapListingTone(item.tone)}>
+                                {item.premiumPctLabel}
+                              </StatusTag>
+                            </td>
+                            <td className={`${TABLE_CELL_CLASS} text-[var(--app-text-secondary)] max-w-[260px]`}>
                               {item.detail}
                             </td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
-                  </div>
+                  </DataTableRegion>
                 </section>
               </div>
             )
           })()}
 
           {/* ============================================================== */}
-          {/* VIEW 3: COMPARADOR                                             */}
+          {/* VIEW 4: COMPARADOR                                             */}
           {/* ============================================================== */}
           {nav === 'compare' && (
-            <div className="space-y-8">
-              <div className="flex items-center justify-between flex-wrap gap-3 pb-4 border-b border-[var(--app-border)]">
-                <h1 className="text-base font-semibold">Comparador directo</h1>
+            <div className="space-y-6">
+              <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-4 border-b border-[var(--app-border)]">
+                <div className="space-y-1">
+                  <h1 className="text-xl sm:text-[22px] font-semibold tracking-tight text-[var(--app-text-primary)]">
+                    Comparador directo
+                  </h1>
+                  <p className="text-[12.5px] text-[var(--app-text-secondary)]">
+                    Contrasta ingresos, oferta, tarifas y leads entre dos mercados del corredor
+                  </p>
+                </div>
+
                 <div className="flex items-center gap-2">
                   <select
-                    aria-label="Mercado 1"
+                    aria-label="Primer mercado a comparar"
                     value={compareLeftId}
                     onChange={(e) => setCompareLeftId(e.target.value)}
-                    className="h-8 px-3 rounded-full border border-[var(--app-border-strong)] bg-[var(--app-bg-overlay)]/85 backdrop-blur-md text-xs outline-none focus:border-[var(--app-accent)]"
+                    className="h-8 px-2.5 rounded-md border border-[var(--app-border-strong)] bg-[var(--app-bg-primary)] text-xs text-[var(--app-text-primary)] outline-none focus:border-[var(--app-accent)]"
                   >
                     {marketsByRank.map((m) => (
-                      <option key={m.id} value={m.id}>{m.name}</option>
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
                     ))}
                   </select>
-                  <span className="text-xs text-[var(--app-text-muted)]">vs</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCompareLeftId(compareRightId)
+                      setCompareRightId(compareLeftId)
+                    }}
+                    aria-label="Intercambiar mercados"
+                    title="Intercambiar mercados"
+                    className="h-8 w-8 rounded-md border border-[var(--app-border)] bg-[var(--app-bg-secondary)] hover:bg-[var(--app-hover)] text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] inline-flex items-center justify-center cursor-pointer transition-colors"
+                  >
+                    <ArrowsLeftRight size={13} />
+                  </button>
                   <select
-                    aria-label="Mercado 2"
+                    aria-label="Segundo mercado a comparar"
                     value={compareRightId}
                     onChange={(e) => setCompareRightId(e.target.value)}
-                    className="h-8 px-3 rounded-full border border-[var(--app-border-strong)] bg-[var(--app-bg-overlay)]/85 backdrop-blur-md text-xs outline-none focus:border-[var(--app-accent)]"
+                    className="h-8 px-2.5 rounded-md border border-[var(--app-border-strong)] bg-[var(--app-bg-primary)] text-xs text-[var(--app-text-primary)] outline-none focus:border-[var(--app-accent)]"
                   >
                     {marketsByRank.map((m) => (
-                      <option key={m.id} value={m.id}>{m.name}</option>
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
                     ))}
                   </select>
                 </div>
-              </div>
+              </header>
+
+              {compareLeft && compareRight && compareLeft.id === compareRight.id && (
+                <div className="rounded-[10px] border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200">
+                  Seleccionaste <strong>{compareLeft.name}</strong> en ambos lados. Elige dos mercados distintos para ver diferencias.
+                </div>
+              )}
 
               {compareLeft && compareRight && (
                 <>
-                  {/* Head-to-head visual winner strip */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div
+                    className={`${PANEL_CLASS} grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[var(--app-border)]`}
+                  >
                     {[
                       {
                         label: 'Ingreso anual',
                         leftVal: compareLeft.annualRevenue,
                         rightVal: compareRight.annualRevenue,
-                        fmt: (v: number) => `$${v.toLocaleString()}`
+                        fmt: (v: number) => `$${v.toLocaleString('en-US')}`
                       },
                       {
                         label: 'Nota AirDNA',
@@ -1928,7 +2141,7 @@ export function AirbnbMarketPage({
                         fmt: (v: number) => `${v}/100`
                       },
                       {
-                        label: 'Estabilidad oferta',
+                        label: 'Retención de oferta (1a)',
                         leftVal: Number((100 - compareLeft.supplyDropPct).toFixed(1)),
                         rightVal: Number((100 - compareRight.supplyDropPct).toFixed(1)),
                         fmt: (v: number) => `${v}%`
@@ -1938,30 +2151,47 @@ export function AirbnbMarketPage({
                       const total = stat.leftVal + stat.rightVal || 1
                       const leftPct = Math.round((stat.leftVal / total) * 100)
                       return (
-                        <div
-                          key={stat.label}
-                          className={`${CLEAN_CARD_CLASS} px-4 py-3.5 space-y-2`}
-                          style={PRISM_CARD_STYLE}
-                        >
-                          <div className="text-[10px] uppercase tracking-wider text-[var(--app-text-muted)] font-medium">
+                        <div key={stat.label} className="p-4 space-y-2">
+                          <div className="text-xs text-[var(--app-text-secondary)] font-medium">
                             {stat.label}
                           </div>
                           <div className="flex items-baseline justify-between gap-2 text-xs tabular-nums">
-                            <span className={leftWins ? 'font-semibold text-[var(--app-text-primary)]' : 'text-[var(--app-text-muted)]'}>
+                            <span
+                              className={
+                                leftWins
+                                  ? 'font-semibold text-[var(--app-text-primary)]'
+                                  : 'text-[var(--app-text-muted)]'
+                              }
+                            >
                               {compareLeft.name} · {stat.fmt(stat.leftVal)}
                             </span>
-                            <span className={!leftWins ? 'font-semibold text-[var(--app-text-primary)]' : 'text-[var(--app-text-muted)]'}>
+                            <span
+                              className={
+                                !leftWins
+                                  ? 'font-semibold text-[var(--app-text-primary)]'
+                                  : 'text-[var(--app-text-muted)]'
+                              }
+                            >
                               {stat.fmt(stat.rightVal)} · {compareRight.name}
                             </span>
                           </div>
                           <div className="h-1.5 w-full rounded-full overflow-hidden flex bg-[var(--app-bg-tertiary)] gap-px">
                             <div
-                              className="h-full transition-all"
-                              style={{ width: `${leftPct}%`, background: leftWins ? 'var(--app-accent)' : 'var(--app-border-strong)' }}
+                              className="h-full"
+                              style={{
+                                width: `${leftPct}%`,
+                                background: leftWins
+                                  ? 'var(--app-accent)'
+                                  : 'var(--app-border-strong)'
+                              }}
                             />
                             <div
-                              className="h-full flex-1 transition-all"
-                              style={{ background: !leftWins ? 'var(--app-accent)' : 'var(--app-border-strong)' }}
+                              className="h-full flex-1"
+                              style={{
+                                background: !leftWins
+                                  ? 'var(--app-accent)'
+                                  : 'var(--app-border-strong)'
+                              }}
                             />
                           </div>
                         </div>
@@ -1969,238 +2199,314 @@ export function AirbnbMarketPage({
                     })}
                   </div>
 
-                  <div className={GRID_WRAP_CLASS}>
-                    <table className="w-full border-collapse text-xs min-w-[560px]">
+                  <DataTableRegion label={`Comparativa entre ${compareLeft.name} y ${compareRight.name}`}>
+                    <table className="w-full border-collapse min-w-[560px]">
+                      <caption className="sr-only">
+                        Comparativa métrica a métrica entre {compareLeft.name} y {compareRight.name}
+                      </caption>
                       <thead>
-                        <tr className={GRID_HEAD_ROW_CLASS}>
-                          <th scope="col" className={GRID_TH_CLASS}>
-                            <ThLabel icon={<ChartBar size={13} />}>Métrica</ThLabel>
+                        <tr>
+                          <th scope="col" className={TABLE_HEAD_CELL_CLASS}>Métrica</th>
+                          <th scope="col" className={`${TABLE_HEAD_CELL_CLASS} text-[var(--app-text-primary)]`}>
+                            {compareLeft.name}
                           </th>
-                          <th scope="col" className={`${GRID_TH_CLASS} text-[var(--app-text-primary)]`}>
-                            <ThLabel icon={<Buildings size={13} />}>{compareLeft.name}</ThLabel>
-                          </th>
-                          <th scope="col" className={`${GRID_TH_CLASS} text-[var(--app-text-primary)]`}>
-                            <ThLabel icon={<Buildings size={13} />}>{compareRight.name}</ThLabel>
+                          <th scope="col" className={`${TABLE_HEAD_CELL_CLASS} text-[var(--app-text-primary)]`}>
+                            {compareRight.name}
                           </th>
                         </tr>
                       </thead>
                       <tbody>
                         {[
-                          ['Ingreso anual / YoY', `$${compareLeft.annualRevenue.toLocaleString()} (${compareLeft.revenueYoY})`, `$${compareRight.annualRevenue.toLocaleString()} (${compareRight.revenueYoY})`],
-                          ['Activos / Purga 1a', `${compareLeft.activeListings.toLocaleString()} (-${compareLeft.supplyDropPct}%)`, `${compareRight.activeListings.toLocaleString()} (-${compareRight.supplyDropPct}%)`],
-                          ['ADR / Top 25%', `${compareLeft.adrLabel} · ${compareLeft.top25Range}`, `${compareRight.adrLabel} · ${compareRight.top25Range}`],
-                          ['Ocupación / Estadía', `${compareLeft.occupancyLabel} · ${compareLeft.stayLength}`, `${compareRight.occupancyLabel} · ${compareRight.stayLength}`],
-                          ['Leads A7RBNB', `${compareLeft.leadsActive} activos`, `${compareRight.leadsActive} activos`],
+                          [
+                            'Ingreso anual / YoY',
+                            `$${compareLeft.annualRevenue.toLocaleString('en-US')} (${compareLeft.revenueYoY})`,
+                            `$${compareRight.annualRevenue.toLocaleString('en-US')} (${compareRight.revenueYoY})`
+                          ],
+                          [
+                            'Activos / Purga 1a',
+                            `${compareLeft.activeListings.toLocaleString('en-US')} (-${compareLeft.supplyDropPct}%)`,
+                            `${compareRight.activeListings.toLocaleString('en-US')} (-${compareRight.supplyDropPct}%)`
+                          ],
+                          [
+                            'ADR / Top 25%',
+                            `${compareLeft.adrLabel} · ${compareLeft.top25Range}`,
+                            `${compareRight.adrLabel} · ${compareRight.top25Range}`
+                          ],
+                          [
+                            'Ocupación / Estadía',
+                            `${compareLeft.occupancyLabel} · ${compareLeft.stayLength}`,
+                            `${compareRight.occupancyLabel} · ${compareRight.stayLength}`
+                          ],
+                          [
+                            'Leads A7RBNB',
+                            `${compareLeft.leadsActive} activos`,
+                            `${compareRight.leadsActive} activos`
+                          ],
                           ['Oferta sugerida', compareLeft.idealOffer, compareRight.idealOffer]
                         ].map(([label, lv, rv]) => (
-                          <tr key={label} className="hover:bg-[var(--app-hover)] transition-colors last:[&>th]:border-b-0 last:[&>td]:border-b-0">
-                            <th scope="row" className={`${GRID_TD_CLASS} text-left font-medium text-[var(--app-text-secondary)] whitespace-nowrap`}>{label}</th>
-                            <td className={`${GRID_TD_CLASS} text-[var(--app-text-primary)]`}>{lv}</td>
-                            <td className={`${GRID_TD_CLASS} text-[var(--app-text-primary)]`}>{rv}</td>
+                          <tr
+                            key={label}
+                            className="hover:bg-[var(--app-hover)] transition-colors last:[&>th]:border-b-0 last:[&>td]:border-b-0"
+                          >
+                            <th scope="row" className={`${TABLE_CELL_CLASS} text-left font-medium text-[var(--app-text-secondary)] whitespace-nowrap`}>
+                              {label}
+                            </th>
+                            <td className={`${TABLE_CELL_CLASS} text-[var(--app-text-primary)] tabular-nums`}>
+                              {lv}
+                            </td>
+                            <td className={`${TABLE_CELL_CLASS} text-[var(--app-text-primary)] tabular-nums`}>
+                              {rv}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
-                  </div>
+                  </DataTableRegion>
                 </>
               )}
 
               <section className="space-y-2.5 pt-2">
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--app-text-muted)]">
-                  Estructura interna: La Habana vs. Varadero
-                </h2>
-                <div className={GRID_WRAP_CLASS}>
-                  <table className="w-full border-collapse text-xs min-w-[560px]">
+                <div>
+                  <h2 className="text-sm font-semibold text-[var(--app-text-primary)]">
+                    Referencia estructural: La Habana vs. Varadero
+                  </h2>
+                  <p className="text-xs text-[var(--app-text-secondary)] mt-0.5">
+                    Comparativa de configuración de oferta entre los dos mercados principales del estudio
+                  </p>
+                </div>
+                <DataTableRegion label="Referencia estructural entre La Habana y Varadero">
+                  <table className="w-full border-collapse min-w-[560px]">
+                    <caption className="sr-only">
+                      Estructura interna de oferta entre La Habana y Varadero
+                    </caption>
                     <thead>
-                      <tr className={GRID_HEAD_ROW_CLASS}>
-                        <th scope="col" className={GRID_TH_CLASS}>
-                          <ThLabel icon={<Tag size={13} />}>Dimensión</ThLabel>
-                        </th>
-                        <th scope="col" className={GRID_TH_CLASS}>
-                          <ThLabel icon={<Buildings size={13} />}>La Habana</ThLabel>
-                        </th>
-                        <th scope="col" className={GRID_TH_CLASS}>
-                          <ThLabel icon={<Buildings size={13} />}>Varadero</ThLabel>
-                        </th>
+                      <tr>
+                        <th scope="col" className={TABLE_HEAD_CELL_CLASS}>Dimensión</th>
+                        <th scope="col" className={TABLE_HEAD_CELL_CLASS}>La Habana</th>
+                        <th scope="col" className={TABLE_HEAD_CELL_CLASS}>Varadero</th>
                       </tr>
                     </thead>
                     <tbody>
                       {study.marketComparisons.map((row) => (
-                        <tr key={row.id} className="hover:bg-[var(--app-hover)] transition-colors last:[&>th]:border-b-0 last:[&>td]:border-b-0">
-                          <th scope="row" className={`${GRID_TD_CLASS} text-left font-medium text-[var(--app-text-secondary)] whitespace-nowrap`}>
+                        <tr
+                          key={row.id}
+                          className="hover:bg-[var(--app-hover)] transition-colors last:[&>th]:border-b-0 last:[&>td]:border-b-0"
+                        >
+                          <th scope="row" className={`${TABLE_CELL_CLASS} text-left font-medium text-[var(--app-text-secondary)] whitespace-nowrap`}>
                             {row.metric}
                           </th>
-                          <td className={`${GRID_TD_CLASS} text-[var(--app-text-primary)]`}>{row.leftValue}</td>
-                          <td className={`${GRID_TD_CLASS} text-[var(--app-text-primary)]`}>{row.rightValue}</td>
+                          <td className={`${TABLE_CELL_CLASS} text-[var(--app-text-primary)]`}>
+                            {row.leftValue}
+                          </td>
+                          <td className={`${TABLE_CELL_CLASS} text-[var(--app-text-primary)]`}>
+                            {row.rightValue}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </DataTableRegion>
               </section>
             </div>
           )}
 
           {/* ============================================================== */}
-          {/* VIEW 4: ALOJAMIENTOS LÍDERES (37)                              */}
+          {/* VIEW 5: ALOJAMIENTOS LÍDERES                                   */}
           {/* ============================================================== */}
           {nav === 'listings' && (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--app-divider)]">
-                <div className="flex flex-wrap items-center gap-2">
-                  <div
-                    className="inline-flex flex-wrap items-center p-1 rounded-full bg-[var(--app-bg-overlay)]/85 backdrop-blur-md border border-[var(--app-border-strong)] gap-0.5"
-                    style={PRISM_PILL_CONTAINER_STYLE}
-                  >
-                    {listingMarkets.map((mName) => {
-                      const count =
-                        mName === 'Todos'
-                          ? study.listings.length
-                          : study.listings.filter((l) => l.market === mName).length
-                      const active = listingMarketFilter === mName
-                      return (
-                        <button
-                          key={mName}
-                          type="button"
-                          onClick={() => setListingMarketFilter(mName)}
-                          className={`h-7 px-3 rounded-full text-xs transition-all cursor-pointer tabular-nums ${
-                            active
-                              ? 'text-white font-medium shadow-sm'
-                              : 'text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)]'
-                          }`}
-                          style={
-                            active
-                              ? { background: PRISM_GRADIENT, boxShadow: PRISM_GLOW_SHADOW }
-                              : undefined
-                          }
-                        >
-                          {mName} ({count})
-                        </button>
-                      )
-                    })}
-                  </div>
-                  <span className="text-xs text-[var(--app-text-muted)] tabular-nums">
-                    Prom: <strong className="text-[var(--app-text-primary)]">${avgFilteredAdr}/n</strong>
-                  </span>
+              <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-4 border-b border-[var(--app-border)]">
+                <div className="space-y-1">
+                  <h1 className="text-xl sm:text-[22px] font-semibold tracking-tight text-[var(--app-text-primary)]">
+                    Alojamientos líderes
+                  </h1>
+                  <p className="text-[12.5px] text-[var(--app-text-secondary)] tabular-nums">
+                    {filteredListings.length} de {study.listings.length} alojamientos · ADR promedio:{' '}
+                    <strong className="font-semibold text-[var(--app-text-primary)]">
+                      ${avgFilteredAdr}/noche
+                    </strong>
+                  </p>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <div className="relative">
-                    <MagnifyingGlass size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--app-text-muted)]" />
-                    <input
-                      type="search"
-                      value={listingSearch}
-                      onChange={(e) => setListingSearch(e.target.value)}
-                      placeholder="Buscar..."
-                      className="h-8 pl-8 pr-3 rounded-full border border-[var(--app-border-strong)] bg-[var(--app-bg-overlay)]/85 backdrop-blur-md text-xs w-44 focus:outline-none focus:border-[var(--app-accent)] transition"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsAddListingOpen(true)}
-                    className="h-8 px-3.5 rounded-full text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer shadow-sm transition"
-                    style={{ background: PRISM_GRADIENT, boxShadow: PRISM_GLOW_SHADOW }}
-                  >
-                    <Plus size={13} weight="bold" />
-                    Añadir
-                  </button>
+                <button
+                  type="button"
+                  onClick={() => openAddListingModal()}
+                  className="h-8 px-3 rounded-md bg-[var(--app-accent)] hover:bg-[var(--app-accent-hover)] text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors self-start sm:self-auto"
+                >
+                  <Plus size={13} weight="bold" aria-hidden="true" />
+                  <span>Añadir alojamiento</span>
+                </button>
+              </header>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <SegmentedFilter
+                  ariaLabel="Filtrar alojamientos por ciudad"
+                  value={listingMarketFilter}
+                  onChange={setListingMarketFilter}
+                  size="sm"
+                  options={listingMarkets.map((mName) => ({
+                    value: mName,
+                    label: mName,
+                    count:
+                      mName === 'Todos'
+                        ? study.listings.length
+                        : study.listings.filter((l) => l.market === mName).length
+                  }))}
+                />
+
+                <div className="relative w-full sm:w-56">
+                  <MagnifyingGlass
+                    size={13}
+                    aria-hidden="true"
+                    className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--app-text-muted)] pointer-events-none"
+                  />
+                  <input
+                    type="search"
+                    aria-label="Buscar alojamiento"
+                    value={listingSearch}
+                    onChange={(e) => setListingSearch(e.target.value)}
+                    placeholder="Buscar por nombre o rasgo..."
+                    className="w-full h-8 pl-8 pr-7 rounded-md border border-[var(--app-border-strong)] bg-[var(--app-bg-primary)] text-xs text-[var(--app-text-primary)] placeholder:text-[var(--app-text-muted)] focus:outline-none focus:border-[var(--app-accent)]"
+                  />
+                  {listingSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setListingSearch('')}
+                      aria-label="Limpiar búsqueda"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] cursor-pointer"
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
                 </div>
               </div>
 
-              <div className={GRID_WRAP_CLASS}>
-                <table className="w-full border-collapse text-xs min-w-[740px]">
+              <DataTableRegion label="Alojamientos líderes en Cuba">
+                <table className="w-full border-collapse min-w-[740px]">
+                  <caption className="sr-only">
+                    Lista ordenable de alojamientos líderes del estudio Airbnb Cuba
+                  </caption>
                   <thead>
-                    <tr className={GRID_HEAD_ROW_CLASS}>
+                    <tr>
                       {(
                         [
-                          ['name', 'Alojamiento', 'left', <HouseLine size={13} />],
-                          ['market', 'Ciudad', 'left', <MapPin size={13} />],
-                          ['feat', 'Destaca', 'left', <Tag size={13} />],
-                          ['beds', 'Hab.', 'right', <Bed size={13} />],
-                          ['guests', 'Pers.', 'right', <Users size={13} />],
-                          ['rating', 'Nota', 'right', <Star size={13} />],
-                          ['adr', 'USD / noche', 'right', <CurrencyDollar size={13} />]
-                        ] as [keyof AirbnbTopListing, string, 'left' | 'right', React.ReactNode][]
+                          ['name', 'Alojamiento', 'left'],
+                          ['market', 'Ciudad', 'left'],
+                          ['feat', 'Destaca', 'left'],
+                          ['beds', 'Hab.', 'right'],
+                          ['guests', 'Pers.', 'right'],
+                          ['rating', 'Nota', 'right'],
+                          ['adr', 'USD / noche', 'right']
+                        ] as [keyof AirbnbTopListing, string, 'left' | 'right'][]
                       ).map(([field, label, align]) => (
                         <th
                           key={field}
                           scope="col"
                           aria-sort={
-                            listingSortField === field ? (listingSortAsc ? 'ascending' : 'descending') : undefined
+                            listingSortField === field
+                              ? listingSortAsc
+                                ? 'ascending'
+                                : 'descending'
+                              : undefined
                           }
-                          className="p-0 text-[11px] font-medium text-[var(--app-text-muted)] border-b border-[var(--app-border)] whitespace-nowrap"
+                          className="p-0 border-b border-[var(--app-border)] bg-[var(--app-bg-tertiary)]/75 whitespace-nowrap"
                         >
                           <button
                             type="button"
+                            aria-description="Ordenable"
                             onClick={() => handleSortListings(field)}
-                            className={`w-full py-2.5 px-3 inline-flex items-center gap-1 hover:text-[var(--app-text-primary)] cursor-pointer transition-colors ${
+                            className={`w-full py-2.5 px-3 text-[12px] font-medium text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] inline-flex items-center gap-1 cursor-pointer transition-colors ${
                               align === 'right' ? 'justify-end' : 'justify-start'
                             }`}
                           >
                             <span>{label}</span>
-                            <SortIcon active={listingSortField === field} asc={listingSortAsc} />
+                            <SortCaret active={listingSortField === field} asc={listingSortAsc} />
                           </button>
                         </th>
                       ))}
-                      <th scope="col" className={`${GRID_TH_CLASS} w-10`} aria-label="Acciones" />
+                      <th scope="col" className={`${TABLE_HEAD_CELL_CLASS} w-10`} aria-label="Acciones" />
                     </tr>
                   </thead>
                   <tbody>
                     {filteredListings.map((l) => (
-                      <tr key={l.id} className="group hover:bg-[var(--app-hover)] transition-colors last:[&>th]:border-b-0 last:[&>td]:border-b-0">
-                        <th scope="row" className={`${GRID_TD_CLASS} text-left font-medium text-[var(--app-text-primary)] whitespace-nowrap`}>
-                          <span className="inline-flex items-center gap-2.5">
-                            <EntityBadge label={l.name} tone={l.tone} />
-                            <span>{l.name}</span>
-                          </span>
+                      <tr
+                        key={l.id}
+                        className="group hover:bg-[var(--app-hover)] transition-colors last:[&>th]:border-b-0 last:[&>td]:border-b-0"
+                      >
+                        <th scope="row" className={`${TABLE_CELL_CLASS} text-left font-medium text-[var(--app-text-primary)]`}>
+                          {l.name}
                         </th>
-                        <td className={`${GRID_TD_CLASS} text-[var(--app-text-secondary)] whitespace-nowrap`}>{l.market}</td>
-                        <td className={`${GRID_TD_CLASS} whitespace-nowrap`}>
-                          <Pill tone={l.tone}>{l.feat}</Pill>
+                        <td className={`${TABLE_CELL_CLASS} text-[var(--app-text-secondary)] whitespace-nowrap`}>
+                          <span className="inline-flex items-center gap-1.5">
+                            <MarketThumb idOrName={l.marketId} size={15} />
+                            <span>{l.market}</span>
+                          </span>
                         </td>
-                        <td className={`${GRID_TD_CLASS} text-right tabular-nums text-[var(--app-text-primary)]`}>{l.beds}</td>
-                        <td className={`${GRID_TD_CLASS} text-right tabular-nums text-[var(--app-text-primary)]`}>{l.guests}</td>
-                        <td className={`${GRID_TD_CLASS} text-right tabular-nums text-[var(--app-text-secondary)]`}>
+                        <td className={`${TABLE_CELL_CLASS} whitespace-nowrap`}>
+                          <StatusTag tone={mapListingTone(l.tone)}>{l.feat}</StatusTag>
+                        </td>
+                        <td className={`${TABLE_CELL_CLASS} text-right tabular-nums text-[var(--app-text-primary)]`}>
+                          {l.beds}
+                        </td>
+                        <td className={`${TABLE_CELL_CLASS} text-right tabular-nums text-[var(--app-text-primary)]`}>
+                          {l.guests}
+                        </td>
+                        <td className={`${TABLE_CELL_CLASS} text-right tabular-nums text-[var(--app-text-secondary)]`}>
                           {l.rating > 0 ? l.rating.toFixed(1) : '—'}
                         </td>
-                        <td className={`${GRID_TD_CLASS} text-right tabular-nums font-semibold text-[var(--app-text-primary)]`}>${Math.round(l.adr)}</td>
-                        <td className={`${GRID_TD_CLASS} px-2 text-center`}>
+                        <td className={`${TABLE_CELL_CLASS} text-right tabular-nums font-semibold text-[var(--app-text-primary)]`}>
+                          ${Math.round(l.adr)}
+                        </td>
+                        <td className={`${TABLE_CELL_CLASS} px-2 text-center`}>
                           <button
                             type="button"
-                            onClick={() => handleDeleteListing(l.id)}
+                            onClick={() => handleDeleteListing(l)}
                             aria-label={`Eliminar ${l.name}`}
-                            className="p-1 rounded text-[var(--app-text-muted)] hover:text-rose-400 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 cursor-pointer transition-opacity"
+                            className="p-1 rounded-md text-[var(--app-text-muted)] hover:text-rose-700 dark:hover:text-rose-400 hover:bg-[var(--app-hover)] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 cursor-pointer transition-opacity"
                           >
                             <Trash size={13} />
                           </button>
                         </td>
                       </tr>
                     ))}
+                    {filteredListings.length === 0 && (
+                      <tr>
+                        <td colSpan={8} className="py-8 text-center text-xs text-[var(--app-text-muted)]">
+                          No hay alojamientos que coincidan con el filtro actual.
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
-              </div>
+              </DataTableRegion>
             </div>
           )}
 
           {/* ============================================================== */}
-          {/* VIEW: OPORTUNIDADES Y ALERTAS DE CRECIMIENTO                   */}
+          {/* VIEW 6: OPORTUNIDADES Y ALERTAS                                */}
           {/* ============================================================== */}
           {nav === 'opportunities' && (() => {
             const marketById = new Map(study.markets.map((m) => [m.id, m]))
             const growingMarkets = [...study.markets]
               .filter((m) => m.revenueYoYPositive)
-              .sort((a, b) => (parseFloat(b.revenueYoY) || 0) - (parseFloat(a.revenueYoY) || 0))
-            const topPurgeMarket = [...study.markets].sort((a, b) => b.supplyDropPct - a.supplyDropPct)[0]
+              .sort((a, b) => parseSignedPercent(b.revenueYoY) - parseSignedPercent(a.revenueYoY))
+            const topPurgeMarket = [...study.markets].sort(
+              (a, b) => b.supplyDropPct - a.supplyDropPct
+            )[0]
             const zeroLeadMarkets = study.markets.filter((m) => m.leadsActive === 0)
+            const reviewSubmarkets = study.submarkets.filter(
+              (s) => (s.status === 'observacion' || s.status === 'excluido') && s.activeLeads > 0
+            )
+            const reviewLeadTotal = reviewSubmarkets.reduce((sum, s) => sum + s.activeLeads, 0)
 
-            type OppTag = 'Crecimiento' | 'Sin leads' | 'Alta prima' | 'Revisar lead'
+            type OppTag = Exclude<OpportunityFilter, 'Todas'>
             interface OpportunityRow {
               id: string
               zone: string
               marketId: string
               marketName: string
               tag: OppTag
-              tagTone: 'success' | 'accent' | 'info' | 'warning' | 'rose'
+              tagTone: SemanticTone
               score: number
               gapText: string
               multMax: number
@@ -2218,17 +2524,17 @@ export function AirbnbMarketPage({
               const multMax = s.targetAdrMax ? s.targetAdrMax / avg : 1
 
               let tag: OppTag = 'Alta prima'
-              let tagTone: OpportunityRow['tagTone'] = 'accent'
+              let tagTone: SemanticTone = 'accent'
               let reason = s.adrGapNote || s.bookingDynamics
               let action = 'Priorizar captación con respaldo eléctrico confirmado.'
 
               if (s.status === 'excluido' || s.status === 'observacion') {
                 tag = 'Revisar lead'
-                tagTone = s.status === 'excluido' ? 'rose' : 'warning'
+                tagTone = s.status === 'excluido' ? 'danger' : 'warning'
                 reason =
                   s.status === 'excluido'
-                    ? 'Prospecto ubicado fuera de la zona correcta; requiere reubicación en CRM.'
-                    : s.adrGapNote || 'Zona en observación: exigir condición premium y autonomía antes de captar.'
+                    ? 'Prospecto fuera de la zona correcta; requiere reubicación en CRM.'
+                    : s.adrGapNote || 'Zona en observación: exigir condición premium y autonomía.'
                 action =
                   s.status === 'excluido'
                     ? 'Reubicar lead hacia Trinidad / Escambray o descartar.'
@@ -2240,20 +2546,19 @@ export function AirbnbMarketPage({
                 action =
                   s.activeLeads === 0
                     ? 'Abrir primeros 3–5 contactos en la zona.'
-                    : 'Ampliar cartera con casas con terraza/piscina y luz 24h.'
+                    : 'Ampliar cartera con casas con terraza o piscina y luz 24h.'
               } else if (s.activeLeads === 0 && multMax >= 2.2) {
                 tag = 'Sin leads'
-                tagTone = 'info'
-                reason = `0 leads activos frente a un techo de hasta ${multMax.toFixed(1)}x la media ($${avg}/n).`
+                tagTone = 'accent'
+                reason = `0 leads activos frente a un techo de ${multMax.toFixed(1)}x la media ($${avg}/n).`
                 action = 'Abrir prospección inicial (meta: 5–10 independientes).'
               } else if (multMax >= 3) {
                 tag = 'Alta prima'
                 tagTone = 'accent'
-                reason = s.adrGapNote || `Potencial de hasta ${multMax.toFixed(1)}x sobre la tarifa promedio.`
+                reason = s.adrGapNote || `Potencial de hasta ${multMax.toFixed(1)}x sobre la media.`
                 action = 'Ofrecer Vía A (Revenue Partner) si tiene energía 24h.'
               }
 
-              // Simple transparent 0-100 opportunity score
               let score = 40
               if (parent?.revenueYoYPositive) score += 20
               if (multMax >= 4) score += 20
@@ -2276,7 +2581,7 @@ export function AirbnbMarketPage({
                 tag,
                 tagTone,
                 score,
-                gapText: gap ? `${gap.gapText} (${gap.multText})` : s.targetAdrRange,
+                gapText: gap ? `${gap.multText} (${gap.gapText})` : s.targetAdrRange,
                 multMax,
                 riskLevel: s.riskLevel,
                 activeLeads: s.activeLeads,
@@ -2286,220 +2591,339 @@ export function AirbnbMarketPage({
               }
             })
 
-            const sortedRows = [...rows].sort((a, b) => b.score - a.score)
-            const filteredRows =
+            const filteredRows = (
               opportunityFilter === 'Todas'
-                ? sortedRows
-                : sortedRows.filter((r) => r.tag === opportunityFilter)
+                ? [...rows]
+                : rows.filter((r) => r.tag === opportunityFilter)
+            ).sort((a, b) => {
+              const factor = opportunitySortAsc ? 1 : -1
+              if (opportunitySortField === 'zone') {
+                return TEXT_COLLATOR.compare(a.zone, b.zone) * factor
+              }
+              return (a[opportunitySortField] - b[opportunitySortField]) * factor
+            })
 
-            const topGapRow = sortedRows.filter((r) => r.status === 'activo').sort((a, b) => b.multMax - a.multMax)[0]
+            const topGapRow = rows
+              .filter((r) => r.status === 'activo')
+              .sort((a, b) => b.multMax - a.multMax)[0]
             const untouchedActiveCount = study.submarkets.filter(
               (s) => s.status === 'activo' && s.activeLeads <= 1
             ).length
 
-            const alerts = [
+            const alerts: Array<{
+              id: string
+              tone: SemanticTone
+              badge: string
+              title: string
+              body: string
+              cta: string
+              target: NavTarget
+            }> = [
               ...growingMarkets.map((m) => ({
                 id: `grow-${m.id}`,
-                marketId: m.id,
                 tone: 'success' as const,
                 badge: `Crecimiento ${m.revenueYoY}`,
-                title: `${m.name}: demanda en alza con menos competencia`,
-                body: `Única plaza en expansión (${m.revenueYoY} YoY) tras salida de -${m.supplyDropPct}% de oferta. Quedan ${m.activeListings} anuncios activos y ${m.leadsActive} ${m.leadsActive === 1 ? 'lead' : 'leads'} en cartera.`,
-                cta: 'Ver mercado'
+                title: `${m.name}: ingresos en alza con menor competencia`,
+                body: `Crece ${m.revenueYoY} YoY tras una purga de -${m.supplyDropPct}% de oferta. Quedan ${m.activeListings} anuncios activos y ${m.leadsActive} ${
+                  m.leadsActive === 1 ? 'lead' : 'leads'
+                } en cartera.`,
+                cta: 'Abrir mercado',
+                target: `market:${m.id}` as NavTarget
               })),
               ...zeroLeadMarkets.slice(0, 1).map((m) => ({
                 id: `zero-${m.id}`,
-                marketId: m.id,
-                tone: 'info' as const,
-                badge: 'Hueco comercial',
-                title: `${m.name}: #${m.rank} en ingresos y 0 leads activos`,
-                body: `Promedia $${m.annualRevenue.toLocaleString()}/año y solo cayó -${m.supplyDropPct}% en oferta (el más estable del Top 5). Alta oportunidad en casas frente al mar y paneles solares.`,
-                cta: 'Abrir ficha'
+                tone: 'accent' as const,
+                badge: 'Sin prospección',
+                title: `${m.name}: #${m.rank} en ingresos con 0 leads activos`,
+                body: `Promedia $${m.annualRevenue.toLocaleString('en-US')}/año y fue el mercado más estable (-${m.supplyDropPct}% purga). Hueco abierto en casas frente al mar y con paneles solares.`,
+                cta: 'Abrir ficha',
+                target: `market:${m.id}` as NavTarget
               })),
-              {
-                id: 'cleanup-leads',
-                marketId: 'habana',
-                tone: 'warning' as const,
-                badge: 'Revisar pipeline',
-                title: '2 prospectos sueltos requieren clasificación',
-                body: 'Centro Habana tiene 1 lead en observación (riesgo alto) y Topes de Collantes tiene 1 lead guardado por error en la carpeta de Viñales (corresponde a Trinidad/Escambray).',
-                cta: 'Ver submercados',
-                target: 'submarkets' as NavTarget
-              }
+              ...(reviewSubmarkets.length > 0
+                ? [
+                    {
+                      id: 'cleanup-leads',
+                      tone: 'warning' as const,
+                      badge: 'Revisar CRM',
+                      title: `${reviewLeadTotal} ${
+                        reviewLeadTotal === 1 ? 'lead requiere' : 'leads requieren'
+                      } revisión de zona`,
+                      body: reviewSubmarkets
+                        .map(
+                          (s) =>
+                            `${s.name} (${s.activeLeads} ${s.activeLeads === 1 ? 'lead' : 'leads'}, ${
+                              s.status === 'excluido' ? 'excluido' : 'observación'
+                            })`
+                        )
+                        .join(' · '),
+                      cta: 'Ver submercados',
+                      target: 'submarkets' as NavTarget
+                    }
+                  ]
+                : [])
             ]
 
             return (
               <div className="space-y-6">
-                <div className="flex items-start justify-between flex-wrap gap-3 pb-3 border-b border-[var(--app-border)]">
-                  <div>
-                    <h1 className="text-base font-semibold">Oportunidades y alertas de crecimiento</h1>
-                    <p className="text-xs text-[var(--app-text-muted)]">
-                      Señales calculadas automáticamente a partir de ingresos YoY, purga de oferta, brecha de tarifas y leads activos
-                    </p>
-                  </div>
-                </div>
+                <header className="space-y-1 pb-4 border-b border-[var(--app-border)]">
+                  <h1 className="text-xl sm:text-[22px] font-semibold tracking-tight text-[var(--app-text-primary)]">
+                    Oportunidades y señales de mercado
+                  </h1>
+                  <p className="text-[12.5px] text-[var(--app-text-secondary)]">
+                    Priorización calculada con ingresos YoY, purga de oferta, brecha de tarifas y cobertura de leads
+                  </p>
+                </header>
 
-                {/* Prism Glass KPI Strip */}
+                {/* KPI Strip */}
                 <div
-                  className={`${CLEAN_CARD_CLASS} p-4 sm:p-5 grid grid-cols-2 sm:grid-cols-4 gap-y-4 sm:gap-y-0 sm:divide-x sm:divide-[var(--app-border)]`}
-                  style={PRISM_CARD_STYLE}
+                  className={`${PANEL_CLASS} grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--app-border)]`}
                 >
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-4 top-0 h-px opacity-80"
-                    style={PRISM_RIM_STYLE}
-                  />
-                  <div className="sm:pr-5">
-                    <div className="text-[11px] text-[var(--app-text-muted)]">Alertas de crecimiento</div>
-                    <div className="text-2xl font-semibold tabular-nums text-emerald-400 mt-0.5">
+                  <div className="p-4">
+                    <div className="text-xs text-[var(--app-text-secondary)]">Mercados en alza</div>
+                    <div className="text-2xl font-semibold tabular-nums text-emerald-700 dark:text-emerald-400 mt-1">
                       {growingMarkets.length}
                     </div>
-                    <div className="text-[11px] text-[var(--app-text-secondary)] mt-0.5 truncate">
-                      {growingMarkets.map((m) => `${m.name} ${m.revenueYoY}`).join(' · ') || 'Sin subidas'}
+                    <div className="text-xs text-[var(--app-text-secondary)] mt-1 truncate">
+                      {growingMarkets.map((m) => `${m.name} ${m.revenueYoY}`).join(' · ') || 'Ninguno'}
                     </div>
                   </div>
-                  <div className="sm:px-5">
-                    <div className="text-[11px] text-[var(--app-text-muted)]">Zonas sub-atendidas</div>
-                    <div className="text-2xl font-semibold tabular-nums mt-0.5">
+                  <div className="p-4">
+                    <div className="text-xs text-[var(--app-text-secondary)]">Zonas sub-atendidas</div>
+                    <div className="text-2xl font-semibold tabular-nums text-[var(--app-text-primary)] mt-1">
                       {untouchedActiveCount}
                     </div>
-                    <div className="text-[11px] text-[var(--app-text-secondary)] mt-0.5">
-                      Zonas activas con 0–1 lead
+                    <div className="text-xs text-[var(--app-text-secondary)] mt-1">
+                      Submercados activos con 0–1 lead
                     </div>
                   </div>
-                  <div className="sm:px-5">
-                    <div className="text-[11px] text-[var(--app-text-muted)]">Mayor purga de oferta</div>
-                    <div className="text-2xl font-semibold tabular-nums text-amber-400 mt-0.5">
+                  <div className="p-4">
+                    <div className="text-xs text-[var(--app-text-secondary)]">Mayor purga de oferta</div>
+                    <div className="text-2xl font-semibold tabular-nums text-amber-700 dark:text-amber-400 mt-1">
                       -{topPurgeMarket?.supplyDropPct ?? 0}%
                     </div>
-                    <div className="text-[11px] text-[var(--app-text-secondary)] mt-0.5 truncate">
-                      {topPurgeMarket?.name} · menos rivales
+                    <div className="text-xs text-[var(--app-text-secondary)] mt-1 truncate">
+                      {topPurgeMarket?.name} · menos competencia
                     </div>
                   </div>
-                  <div className="sm:pl-5">
-                    <div className="text-[11px] text-[var(--app-text-muted)]">Mayor brecha ADR</div>
-                    <div className="text-2xl font-semibold tabular-nums text-[var(--app-accent)] mt-0.5">
+                  <div className="p-4">
+                    <div className="text-xs text-[var(--app-text-secondary)]">Mayor brecha ADR</div>
+                    <div className="text-2xl font-semibold tabular-nums text-[var(--app-accent)] mt-1">
                       {topGapRow ? `${topGapRow.multMax.toFixed(1)}x` : '—'}
                     </div>
-                    <div className="text-[11px] text-[var(--app-text-secondary)] mt-0.5 truncate">
+                    <div className="text-xs text-[var(--app-text-secondary)] mt-1 truncate">
                       {topGapRow ? topGapRow.zone : '—'}
                     </div>
                   </div>
                 </div>
 
-                {/* Alert Cards */}
-                <section className="space-y-3">
-                  <h2 className="text-sm font-semibold text-[var(--app-text-primary)]">
-                    Alertas prioritarias
-                  </h2>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {alerts.map((al) => {
-                      const targetNav = ('target' in al && al.target ? al.target : `market:${al.marketId}`) as NavTarget
-                      return (
-                        <Card key={al.id} interactive>
-                          <CardHeader
-                            icon={
-                              al.tone === 'success' ? (
-                                <TrendUp size={16} className="text-emerald-400" />
-                              ) : al.tone === 'warning' ? (
-                                <Warning size={16} className="text-amber-400" />
-                              ) : (
-                                <Target size={16} className="text-[var(--app-accent)]" />
-                              )
-                            }
-                            title={
-                              <button type="button" onClick={() => setNav(targetNav)}>
-                                {al.title}
-                              </button>
-                            }
-                            description={al.body}
-                          />
-                          <CardFooter className="mt-auto">
-                            <Pill tone={al.tone}>{al.badge}</Pill>
-                            <span className="ml-auto inline-flex items-center gap-1 text-[11px] font-medium text-[var(--app-text-secondary)]">
-                              <span>{al.cta}</span>
-                              <ArrowRight size={12} />
-                            </span>
-                          </CardFooter>
-                        </Card>
-                      )
-                    })}
-                  </div>
-                </section>
-
-                {/* Prioritized Zones Matrix */}
-                <section className="space-y-3">
-                  <div className="flex items-center justify-between flex-wrap gap-2">
-                    <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--app-text-muted)]">
-                      Zonas sugeridas por índice de oportunidad ({filteredRows.length})
+                {/* Priority Alerts (clean hairline list, not bloated cards) */}
+                {alerts.length > 0 && (
+                  <section className="space-y-2.5">
+                    <h2 className="text-sm font-semibold text-[var(--app-text-primary)]">
+                      Alertas prioritarias
                     </h2>
-                    <div
-                      className="inline-flex flex-wrap items-center p-1 rounded-full bg-[var(--app-bg-overlay)]/85 backdrop-blur-md border border-[var(--app-border-strong)] gap-0.5"
-                      style={PRISM_PILL_CONTAINER_STYLE}
-                    >
-                      {(['Todas', 'Crecimiento', 'Sin leads', 'Alta prima', 'Revisar lead'] as const).map((opt) => (
-                        <button
-                          key={opt}
-                          type="button"
-                          onClick={() => setOpportunityFilter(opt)}
-                          className={`h-7 px-3 rounded-full text-xs cursor-pointer transition-all ${
-                            opportunityFilter === opt
-                              ? 'text-white font-medium shadow-sm'
-                              : 'text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)]'
-                          }`}
-                          style={
-                            opportunityFilter === opt
-                              ? { background: PRISM_GRADIENT, boxShadow: PRISM_GLOW_SHADOW }
-                              : undefined
-                          }
+                    <div className={`${PANEL_CLASS} divide-y divide-[var(--app-border)]`}>
+                      {alerts.map((al) => (
+                        <div
+                          key={al.id}
+                          className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                         >
-                          {opt}
-                        </button>
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <StatusTag tone={al.tone}>{al.badge}</StatusTag>
+                              <h3 className="text-[13.5px] font-semibold text-[var(--app-text-primary)]">
+                                {al.title}
+                              </h3>
+                            </div>
+                            <p className="text-xs leading-relaxed text-[var(--app-text-secondary)] max-w-[75ch]">
+                              {al.body}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setNav(al.target)}
+                            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-[var(--app-border-strong)] bg-[var(--app-bg-primary)] hover:bg-[var(--app-hover)] text-xs font-medium text-[var(--app-text-primary)] shrink-0 self-start sm:self-center cursor-pointer transition-colors"
+                          >
+                            <span>{al.cta}</span>
+                            <ArrowRight size={12} aria-hidden="true" />
+                          </button>
+                        </div>
                       ))}
                     </div>
+                  </section>
+                )}
+
+                {/* Sortable Opportunity Matrix Table */}
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <h2 className="text-sm font-semibold text-[var(--app-text-primary)]">
+                      Matriz de zonas por oportunidad ({filteredRows.length})
+                    </h2>
+                    <SegmentedFilter
+                      ariaLabel="Filtrar oportunidades por señal"
+                      value={opportunityFilter}
+                      onChange={setOpportunityFilter}
+                      size="sm"
+                      options={(
+                        ['Todas', 'Crecimiento', 'Sin leads', 'Alta prima', 'Revisar lead'] as OpportunityFilter[]
+                      ).map((opt) => ({ value: opt, label: opt }))}
+                    />
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {filteredRows.map((r) => (
-                      <Card key={r.id} interactive>
-                        <CardHeader
-                          icon={<Sparkle size={16} weight="duotone" />}
-                          title={
-                            <button type="button" onClick={() => setNav(`market:${r.marketId}`)}>
-                              {r.zone}{' '}
-                              <span className="font-normal text-[var(--app-text-muted)]">· {r.marketName}</span>
+                  <DataTableRegion label="Matriz de zonas por índice de oportunidad">
+                    <table className="w-full border-collapse min-w-[780px]">
+                      <caption className="sr-only">
+                        Submercados ordenados por índice de oportunidad comercial
+                      </caption>
+                      <thead>
+                        <tr>
+                          <th
+                            scope="col"
+                            aria-sort={
+                              opportunitySortField === 'zone'
+                                ? opportunitySortAsc
+                                  ? 'ascending'
+                                  : 'descending'
+                                : undefined
+                            }
+                            className="p-0 border-b border-[var(--app-border)] bg-[var(--app-bg-tertiary)]/75 whitespace-nowrap"
+                          >
+                            <button
+                              type="button"
+                              aria-description="Ordenable"
+                              onClick={() => handleSortOpportunities('zone')}
+                              className="w-full py-2.5 px-3 text-[12px] font-medium text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <span>Zona</span>
+                              <SortCaret active={opportunitySortField === 'zone'} asc={opportunitySortAsc} />
                             </button>
-                          }
-                          description={r.reason}
-                          action={
-                            <span className="text-[13px] font-semibold tabular-nums text-[var(--app-text-primary)] whitespace-nowrap">
-                              {r.score}
-                              <span className="font-normal text-[var(--app-text-muted)]">/100</span>
-                            </span>
-                          }
-                        />
-                        <CardContent className="pl-7 flex items-start gap-1.5 text-[12.5px] text-[var(--app-text-secondary)]">
-                          <ArrowUpRight size={14} className="text-[var(--app-accent)] shrink-0 mt-0.5" />
-                          <span>
-                            <strong className="font-medium text-[var(--app-text-primary)]">Acción: </strong>
-                            {r.action}
-                          </span>
-                        </CardContent>
-                        <CardFooter className="mt-auto">
-                          <Pill tone={r.tagTone}>{r.tag}</Pill>
-                          <Pill tone={riskTone(r.riskLevel)}>{riskLabel(r.riskLevel)}</Pill>
-                          <span className="tabular-nums text-emerald-400 font-medium">{r.gapText}</span>
-                          <span className="ml-auto inline-flex items-center gap-1 tabular-nums">
-                            <Users size={13} />
-                            <strong className="font-medium text-[var(--app-text-primary)]">{r.activeLeads}</strong>
-                            <span>{r.activeLeads === 1 ? 'lead' : 'leads'}</span>
-                          </span>
-                        </CardFooter>
-                      </Card>
-                    ))}
-                  </div>
-                  <p className="text-xs text-[var(--app-text-secondary)]">
-                    El índice de oportunidad (10–98) pondera crecimiento YoY del mercado, multiplicador de tarifa sobre la media, purga de oferta (&gt;50%), baja saturación de leads propios y riesgo operativo de la zona.
+                          </th>
+                          <th scope="col" className={TABLE_HEAD_CELL_CLASS}>Señal</th>
+                          <th
+                            scope="col"
+                            aria-sort={
+                              opportunitySortField === 'score'
+                                ? opportunitySortAsc
+                                  ? 'ascending'
+                                  : 'descending'
+                                : undefined
+                            }
+                            className="p-0 border-b border-[var(--app-border)] bg-[var(--app-bg-tertiary)]/75 whitespace-nowrap"
+                          >
+                            <button
+                              type="button"
+                              aria-description="Ordenable"
+                              onClick={() => handleSortOpportunities('score')}
+                              className="w-full py-2.5 px-3 text-[12px] font-medium text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] inline-flex items-center justify-end gap-1 cursor-pointer"
+                            >
+                              <span>Índice</span>
+                              <SortCaret active={opportunitySortField === 'score'} asc={opportunitySortAsc} />
+                            </button>
+                          </th>
+                          <th
+                            scope="col"
+                            aria-sort={
+                              opportunitySortField === 'multMax'
+                                ? opportunitySortAsc
+                                  ? 'ascending'
+                                  : 'descending'
+                                : undefined
+                            }
+                            className="p-0 border-b border-[var(--app-border)] bg-[var(--app-bg-tertiary)]/75 whitespace-nowrap"
+                          >
+                            <button
+                              type="button"
+                              aria-description="Ordenable"
+                              onClick={() => handleSortOpportunities('multMax')}
+                              className="w-full py-2.5 px-3 text-[12px] font-medium text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <span>Brecha ADR</span>
+                              <SortCaret active={opportunitySortField === 'multMax'} asc={opportunitySortAsc} />
+                            </button>
+                          </th>
+                          <th scope="col" className={TABLE_HEAD_CELL_CLASS}>Riesgo</th>
+                          <th
+                            scope="col"
+                            aria-sort={
+                              opportunitySortField === 'activeLeads'
+                                ? opportunitySortAsc
+                                  ? 'ascending'
+                                  : 'descending'
+                                : undefined
+                            }
+                            className="p-0 border-b border-[var(--app-border)] bg-[var(--app-bg-tertiary)]/75 whitespace-nowrap"
+                          >
+                            <button
+                              type="button"
+                              aria-description="Ordenable"
+                              onClick={() => handleSortOpportunities('activeLeads')}
+                              className="w-full py-2.5 px-3 text-[12px] font-medium text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] inline-flex items-center justify-end gap-1 cursor-pointer"
+                            >
+                              <span>Leads</span>
+                              <SortCaret active={opportunitySortField === 'activeLeads'} asc={opportunitySortAsc} />
+                            </button>
+                          </th>
+                          <th scope="col" className={TABLE_HEAD_CELL_CLASS}>Acción sugerida</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredRows.map((r) => (
+                          <tr
+                            key={r.id}
+                            className="hover:bg-[var(--app-hover)] transition-colors last:[&>th]:border-b-0 last:[&>td]:border-b-0"
+                          >
+                            <th scope="row" className={`${TABLE_CELL_CLASS} text-left whitespace-nowrap`}>
+                              <button
+                                type="button"
+                                onClick={() => setNav(`market:${r.marketId}`)}
+                                className="text-left group cursor-pointer"
+                              >
+                                <div className="font-medium text-[var(--app-text-primary)] group-hover:text-[var(--app-accent)] transition-colors">
+                                  {r.zone}
+                                </div>
+                                <div className="text-[11.5px] font-normal text-[var(--app-text-muted)]">
+                                  {r.marketName}
+                                </div>
+                              </button>
+                            </th>
+                            <td className={`${TABLE_CELL_CLASS} whitespace-nowrap`}>
+                              <StatusTag tone={r.tagTone}>{r.tag}</StatusTag>
+                            </td>
+                            <td className={`${TABLE_CELL_CLASS} text-right tabular-nums whitespace-nowrap`}>
+                              <div className="inline-flex items-center gap-2 justify-end">
+                                <div className="w-12 h-1.5 rounded-full bg-[var(--app-bg-tertiary)] overflow-hidden">
+                                  <div
+                                    className="h-full rounded-full bg-[var(--app-accent)]"
+                                    style={{ width: `${r.score}%` }}
+                                  />
+                                </div>
+                                <span className="font-semibold text-[var(--app-text-primary)] w-6 text-right">
+                                  {r.score}
+                                </span>
+                              </div>
+                            </td>
+                            <td className={`${TABLE_CELL_CLASS} tabular-nums text-emerald-700 dark:text-emerald-400 font-medium whitespace-nowrap`}>
+                              {r.gapText}
+                            </td>
+                            <td className={`${TABLE_CELL_CLASS} whitespace-nowrap`}>
+                              <span className={`text-xs font-medium ${semanticToneTextClass(riskTone(r.riskLevel))}`}>
+                                {riskLabel(r.riskLevel)}
+                              </span>
+                            </td>
+                            <td className={`${TABLE_CELL_CLASS} text-right tabular-nums font-medium text-[var(--app-text-primary)]`}>
+                              {r.activeLeads}
+                            </td>
+                            <td className={`${TABLE_CELL_CLASS} text-xs text-[var(--app-text-secondary)] max-w-[260px]`}>
+                              {r.action}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </DataTableRegion>
+
+                  <p className="text-xs text-[var(--app-text-muted)]">
+                    El índice (10–98) pondera crecimiento YoY del mercado, multiplicador de tarifa sobre la media, purga de oferta (&gt;50%), cobertura actual de leads y riesgo operativo.
                   </p>
                 </section>
               </div>
@@ -2507,147 +2931,207 @@ export function AirbnbMarketPage({
           })()}
 
           {/* ============================================================== */}
-          {/* VIEW 6: PLAN Y LEADS                                           */}
+          {/* VIEW 7: PLAN Y LEADS                                           */}
           {/* ============================================================== */}
           {nav === 'plan' && (
-            <div className="space-y-8">
+            <div className="space-y-7">
+              <header className="space-y-1 pb-4 border-b border-[var(--app-border)]">
+                <h1 className="text-xl sm:text-[22px] font-semibold tracking-tight text-[var(--app-text-primary)]">
+                  Plan comercial y cartera de leads
+                </h1>
+                <p className="text-[12.5px] text-[var(--app-text-secondary)] tabular-nums">
+                  {totalLeads} leads activos en A7RBNB · Seguimiento táctico 30 / 60 / 90 días
+                </p>
+              </header>
+
+              {/* Pipeline */}
               <section className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--app-text-muted)]">
-                    Pipeline A7RBNB ({totalLeads} activos)
+                <div className="flex items-baseline justify-between gap-2">
+                  <h2 className="text-sm font-semibold text-[var(--app-text-primary)]">
+                    Pipeline por mercado
                   </h2>
-                  <span className="text-[11px] text-[var(--app-text-muted)] tabular-nums">
-                    Distribución por ciudad
+                  <span className="text-xs text-[var(--app-text-muted)] tabular-nums">
+                    {totalLeads} activos totales
                   </span>
                 </div>
-                <div className="h-2 w-full rounded-full overflow-hidden flex bg-[var(--app-bg-tertiary)] gap-px">
+
+                <div
+                  className="h-2 w-full rounded-[4px] overflow-hidden flex bg-[var(--app-bg-tertiary)] gap-px"
+                  aria-hidden="true"
+                >
                   {marketsByRank
                     .filter((m) => m.leadsActive > 0)
-                    .map((m) => (
+                    .map((m, idx) => (
                       <div
                         key={m.id}
                         title={`${m.name}: ${m.leadsActive} leads`}
                         style={{
                           width: `${(m.leadsActive / (totalLeads || 1)) * 100}%`,
-                          background: priorityColor(m.priorityTone)
+                          background: shareBarColor(idx)
                         }}
                       />
                     ))}
                 </div>
-                <div className={GRID_WRAP_CLASS}>
-                  <table className="w-full border-collapse text-xs min-w-[560px]">
+
+                <DataTableRegion label="Pipeline de leads por mercado">
+                  <table className="w-full border-collapse min-w-[560px]">
+                    <caption className="sr-only">
+                      Leads activos, descartados y resumen por mercado
+                    </caption>
                     <thead>
-                      <tr className={GRID_HEAD_ROW_CLASS}>
-                        <th scope="col" className={GRID_TH_CLASS}>
-                          <ThLabel icon={<Buildings size={13} />}>Mercado</ThLabel>
-                        </th>
-                        <th scope="col" className={`${GRID_TH_CLASS} text-right`}>
-                          <ThLabel icon={<Briefcase size={13} />} align="right">Activos</ThLabel>
-                        </th>
-                        <th scope="col" className={`${GRID_TH_CLASS} text-right`}>
-                          <ThLabel icon={<Tag size={13} />} align="right">Cartera</ThLabel>
-                        </th>
-                        <th scope="col" className={GRID_TH_CLASS}>
-                          <ThLabel icon={<ChartBar size={13} />}>Detalle</ThLabel>
-                        </th>
+                      <tr>
+                        <th scope="col" className={TABLE_HEAD_CELL_CLASS}>Mercado</th>
+                        <th scope="col" className={`${TABLE_HEAD_CELL_CLASS} text-right`}>Activos</th>
+                        <th scope="col" className={`${TABLE_HEAD_CELL_CLASS} text-right`}>Descartados</th>
+                        <th scope="col" className={TABLE_HEAD_CELL_CLASS}>Detalle</th>
                       </tr>
                     </thead>
                     <tbody>
                       {marketsByRank.map((m) => (
-                        <tr key={m.id} className="hover:bg-[var(--app-hover)] transition-colors last:[&>th]:border-b-0 last:[&>td]:border-b-0">
-                          <th scope="row" className={`${GRID_TD_CLASS} text-left font-medium text-[var(--app-text-primary)] whitespace-nowrap`}>
-                            <span className="inline-flex items-center gap-2.5">
-                              <EntityBadge label={m.name} tone={m.priorityTone} />
+                        <tr
+                          key={m.id}
+                          className="hover:bg-[var(--app-hover)] transition-colors last:[&>th]:border-b-0 last:[&>td]:border-b-0"
+                        >
+                          <th scope="row" className={`${TABLE_CELL_CLASS} text-left whitespace-nowrap`}>
+                            <button
+                              type="button"
+                              onClick={() => setNav(`market:${m.id}`)}
+                              className="inline-flex items-center gap-2 font-medium text-[var(--app-text-primary)] hover:text-[var(--app-accent)] cursor-pointer transition-colors"
+                            >
+                              <MarketThumb idOrName={m.id} size={18} />
                               <span>{m.name}</span>
-                            </span>
+                            </button>
                           </th>
-                          <td className={`${GRID_TD_CLASS} text-right whitespace-nowrap`}>
-                            <Pill tone="accent">{m.leadsActive}</Pill>
+                          <td className={`${TABLE_CELL_CLASS} text-right tabular-nums font-semibold text-[var(--app-text-primary)]`}>
+                            {m.leadsActive}
                           </td>
-                          <td className={`${GRID_TD_CLASS} text-right tabular-nums text-[var(--app-text-secondary)]`}>{m.leadsDiscarded}</td>
-                          <td className={`${GRID_TD_CLASS} text-[var(--app-text-secondary)]`}>{m.leadsSummary}</td>
+                          <td className={`${TABLE_CELL_CLASS} text-right tabular-nums text-[var(--app-text-secondary)]`}>
+                            {m.leadsDiscarded}
+                          </td>
+                          <td className={`${TABLE_CELL_CLASS} text-xs text-[var(--app-text-secondary)]`}>
+                            {m.leadsSummary}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </DataTableRegion>
               </section>
 
+              {/* 30/60/90 Action Plan */}
               <section className="space-y-3">
                 <h2 className="text-sm font-semibold text-[var(--app-text-primary)]">
                   Plan 30 / 60 / 90 días
                 </h2>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div
+                  className={`${PANEL_CLASS} grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[var(--app-border)]`}
+                >
                   {study.actionPlan.map((phase) => {
                     const status = phase.status || 'pending'
                     return (
-                      <Card key={phase.id}>
-                        <CardHeader
-                          icon={<Target size={16} />}
-                          title={phase.title}
-                          description={phase.description}
-                          action={
-                            <span className="text-[11px] font-semibold text-[var(--app-accent)] whitespace-nowrap">
+                      <div key={phase.id} className="p-4 flex flex-col justify-between gap-4">
+                        <div className="space-y-1.5">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <h3 className="text-sm font-semibold text-[var(--app-text-primary)]">
+                              {phase.title}
+                            </h3>
+                            <span className="text-xs font-medium text-[var(--app-accent)] whitespace-nowrap">
                               {phase.horizon}
                             </span>
-                          }
-                        />
-                        <CardFooter className="mt-auto">
+                          </div>
+                          <p className="text-xs leading-relaxed text-[var(--app-text-secondary)]">
+                            {phase.description}
+                          </p>
+                        </div>
+
+                        <div className="pt-2 border-t border-[var(--app-border)] flex items-center justify-between">
+                          <span className="text-[11px] text-[var(--app-text-muted)]">Estado</span>
                           <button
                             type="button"
                             onClick={() => handleCyclePlanStatus(phase.id)}
-                            className="ml-auto inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[var(--app-border-strong)] bg-[var(--app-bg-primary)]/60 hover:bg-[var(--app-hover)] text-xs cursor-pointer transition"
+                            className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border border-[var(--app-border-strong)] bg-[var(--app-bg-primary)] hover:bg-[var(--app-hover)] text-xs font-medium text-[var(--app-text-primary)] cursor-pointer transition-colors"
                           >
-                            {status === 'done' ? <CheckCircle size={13} className="text-emerald-400" weight="fill" /> : status === 'in_progress' ? <Clock size={13} className="text-amber-400" weight="fill" /> : <Circle size={13} className="text-[var(--app-text-secondary)]" />}
-                            {status === 'done' ? 'Hecho' : status === 'in_progress' ? 'En curso' : 'Pendiente'}
+                            {status === 'done' ? (
+                              <CheckCircle size={13} className="text-emerald-700 dark:text-emerald-400" weight="fill" />
+                            ) : status === 'in_progress' ? (
+                              <Clock size={13} className="text-amber-700 dark:text-amber-400" weight="fill" />
+                            ) : (
+                              <Circle size={13} className="text-[var(--app-text-muted)]" />
+                            )}
+                            <span>
+                              {status === 'done'
+                                ? 'Hecho'
+                                : status === 'in_progress'
+                                ? 'En curso'
+                                : 'Pendiente'}
+                            </span>
                           </button>
-                        </CardFooter>
-                      </Card>
+                        </div>
+                      </div>
                     )
                   })}
                 </div>
               </section>
 
-              <details className="group">
-                <summary className="text-sm font-medium text-[var(--app-text-primary)] hover:text-[var(--app-accent)] cursor-pointer select-none list-none flex items-center justify-between py-2">
+              {/* Operational Risks Disclosure */}
+              <details className={`${PANEL_CLASS} group`}>
+                <summary className="px-4 py-3 text-[13px] font-medium text-[var(--app-text-primary)] hover:text-[var(--app-accent)] cursor-pointer select-none list-none flex items-center justify-between">
                   <span className="inline-flex items-center gap-2">
-                    <Warning size={15} className="text-amber-400" weight="duotone" />
-                    Riesgos operativos ({study.operationalRisks.length})
+                    <Warning size={14} className="text-amber-700 dark:text-amber-400" aria-hidden="true" />
+                    <span>Riesgos operativos transversales ({study.operationalRisks.length})</span>
                   </span>
-                  <CaretDown size={14} className="transition-transform group-open:rotate-180 text-[var(--app-text-secondary)]" />
+                  <CaretDown
+                    size={14}
+                    className="transition-transform group-open:rotate-180 text-[var(--app-text-secondary)]"
+                  />
                 </summary>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-3">
-                  {study.operationalRisks.map((r) => (
-                    <Card key={r.id}>
-                      <CardHeader
-                        icon={<Warning size={15} className="text-amber-400" />}
-                        title={r.title}
-                        description={r.description}
-                      />
-                    </Card>
+                <div className="grid grid-cols-1 md:grid-cols-2 border-t border-[var(--app-border)] divide-y md:divide-y-0 md:divide-x divide-[var(--app-border)]">
+                  {study.operationalRisks.map((r, idx) => (
+                    <div
+                      key={r.id}
+                      className={`p-4 space-y-1 ${idx >= 2 ? 'md:border-t md:border-[var(--app-border)]' : ''}`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-[13px] font-semibold text-[var(--app-text-primary)]">
+                          {r.title}
+                        </h3>
+                        <StatusTag tone={r.severity === 'high' ? 'danger' : 'warning'}>
+                          {r.severity === 'high' ? 'Alto' : 'Medio'}
+                        </StatusTag>
+                      </div>
+                      <p className="text-xs leading-relaxed text-[var(--app-text-secondary)]">
+                        {r.description}
+                      </p>
+                    </div>
                   ))}
                 </div>
               </details>
 
+              {/* Updates / Notes */}
               {study.customNotes.length > 0 && (
-                <section className="space-y-2 text-xs">
-                  <div className="inline-flex items-center gap-1.5 font-semibold text-[var(--app-text-muted)] uppercase text-[10px] tracking-wider">
-                    <Robot size={13} className="text-[var(--app-accent)]" />
-                    Actualizaciones del Bot
+                <section className="space-y-2.5">
+                  <h2 className="text-sm font-semibold text-[var(--app-text-primary)]">
+                    Notas y actualizaciones
+                  </h2>
+                  <div className={`${PANEL_CLASS} divide-y divide-[var(--app-border)]`}>
+                    {study.customNotes.map((n) => (
+                      <div key={n.id} className="p-4 space-y-1">
+                        <div className="text-[13px] font-semibold text-[var(--app-text-primary)]">
+                          {n.title}
+                        </div>
+                        <p className="text-xs leading-relaxed text-[var(--app-text-secondary)] whitespace-pre-wrap">
+                          {n.content}
+                        </p>
+                      </div>
+                    ))}
                   </div>
-                  {study.customNotes.map((n) => (
-                    <div key={n.id} className="py-2 border-b border-[var(--app-border)]">
-                      <div className="font-semibold">{n.title}</div>
-                      <p className="text-[var(--app-text-secondary)] whitespace-pre-wrap mt-0.5">{n.content}</p>
-                    </div>
-                  ))}
                 </section>
               )}
             </div>
           )}
 
           {/* ============================================================== */}
-          {/* VIEW: ONEI · TAMI TUR (DATOS OFICIALES DE TURISMO CUBA)        */}
+          {/* VIEW 8: ONEI · TAMI TUR                                        */}
           {/* ============================================================== */}
           {nav === 'onei' && (
             <OneiTourismSection
@@ -2659,83 +3143,180 @@ export function AirbnbMarketPage({
         </div>
       </main>
 
-      {/* Add Listing Modal */}
+      {/* Accessible Add Listing Modal */}
       {isAddListingOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
-          aria-labelledby="add-listing-title"
+          aria-labelledby={`${formId}-title`}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsAddListingOpen(false)
+          }}
         >
-          <div
-            className="sn-card relative w-full max-w-md rounded-2xl border border-[var(--app-border-strong)] bg-[var(--app-bg-overlay)]/95 backdrop-blur-xl shadow-2xl overflow-hidden"
-            style={PRISM_CARD_STYLE}
-          >
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-4 top-0 h-px opacity-80"
-              style={PRISM_RIM_STYLE}
-            />
+          <div className="w-full max-w-md rounded-xl border border-[var(--app-border-strong)] bg-[var(--app-bg-overlay)] shadow-[var(--app-shadow-popover)] overflow-hidden">
             <div className="px-4 py-3 border-b border-[var(--app-border)] flex items-center justify-between">
-              <h3 id="add-listing-title" className="text-sm font-semibold">Añadir alojamiento</h3>
+              <h2 id={`${formId}-title`} className="text-sm font-semibold text-[var(--app-text-primary)]">
+                Añadir alojamiento de referencia
+              </h2>
               <button
                 type="button"
                 onClick={() => setIsAddListingOpen(false)}
-                aria-label="Cerrar"
-                className="p-1 rounded-full text-[var(--app-text-muted)] hover:bg-[var(--app-hover)] cursor-pointer"
+                aria-label="Cerrar modal"
+                className="h-7 w-7 rounded-md text-[var(--app-text-muted)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)] inline-flex items-center justify-center cursor-pointer transition-colors"
               >
                 <X size={15} />
               </button>
             </div>
-            <form onSubmit={handleAddListingSubmit} className="p-4 space-y-3 text-xs">
-              <input
-                type="text"
-                required
-                value={newListing.name}
-                onChange={(e) => setNewListing((p) => ({ ...p, name: e.target.value }))}
-                placeholder="Nombre del alojamiento"
-                className="w-full h-8 px-3 rounded-xl border border-[var(--app-border-strong)] bg-[var(--app-bg-primary)]/80 outline-none focus:border-[var(--app-accent)]"
-              />
-              <div className="grid grid-cols-2 gap-2.5">
-                <select
-                  value={newListing.marketId}
-                  onChange={(e) => setNewListing((p) => ({ ...p, marketId: e.target.value }))}
-                  className="h-8 px-2.5 rounded-xl border border-[var(--app-border-strong)] bg-[var(--app-bg-primary)]/80 outline-none focus:border-[var(--app-accent)]"
+
+            <form onSubmit={handleAddListingSubmit} className="p-4 space-y-3.5 text-xs">
+              <div className="space-y-1">
+                <label
+                  htmlFor={`${formId}-name`}
+                  className="block font-medium text-[var(--app-text-secondary)]"
                 >
-                  {marketsByRank.map((m) => (
-                    <option key={m.id} value={m.id}>{m.name}</option>
-                  ))}
-                </select>
+                  Nombre del alojamiento
+                </label>
                 <input
-                  type="number"
-                  min={1}
+                  id={`${formId}-name`}
+                  type="text"
                   required
-                  value={newListing.adr}
-                  onChange={(e) => setNewListing((p) => ({ ...p, adr: Number(e.target.value) }))}
-                  placeholder="USD / noche"
-                  className="h-8 px-3 rounded-xl border border-[var(--app-border-strong)] bg-[var(--app-bg-primary)]/80 outline-none focus:border-[var(--app-accent)]"
+                  autoFocus
+                  value={newListing.name}
+                  onChange={(e) => setNewListing((p) => ({ ...p, name: e.target.value }))}
+                  placeholder="Ej. Villa Miramar con piscina y energía 24h"
+                  className="w-full h-8 px-2.5 rounded-md border border-[var(--app-border-strong)] bg-[var(--app-bg-primary)] text-[var(--app-text-primary)] outline-none focus:border-[var(--app-accent)]"
                 />
               </div>
-              <div className="grid grid-cols-3 gap-2.5">
-                <input type="number" min={1} value={newListing.beds} onChange={(e) => setNewListing((p) => ({ ...p, beds: Number(e.target.value) }))} placeholder="Hab." className="h-8 px-3 rounded-xl border border-[var(--app-border-strong)] bg-[var(--app-bg-primary)]/80 outline-none focus:border-[var(--app-accent)]" />
-                <input type="number" min={1} value={newListing.guests} onChange={(e) => setNewListing((p) => ({ ...p, guests: Number(e.target.value) }))} placeholder="Pers." className="h-8 px-3 rounded-xl border border-[var(--app-border-strong)] bg-[var(--app-bg-primary)]/80 outline-none focus:border-[var(--app-accent)]" />
-                <input type="number" min={0} max={5} step={0.1} value={newListing.rating} onChange={(e) => setNewListing((p) => ({ ...p, rating: Number(e.target.value) }))} placeholder="Nota" className="h-8 px-3 rounded-xl border border-[var(--app-border-strong)] bg-[var(--app-bg-primary)]/80 outline-none focus:border-[var(--app-accent)]" />
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label
+                    htmlFor={`${formId}-market`}
+                    className="block font-medium text-[var(--app-text-secondary)]"
+                  >
+                    Mercado
+                  </label>
+                  <select
+                    id={`${formId}-market`}
+                    value={newListing.marketId}
+                    onChange={(e) => setNewListing((p) => ({ ...p, marketId: e.target.value }))}
+                    className="w-full h-8 px-2.5 rounded-md border border-[var(--app-border-strong)] bg-[var(--app-bg-primary)] text-[var(--app-text-primary)] outline-none focus:border-[var(--app-accent)]"
+                  >
+                    {marketsByRank.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label
+                    htmlFor={`${formId}-adr`}
+                    className="block font-medium text-[var(--app-text-secondary)]"
+                  >
+                    Tarifa (USD / noche)
+                  </label>
+                  <input
+                    id={`${formId}-adr`}
+                    type="number"
+                    min={1}
+                    required
+                    value={newListing.adr}
+                    onChange={(e) => setNewListing((p) => ({ ...p, adr: Number(e.target.value) }))}
+                    className="w-full h-8 px-2.5 rounded-md border border-[var(--app-border-strong)] bg-[var(--app-bg-primary)] text-[var(--app-text-primary)] tabular-nums outline-none focus:border-[var(--app-accent)]"
+                  />
+                </div>
               </div>
-              <input
-                type="text"
-                value={newListing.feat}
-                onChange={(e) => setNewListing((p) => ({ ...p, feat: e.target.value }))}
-                placeholder="Destaca por (ej. Luz 24h · Piscina)"
-                className="w-full h-8 px-3 rounded-xl border border-[var(--app-border-strong)] bg-[var(--app-bg-primary)]/80 outline-none focus:border-[var(--app-accent)]"
-              />
-              <div className="flex justify-end gap-2 pt-1">
-                <button type="button" onClick={() => setIsAddListingOpen(false)} className="h-8 px-3.5 rounded-full border border-[var(--app-border-strong)] text-[var(--app-text-secondary)] hover:bg-[var(--app-hover)] cursor-pointer transition">
+
+              <div className="grid grid-cols-3 gap-3">
+                <div className="space-y-1">
+                  <label
+                    htmlFor={`${formId}-beds`}
+                    className="block font-medium text-[var(--app-text-secondary)]"
+                  >
+                    Habitaciones
+                  </label>
+                  <input
+                    id={`${formId}-beds`}
+                    type="number"
+                    min={1}
+                    value={newListing.beds}
+                    onChange={(e) => setNewListing((p) => ({ ...p, beds: Number(e.target.value) }))}
+                    className="w-full h-8 px-2.5 rounded-md border border-[var(--app-border-strong)] bg-[var(--app-bg-primary)] text-[var(--app-text-primary)] tabular-nums outline-none focus:border-[var(--app-accent)]"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label
+                    htmlFor={`${formId}-guests`}
+                    className="block font-medium text-[var(--app-text-secondary)]"
+                  >
+                    Huéspedes
+                  </label>
+                  <input
+                    id={`${formId}-guests`}
+                    type="number"
+                    min={1}
+                    value={newListing.guests}
+                    onChange={(e) =>
+                      setNewListing((p) => ({ ...p, guests: Number(e.target.value) }))
+                    }
+                    className="w-full h-8 px-2.5 rounded-md border border-[var(--app-border-strong)] bg-[var(--app-bg-primary)] text-[var(--app-text-primary)] tabular-nums outline-none focus:border-[var(--app-accent)]"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label
+                    htmlFor={`${formId}-rating`}
+                    className="block font-medium text-[var(--app-text-secondary)]"
+                  >
+                    Calificación
+                  </label>
+                  <input
+                    id={`${formId}-rating`}
+                    type="number"
+                    min={0}
+                    max={5}
+                    step={0.1}
+                    value={newListing.rating}
+                    onChange={(e) =>
+                      setNewListing((p) => ({ ...p, rating: Number(e.target.value) }))
+                    }
+                    className="w-full h-8 px-2.5 rounded-md border border-[var(--app-border-strong)] bg-[var(--app-bg-primary)] text-[var(--app-text-primary)] tabular-nums outline-none focus:border-[var(--app-accent)]"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label
+                  htmlFor={`${formId}-feat`}
+                  className="block font-medium text-[var(--app-text-secondary)]"
+                >
+                  Rasgo destacado
+                </label>
+                <input
+                  id={`${formId}-feat`}
+                  type="text"
+                  value={newListing.feat}
+                  onChange={(e) => setNewListing((p) => ({ ...p, feat: e.target.value }))}
+                  placeholder="Ej. Luz 24h · Piscina"
+                  className="w-full h-8 px-2.5 rounded-md border border-[var(--app-border-strong)] bg-[var(--app-bg-primary)] text-[var(--app-text-primary)] outline-none focus:border-[var(--app-accent)]"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-[var(--app-border)]">
+                <button
+                  type="button"
+                  onClick={() => setIsAddListingOpen(false)}
+                  className="h-8 px-3 rounded-md border border-[var(--app-border-strong)] text-[var(--app-text-secondary)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)] cursor-pointer transition-colors"
+                >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="h-8 px-4 rounded-full text-white font-medium cursor-pointer shadow-sm transition"
-                  style={{ background: PRISM_GRADIENT, boxShadow: PRISM_GLOW_SHADOW }}
+                  className="h-8 px-3.5 rounded-md bg-[var(--app-accent)] hover:bg-[var(--app-accent-hover)] text-white font-medium cursor-pointer transition-colors"
                 >
                   Guardar
                 </button>

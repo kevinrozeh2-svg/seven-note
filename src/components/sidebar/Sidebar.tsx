@@ -468,16 +468,22 @@ export function Sidebar({
   const [editingSpaceName, setEditingSpaceName] = useState('')
   const [emojiPickerTarget, setEmojiPickerTarget] = useState<{ id: string; type: 'space' | 'doc'; currentIcon?: string } | null>(null)
 
-  const visibleSpaces = spaces.filter(
-    (s) => !s.isDeleted && isSpaceVisible(s, activeMember, authUser?.id)
+  const visibleSpaces = useMemo(
+    () => spaces.filter((s) => !s.isDeleted && isSpaceVisible(s, activeMember, authUser?.id)),
+    [spaces, activeMember, authUser?.id]
   )
 
-  const currentSpace = visibleSpaces.find((s) => s.id === currentSpaceId) || visibleSpaces[0] || {
-    id: DEFAULT_SPACE_ID,
-    name: 'Espacio Principal',
-    icon: '✦',
-    color: '#1e96eb'
-  }
+  const currentSpace = useMemo(
+    () =>
+      visibleSpaces.find((s) => s.id === currentSpaceId) ||
+      visibleSpaces[0] || {
+        id: DEFAULT_SPACE_ID,
+        name: 'Espacio Principal',
+        icon: '✦',
+        color: '#1e96eb'
+      },
+    [visibleSpaces, currentSpaceId]
+  )
 
   // Per-user pinned spaces (stored only locally for the active user)
   const pinnedSpacesUserKey = authUser?.id || activeMember?.id || 'local'

@@ -53,6 +53,7 @@ interface FloatingSelectionMenuProps {
   colorBtnRef: React.RefObject<HTMLButtonElement | null>
   onToggleColorPicker: () => void
   onOpenEmojiPicker: () => void
+  onAddInlineComment?: (quote: string, range: { from: number; to: number }) => void
 }
 
 type SubMenuType = null | 'highlight' | 'block' | 'align' | 'link' | 'more' | 'chip'
@@ -87,7 +88,8 @@ export const FloatingSelectionMenu: React.FC<FloatingSelectionMenuProps> = ({
   isColorPickerOpen,
   colorBtnRef,
   onToggleColorPicker,
-  onOpenEmojiPicker
+  onOpenEmojiPicker,
+  onAddInlineComment
 }) => {
   const [selectionRect, setSelectionRect] = useState<AnchorRect | null>(null)
   const [menuCoords, setMenuCoords] = useState<{ left: number; top: number; ready: boolean }>({
@@ -953,6 +955,26 @@ export const FloatingSelectionMenu: React.FC<FloatingSelectionMenuProps> = ({
           >
             <Tag className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
+
+          {onAddInlineComment && (
+            <button
+              type="button"
+              aria-label="Añadir comentario al texto seleccionado"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                const { from, to } = editor.state.selection
+                const quote = editor.state.doc.textBetween(from, to, ' ').trim()
+                if (!quote) return
+                onAddInlineComment(quote, { from, to })
+                closeAll()
+              }}
+              className="sn-sel-btn px-1.5 gap-1"
+              title="Añadir comentario inline"
+            >
+              <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="text-[11px] font-medium hidden sm:inline">Comentar</span>
+            </button>
+          )}
 
           <button
             ref={colorBtnRef}

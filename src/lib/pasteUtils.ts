@@ -73,7 +73,7 @@ interface VisualLine {
 }
 
 const UNICODE_SPACES_REGEX = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g
-const INVISIBLE_CONTROL_REGEX = /[\u200B\u200C\u200D\uFEFF\u200E\u200F\u202A-\u202E]/g
+const INVISIBLE_CONTROL_REGEX = /(?:\u200B|\u200C|\u200D|\uFEFF|\u200E|\u200F|[\u202A-\u202E])/g
 // Common Wingdings / Symbol Private Use Area bullet codepoints emitted by PDF viewers
 const PUA_BULLET_REGEX = /[\uF06E\uF076\uF0A7\uF0A8\uF0B7\uF0D8\uF0E0\uF0FC\uF0FE\uF02D]/g
 
@@ -684,7 +684,7 @@ export function normalizeSpacingAndPunctuation(text: string, collapseMultiSpaces
   res = res.replace(/[ \t]+([,.;:?!»”’)])/gu, '$1')
 
   // 5. Space after opening brackets / inverted Spanish marks
-  res = res.replace(/([«“‘(\[])[ \t]+/gu, '$1')
+  res = res.replace(/([«“‘([]+)[ \t]+/gu, '$1')
   res = res.replace(/([¿¡])[ \t]+/gu, '$1')
 
   // 6. Slashes in options: "y / o" -> "y/o", "km / h" -> "km/h"
@@ -744,7 +744,7 @@ export function isPdfOrStructuredText(text: string): boolean {
   }
 
   // Numbered/lettered lists or task checkboxes
-  if (/(?:^|\n)\s*(?:\d{1,3}[\.\)]\s+\S|\[[ xX✓✔]\]\s+\S|[☐☑✅]\s+\S)/.test(trimmed)) {
+  if (/(?:^|\n)\s*(?:\d{1,3}[.)]\s+\S|\[[ xX✓✔]\]\s+\S|[☐☑✅]\s+\S)/.test(trimmed)) {
     return true
   }
 
@@ -866,7 +866,7 @@ export function isLineContinuation(
 
   // Lists start a new block
   if (BULLET_LINE_START_REGEX.test(curr) || TASK_LINE_START_REGEX.test(curr)) return false
-  if (/^(?:\d{1,3}[\.\)]\s+\S|[a-z][\.\)]\s+\S)/u.test(curr)) return false
+  if (/^(?:\d{1,3}[.)]\s+\S|[a-z][.)]\s+\S)/u.test(curr)) return false
 
   // Vertical flow / connector arrow lines (e.g. "↓", "↑", "⇓", "▼", "→ Paso 2") stay on their own lines
   const STANDALONE_ARROW_LINE_REGEX = /^[↑↓←→↖↗↘↙⇑⇓⇐⇒▲▼◀▶⟶⟵⟹⟸➜➔➤│|]+$/
@@ -1456,7 +1456,7 @@ function processPositionedPdfFragments(fragments: PositionedFragment[]): string 
           const estimateSpanUnits = (txt: string): number => {
             let units = 0
             for (const ch of txt) {
-              if (/[.,;:!'|iljtI()\[\]\s]/.test(ch)) units += 0.28
+              if (/[.,;:!'|iljtI()[\]\s]/.test(ch)) units += 0.28
               else if (/[WM@#%&m]/.test(ch)) units += 0.72
               else units += 0.5
             }
@@ -1470,7 +1470,7 @@ function processPositionedPdfFragments(fragments: PositionedFragment[]): string 
           const prevEndsSpace = /\s$/.test(prev.plainText)
           const currStartsSpace = /^\s/.test(curr.plainText)
           const currStartsClosingPunct = /^[,.;:?!»”’)\]]/.test(curr.plainText.trim())
-          const prevEndsOpening = /[«“‘(\[¿¡]$/.test(prev.plainText.trim())
+          const prevEndsOpening = /[«“‘([¿¡]$/.test(prev.plainText.trim())
 
           const tabThreshold = unit === '%' ? charWidthEst * 5.5 : lineFontPx * 2.4
           const spaceThreshold = unit === '%' ? charWidthEst * 0.22 : lineFontPx * 0.12
@@ -1704,18 +1704,18 @@ function processPositionedPdfFragments(fragments: PositionedFragment[]): string 
 
     // 3. Bullet or Ordered List item
     const bulletMatch = vl.text.match(BULLET_LINE_START_REGEX)
-    const numMatch = vl.text.match(/^(\d{1,3})([\.\)])\s+(.*)$/)
-    const alphaMatch = vl.text.match(/^([a-z])([\.\)])\s+(.*)$/)
+    const numMatch = vl.text.match(/^(\d{1,3})([.)])\s+(.*)$/)
+    const alphaMatch = vl.text.match(/^([a-z])([.)])\s+(.*)$/)
 
     const looksLikeSectionHeadingNum =
       numMatch &&
       vl.text.length <= 85 &&
       !/[.;]$/.test(vl.text) &&
       nextVl &&
-      !/^(\d{1,3}|[a-z])[\.\)]\s+/.test(nextVl.text) &&
+      !/^(\d{1,3}|[a-z])[.)]\s+/.test(nextVl.text) &&
       (vl.isAllBold || nextVl.text.length > 40)
 
-    if (bulletMatch || (numMatch && !looksLikeSectionHeadingNum) || (alphaMatch && (listStack.length > 0 || (nextVl && /^[a-z][\.\)]\s+/.test(nextVl.text))))) {
+    if (bulletMatch || (numMatch && !looksLikeSectionHeadingNum) || (alphaMatch && (listStack.length > 0 || (nextVl && /^[a-z][.)]\s+/.test(nextVl.text))))) {
       flushPara()
       flushTable()
 
@@ -1724,7 +1724,7 @@ function processPositionedPdfFragments(fragments: PositionedFragment[]): string 
       const olType = alphaMatch ? 'a' : '1'
       const itemHtml = bulletMatch
         ? stripLeadingMarkerFromHtml(vl.html, new RegExp(`^[${LIST_BULLET_CHARS}-]\\s+`))
-        : stripLeadingMarkerFromHtml(vl.html, /^(?:\d{1,3}|[a-z])[\.\)]\s+/)
+        : stripLeadingMarkerFromHtml(vl.html, /^(?:\d{1,3}|[a-z])[.)]\s+/)
 
       // Adjust stack based on xMin indentation
       const indentTol = unitIsPercent ? 1.2 : bodyFontPx * 0.7
@@ -2406,14 +2406,14 @@ function processFlowPdfHtml(doc: Document): string {
 
     // Check plain-text bullet/ordered list pattern inside <p> / <div>
     const bulletMatch = item.text.match(BULLET_LINE_START_REGEX)
-    const numMatch = item.text.match(/^(\d{1,3})([\.\)])\s+(.*)$/)
+    const numMatch = item.text.match(/^(\d{1,3})([.)])\s+(.*)$/)
     const looksLikeSectionNum =
       numMatch &&
       item.text.length <= 85 &&
       !/[.;]$/.test(item.text) &&
       nextItem &&
       nextItem.kind === 'line' &&
-      !/^(\d{1,3}|[a-z])[\.\)]\s+/.test(nextItem.text) &&
+      !/^(\d{1,3}|[a-z])[.)]\s+/.test(nextItem.text) &&
       (item.isAllBold || nextItem.text.length > 40)
 
     if (bulletMatch || (numMatch && !looksLikeSectionNum)) {
@@ -2422,7 +2422,7 @@ function processFlowPdfHtml(doc: Document): string {
       const start = numMatch ? parseInt(numMatch[1], 10) : 1
       const itemHtml = bulletMatch
         ? stripLeadingMarkerFromHtml(item.html, new RegExp(`^[${LIST_BULLET_CHARS}-]\\s+`))
-        : stripLeadingMarkerFromHtml(item.html, /^\d{1,3}[\.\)]\s+/)
+        : stripLeadingMarkerFromHtml(item.html, /^\d{1,3}[.)]\s+/)
 
       if (!currentList || currentList.type !== listType) {
         flushList()
@@ -2782,7 +2782,7 @@ export function processPdfPlainText(rawText: string, sourceHtml?: string): strin
       indentDiff >= 3 &&
       indentDiff <= 12 &&
       !BULLET_LINE_START_REGEX.test(currT) &&
-      !/^\d{1,3}[\.\)]\s+/.test(currT) &&
+      !/^\d{1,3}[.)]\s+/.test(currT) &&
       /[.?!»”"]$/.test(prev)
     ) {
       firstLineIndentHits++
@@ -3090,7 +3090,7 @@ export function processPdfPlainText(rawText: string, sourceHtml?: string): strin
     }
 
     // Check ordered list items (`1. Item`, `2) Item`, `a) Item`, `a. Item`)
-    const numMatch = trimmed.match(/^(\d{1,3})([\.\)])\s+([\p{L}0-9("«“].*)$/u)
+    const numMatch = trimmed.match(/^(\d{1,3})([.)])\s+([\p{L}0-9("«“].*)$/u)
     const alphaMatch = trimmed.match(/^([a-z])\)\s+([\p{L}0-9("«“].*)$/u) || (listStack.length > 0 || indentDiff >= 2 ? trimmed.match(/^([a-z])\.\s+([\p{L}0-9("«“].*)$/u) : null)
 
     // Distinguish numbered section headings (`1. Introducción` followed by prose, then later `2. Metodología`)
@@ -3113,7 +3113,7 @@ export function processPdfPlainText(rawText: string, sourceHtml?: string): strin
           continue
         }
         const lookIndent = getLeadingIndentSpaces(lookRaw)
-        if (/^(?:\d{1,3}[\.\)]|[a-z][\.\)])\s+/.test(lookTrim) || Boolean(lookTrim.match(BULLET_LINE_START_REGEX))) {
+        if (/^(?:\d{1,3}[.)]|[a-z][.)])\s+/.test(lookTrim) || Boolean(lookTrim.match(BULLET_LINE_START_REGEX))) {
           nextIsOrderedOrSub = true
           break
         }

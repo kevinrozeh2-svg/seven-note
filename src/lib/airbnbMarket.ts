@@ -1,4 +1,6 @@
 import { getSupabaseClient, isSupabaseConfigured } from './supabase'
+import { db } from '../db'
+import { ensureDexieModulesMigrated } from './dexieModulesMigration'
 
 export type MarketPriorityTone = 'success' | 'accent' | 'warning' | 'muted'
 export type SeasonTierKey = 'alta' | 'media' | 'baja'
@@ -1128,33 +1130,106 @@ export function normalizeAirbnbMarketStudy(raw: any): AirbnbMarketStudy {
   }
 }
 
+let airbnbMemoryCache: AirbnbMarketStudy | null = null
+let airbnbHydrated = false
+
 export function loadAirbnbMarketStudy(): AirbnbMarketStudy {
+  if (airbnbMemoryCache) return airbnbMemoryCache
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return DEFAULT_CUBA_AIRDNA_STUDY
-    return normalizeAirbnbMarketStudy(JSON.parse(raw))
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null
+    const parsed = raw ? normalizeAirbnbMarketStudy(JSON.parse(raw)) : DEFAULT_CUBA_AIRDNA_STUDY
+    airbnbMemoryCache = parsed
+    if (!airbnbHydrated && typeof window !== 'undefined') {
+      void hydrateAirbnbMarketStudyFromDexie()
+    }
+    return parsed
   } catch {
     return DEFAULT_CUBA_AIRDNA_STUDY
   }
 }
 
-export function saveAirbnbMarketStudy(study: AirbnbMarketStudy): void {
+export async function hydrateAirbnbMarketStudyFromDexie(
+  studyId = DEFAULT_STUDY_ID
+): Promise<AirbnbMarketStudy> {
+  await ensureDexieModulesMigrated()
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(study))
-    window.dispatchEvent(new CustomEvent(UPDATE_EVENT, { detail: study }))
+    const row = await db.airbnbStudies.get(studyId)
+    if (row?.payload) {
+      const normalized = normalizeAirbnbMarketStudy(row.payload)
+      airbnbMemoryCache = normalized
+      airbnbHydrated = true
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent(UPDATE_EVENT, { detail: normalized }))
+      }
+      return normalized
+    }
   } catch {
-    // ignore storage errors
+    // ignore
   }
+  airbnbHydrated = true
+  return airbnbMemoryCache || DEFAULT_CUBA_AIRDNA_STUDY
+}
+
+export function saveAirbnbMarketStudy(
+  study: AirbnbMarketStudy,
+  options: { fromRemote?: boolean } = {}
+): void {
+  const normalized = normalizeAirbnbMarketStudy(study)
+  airbnbMemoryCache = normalized
+  airbnbHydrated = true
+
+  void db.airbnbStudies
+    .put({
+      id: normalized.id || DEFAULT_STUDY_ID,
+      payload: normalized,
+      updatedAt: normalized.updatedAt || Date.now(),
+      syncStatus: options.fromRemote ? 'synced' : 'pending'
+    })
+    .catch((err) => {
+      console.warn('[AirbnbMarket] Dexie persist error:', err)
+    })
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(UPDATE_EVENT, { detail: normalized }))
+  }
+}
+
+export async function flushPendingAirbnbStudies(): Promise<number> {
+  if (!isSupabaseConfigured()) return 0
+  const supabase = getSupabaseClient()
+  if (!supabase) return 0
+
+  await ensureDexieModulesMigrated()
+  const pending = await db.airbnbStudies.where('syncStatus').equals('pending').toArray()
+  let pushed = 0
+  for (const row of pending) {
+    const { error } = await supabase.from('airbnb_market_studies').upsert(
+      {
+        id: row.id,
+        payload: row.payload,
+        updated_at: new Date(row.updatedAt || Date.now()).toISOString()
+      },
+      { onConflict: 'id' }
+    )
+    if (!error) {
+      await db.airbnbStudies.update(row.id, { syncStatus: 'synced' })
+      pushed += 1
+    }
+  }
+  return pushed
 }
 
 export async function syncPullAirbnbMarketStudy(
   studyId = DEFAULT_STUDY_ID
 ): Promise<AirbnbMarketStudy | null> {
-  if (!isSupabaseConfigured()) return null
+  await hydrateAirbnbMarketStudyFromDexie(studyId)
+  if (!isSupabaseConfigured()) return airbnbMemoryCache
   const supabase = getSupabaseClient()
-  if (!supabase) return null
+  if (!supabase) return airbnbMemoryCache
 
   try {
+    await flushPendingAirbnbStudies()
+
     const { data, error } = await supabase
       .from('airbnb_market_studies')
       .select('id, payload, updated_at')
@@ -1163,25 +1238,27 @@ export async function syncPullAirbnbMarketStudy(
 
     if (error) {
       console.warn('[AirbnbMarket] Pull error:', error.message)
-      return null
+      return airbnbMemoryCache
     }
 
     if (!data?.payload) {
-      // Seed the default study into Supabase on first load if empty
       await syncPushAirbnbMarketStudy(DEFAULT_CUBA_AIRDNA_STUDY)
       return DEFAULT_CUBA_AIRDNA_STUDY
     }
 
     const normalized = normalizeAirbnbMarketStudy(data.payload)
-    saveAirbnbMarketStudy(normalized)
+    saveAirbnbMarketStudy(normalized, { fromRemote: true })
     return normalized
   } catch (err) {
     console.warn('[AirbnbMarket] Pull exception:', err)
-    return null
+    return airbnbMemoryCache
   }
 }
 
 export async function syncPushAirbnbMarketStudy(study: AirbnbMarketStudy): Promise<boolean> {
+  const normalized = normalizeAirbnbMarketStudy(study)
+  saveAirbnbMarketStudy(normalized, { fromRemote: false })
+
   if (!isSupabaseConfigured()) return false
   const supabase = getSupabaseClient()
   if (!supabase) return false
@@ -1189,9 +1266,9 @@ export async function syncPushAirbnbMarketStudy(study: AirbnbMarketStudy): Promi
   try {
     const { error } = await supabase.from('airbnb_market_studies').upsert(
       {
-        id: study.id || DEFAULT_STUDY_ID,
-        payload: study,
-        updated_at: new Date(study.updatedAt || Date.now()).toISOString()
+        id: normalized.id || DEFAULT_STUDY_ID,
+        payload: normalized,
+        updated_at: new Date(normalized.updatedAt || Date.now()).toISOString()
       },
       { onConflict: 'id' }
     )
@@ -1199,6 +1276,7 @@ export async function syncPushAirbnbMarketStudy(study: AirbnbMarketStudy): Promi
       console.warn('[AirbnbMarket] Push error:', error.message)
       return false
     }
+    await db.airbnbStudies.update(normalized.id || DEFAULT_STUDY_ID, { syncStatus: 'synced' }).catch(() => {})
     return true
   } catch (err) {
     console.warn('[AirbnbMarket] Push exception:', err)
@@ -1219,6 +1297,7 @@ export function subscribeAirbnbMarketStudy(
     }
   }
   window.addEventListener(UPDATE_EVENT, handleLocal)
+  void hydrateAirbnbMarketStudyFromDexie(studyId)
 
   let channel: ReturnType<NonNullable<ReturnType<typeof getSupabaseClient>>['channel']> | null = null
   if (isSupabaseConfigured()) {
@@ -1237,11 +1316,15 @@ export function subscribeAirbnbMarketStudy(
           (payload: any) => {
             if (payload?.new?.payload) {
               const normalized = normalizeAirbnbMarketStudy(payload.new.payload)
-              try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized))
-              } catch {
-                // ignore
-              }
+              airbnbMemoryCache = normalized
+              void db.airbnbStudies
+                .put({
+                  id: normalized.id || studyId,
+                  payload: normalized,
+                  updatedAt: normalized.updatedAt || Date.now(),
+                  syncStatus: 'synced'
+                })
+                .catch(() => {})
               onUpdate(normalized)
             }
           }

@@ -36,6 +36,13 @@ import {
   getMemberIdentifiers,
   resolveActorProfile
 } from './notificationService'
+import { ensureDexieModulesMigrated } from './dexieModulesMigration'
+import { flushPendingMarketingCampaigns } from './marketingCampaigns'
+import { flushPendingAgentArtifacts } from './agentHub'
+import { flushPendingAirbnbStudies } from './airbnbMarket'
+import { flushPendingQuickInbox } from './quickInboxStorage'
+import { flushPendingCalendarEvents, syncPullCalendarEvents } from './calendarEvents'
+import { detectWorkspaceConflict, recordDocumentConflict } from './conflictResolver'
 
 function isUntitledNoteTitle(title?: string | null): boolean {
   const normalized = (title || '').trim().toLowerCase()
@@ -443,7 +450,12 @@ class SyncEngine {
         pendingCollections,
         pendingTags,
         pendingAssets,
-        pendingNotifications
+        pendingNotifications,
+        pendingCampaigns,
+        pendingArtifacts,
+        pendingAirbnb,
+        pendingInbox,
+        pendingCalendar
       ] = await Promise.all([
         db.workspaces.where('syncStatus').equals('pending').count(),
         db.canvasNodes.where('syncStatus').equals('pending').count(),
@@ -452,7 +464,12 @@ class SyncEngine {
         db.collections.where('syncStatus').equals('pending').count(),
         db.tags.where('syncStatus').equals('pending').count(),
         db.offlineAssets.where('syncStatus').equals('pending').count(),
-        db.notifications.where('syncStatus').equals('pending').count()
+        db.notifications.where('syncStatus').equals('pending').count(),
+        db.marketingCampaigns.where('syncStatus').equals('pending').count(),
+        db.agentArtifacts.where('syncStatus').equals('pending').count(),
+        db.airbnbStudies.where('syncStatus').equals('pending').count(),
+        db.quickInboxItems.where('syncStatus').equals('pending').count(),
+        db.calendarEvents.where('syncStatus').equals('pending').count()
       ])
 
       this.pendingCount =
@@ -463,7 +480,12 @@ class SyncEngine {
         pendingCollections +
         pendingTags +
         pendingAssets +
-        pendingNotifications
+        pendingNotifications +
+        pendingCampaigns +
+        pendingArtifacts +
+        pendingAirbnb +
+        pendingInbox +
+        pendingCalendar
 
       this.notify()
     } catch (e) {
@@ -687,25 +709,70 @@ class SyncEngine {
         // Evitar sobrescribir en la nube una versión más reciente (p. ej. una nota ya enviada
         // a la papelera desde otro dispositivo) con una copia local desactualizada.
         const remoteVersions = new Map<string, number>()
+        const remoteMap = new Map<string, any>()
         for (let i = 0; i < ownedPending.length; i += 100) {
           const ids = ownedPending.slice(i, i + 100).map((w) => w.id)
           const { data: remoteRows } = await supabase
             .from('seven_workspaces')
-            .select('id, updated_at')
+            .select('id, title, doc_content, updated_at, metadata')
             .in('id', ids)
-          for (const r of remoteRows || []) remoteVersions.set(r.id, Number(r.updated_at) || 0)
+          for (const r of remoteRows || []) {
+            remoteVersions.set(r.id, Number(r.updated_at) || 0)
+            remoteMap.set(r.id, r)
+          }
         }
         const staleIds: string[] = []
-        const allowedPending = ownedPending.filter((w) => {
+        const allowedPending: WorkspaceItem[] = []
+
+        for (const w of ownedPending) {
+          const remoteRow = remoteMap.get(w.id)
           const remoteUpdated = remoteVersions.get(w.id)
+          if (remoteRow && remoteUpdated !== undefined) {
+            const remoteMeta = remoteRow.metadata || {}
+            const remoteAuthor =
+              remoteMeta.lastBotEditedBy ||
+              remoteMeta.lastEditedBy ||
+              remoteMeta.createdBy ||
+              'Otro miembro'
+            const remoteIsBot = Boolean(
+              remoteMeta.lastBotEditedBy &&
+                remoteMeta.lastBotEditedAt &&
+                Math.abs(Number(remoteMeta.lastBotEditedAt) - remoteUpdated) < 60_000
+            )
+            const hasConflict = detectWorkspaceConflict({
+              local: w,
+              remote: {
+                title: remoteRow.title || '',
+                docContent: remoteRow.doc_content || '',
+                updatedAt: remoteUpdated,
+                authorName: remoteAuthor,
+                isBot: remoteIsBot,
+                raw: remoteRow
+              }
+            })
+            if (hasConflict) {
+              await recordDocumentConflict({
+                workspaceId: w.id,
+                localTitle: w.title,
+                localContent: w.docContent,
+                localUpdatedAt: w.updatedAt,
+                remoteTitle: remoteRow.title || 'Sin título',
+                remoteContent: remoteRow.doc_content || '',
+                remoteUpdatedAt: remoteUpdated,
+                remoteAuthor,
+                remoteIsBot
+              })
+              continue
+            }
+          }
           if (this.isRemoteStrictlyNewer(remoteUpdated, w.updatedAt, nowServer)) {
             staleIds.push(w.id)
-            return false
+            continue
           }
-          return true
-        })
+          allowedPending.push(w)
+        }
         if (staleIds.length > 0 && syncGen === this.syncGeneration) {
-          // La versión remota es más nueva: el pull la aplicará localmente
+          // La versión remota es más nueva sin divergencia de contenido: el pull la aplicará localmente
           await db.workspaces.bulkUpdate(
             staleIds.map((id) => ({ key: id, changes: { syncStatus: 'synced' as const } }))
           )
@@ -757,6 +824,7 @@ class SyncEngine {
                 activeProperties: w.activeProperties,
                 customProperties: w.customProperties,
                 databaseData: w.databaseData,
+                inlineComments: w.inlineComments,
                 canvasGridVariant: w.canvasGridVariant,
                 sortOrder: w.sortOrder,
                 viewedBy: w.viewedBy,
@@ -818,7 +886,11 @@ class SyncEngine {
                   current.hasCover === w.hasCover &&
                   current.coverUrl === w.coverUrl
                 ) {
-                  await db.workspaces.update(w.id, { syncStatus: 'synced', updatedAt: clampedUpdated })
+                  await db.workspaces.update(w.id, {
+                    syncStatus: 'synced',
+                    updatedAt: clampedUpdated,
+                    lastSyncedUpdatedAt: clampedUpdated
+                  })
                 }
               }
             })
@@ -1384,6 +1456,47 @@ class SyncEngine {
 
           const remoteUpdated = this.clampTimestamp(Number(rw.updated_at) || 0, nowServer)
 
+          // Never silently clobber a locally modified note that diverged from a bot or teammate edit
+          if (local && local.syncStatus === 'pending') {
+            const remoteMeta = rw.metadata || {}
+            const remoteAuthor =
+              remoteMeta.lastBotEditedBy ||
+              remoteMeta.lastEditedBy ||
+              remoteMeta.createdBy ||
+              'Otro miembro'
+            const remoteIsBot = Boolean(
+              remoteMeta.lastBotEditedBy &&
+                remoteMeta.lastBotEditedAt &&
+                Math.abs(Number(remoteMeta.lastBotEditedAt) - remoteUpdated) < 60_000
+            )
+            if (
+              detectWorkspaceConflict({
+                local,
+                remote: {
+                  title: rw.title || '',
+                  docContent: rw.doc_content || '',
+                  updatedAt: remoteUpdated,
+                  authorName: remoteAuthor,
+                  isBot: remoteIsBot,
+                  raw: rw
+                }
+              })
+            ) {
+              await recordDocumentConflict({
+                workspaceId: local.id,
+                localTitle: local.title,
+                localContent: local.docContent,
+                localUpdatedAt: local.updatedAt,
+                remoteTitle: rw.title || 'Sin título',
+                remoteContent: rw.doc_content || '',
+                remoteUpdatedAt: remoteUpdated,
+                remoteAuthor,
+                remoteIsBot
+              })
+              continue
+            }
+          }
+
           if (this.shouldApplyRemote(local, remoteUpdated, nowServer)) {
             const meta = rw.metadata || {}
             const mergedViewed = Array.from(
@@ -1440,6 +1553,8 @@ class SyncEngine {
               activeProperties: meta.activeProperties,
               customProperties: meta.customProperties,
               databaseData: meta.databaseData,
+              inlineComments: Array.isArray(meta.inlineComments) ? meta.inlineComments : undefined,
+              lastSyncedUpdatedAt: remoteUpdated,
               canvasGridVariant: meta.canvasGridVariant,
               sortOrder: meta.sortOrder ?? (rw as any).sort_order ?? (rw as any).sortOrder,
               viewedBy: mergedViewed.length > 0 ? mergedViewed : undefined,
@@ -2000,6 +2115,21 @@ class SyncEngine {
         // Ignorar silenciosamente si seven_notifications aún no está creada en Supabase
       }
 
+      // Sincronizar módulos unificados en Dexie (Campañas, Hub de Agentes, Airbnb/ONEI, Bandeja de Ideas y Calendario)
+      try {
+        await ensureDexieModulesMigrated()
+        await Promise.allSettled([
+          flushPendingMarketingCampaigns(),
+          flushPendingAgentArtifacts(),
+          flushPendingAirbnbStudies(),
+          flushPendingQuickInbox(),
+          flushPendingCalendarEvents(),
+          syncPullCalendarEvents()
+        ])
+      } catch {
+        // Non-blocking: module queues retry automatically on next sync cycle
+      }
+
       // Actualizar timestamp de última sincronización solo si no hubo errores de red/descarga
       if (!hasPullErrors) {
         this.initialPullCompleted = true
@@ -2189,6 +2319,8 @@ class SyncEngine {
         activeProperties: meta.activeProperties,
         customProperties: meta.customProperties,
         databaseData: meta.databaseData,
+        inlineComments: Array.isArray(meta.inlineComments) ? meta.inlineComments : undefined,
+        lastSyncedUpdatedAt: this.clampTimestamp(Number(rw.updated_at) || Date.now(), nowServer),
         canvasGridVariant: meta.canvasGridVariant,
         sortOrder: meta.sortOrder ?? (rw as any).sort_order ?? (rw as any).sortOrder,
         viewedBy: mergedViewed.length > 0 ? mergedViewed : undefined,

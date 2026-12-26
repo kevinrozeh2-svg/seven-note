@@ -1,5 +1,7 @@
 import { getSupabaseClient, isSupabaseConfigured } from './supabase'
 import defaultSnapshotJson from './oneiTamiTurDefault.json'
+import { db } from '../db'
+import { ensureDexieModulesMigrated } from './dexieModulesMigration'
 
 export interface OneiKpiValue {
   prev: number
@@ -201,29 +203,73 @@ export function normalizeOneiTamiTurData(raw: any): OneiTamiTurData {
   }
 }
 
+let oneiMemoryCache: OneiTamiTurData | null = null
+let oneiHydrated = false
+
 export function loadOneiTamiTurData(): OneiTamiTurData {
+  if (oneiMemoryCache) return oneiMemoryCache
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return DEFAULT_ONEI_TAMI_TUR_DATA
-    return normalizeOneiTamiTurData(JSON.parse(raw))
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null
+    const parsed = raw ? normalizeOneiTamiTurData(JSON.parse(raw)) : DEFAULT_ONEI_TAMI_TUR_DATA
+    oneiMemoryCache = parsed
+    if (!oneiHydrated && typeof window !== 'undefined') {
+      void hydrateOneiTamiTurFromDexie()
+    }
+    return parsed
   } catch {
     return DEFAULT_ONEI_TAMI_TUR_DATA
   }
 }
 
-export function saveOneiTamiTurData(data: OneiTamiTurData): void {
+export async function hydrateOneiTamiTurFromDexie(): Promise<OneiTamiTurData> {
+  await ensureDexieModulesMigrated()
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
-    window.dispatchEvent(new CustomEvent(UPDATE_EVENT, { detail: data }))
+    const row = await db.airbnbStudies.get(ONEI_STUDY_ID)
+    if (row?.payload) {
+      const normalized = normalizeOneiTamiTurData(row.payload)
+      oneiMemoryCache = normalized
+      oneiHydrated = true
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent(UPDATE_EVENT, { detail: normalized }))
+      }
+      return normalized
+    }
   } catch {
-    // ignore storage quota errors
+    // ignore
+  }
+  oneiHydrated = true
+  return oneiMemoryCache || DEFAULT_ONEI_TAMI_TUR_DATA
+}
+
+export function saveOneiTamiTurData(
+  data: OneiTamiTurData,
+  options: { fromRemote?: boolean } = {}
+): void {
+  const normalized = normalizeOneiTamiTurData(data)
+  oneiMemoryCache = normalized
+  oneiHydrated = true
+
+  void db.airbnbStudies
+    .put({
+      id: ONEI_STUDY_ID,
+      payload: normalized,
+      updatedAt: normalized.syncedAt || Date.now(),
+      syncStatus: options.fromRemote ? 'synced' : 'pending'
+    })
+    .catch((err) => {
+      console.warn('[OneiTamiTur] Dexie persist error:', err)
+    })
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(UPDATE_EVENT, { detail: normalized }))
   }
 }
 
 export async function syncPullOneiTamiTurData(): Promise<OneiTamiTurData | null> {
-  if (!isSupabaseConfigured()) return null
+  await hydrateOneiTamiTurFromDexie()
+  if (!isSupabaseConfigured()) return oneiMemoryCache
   const supabase = getSupabaseClient()
-  if (!supabase) return null
+  if (!supabase) return oneiMemoryCache
 
   try {
     const { data, error } = await supabase
@@ -234,7 +280,7 @@ export async function syncPullOneiTamiTurData(): Promise<OneiTamiTurData | null>
 
     if (error) {
       console.warn('[OneiTamiTur] Pull error:', error.message)
-      return null
+      return oneiMemoryCache
     }
 
     if (!data?.payload) {
@@ -243,15 +289,17 @@ export async function syncPullOneiTamiTurData(): Promise<OneiTamiTurData | null>
     }
 
     const normalized = normalizeOneiTamiTurData(data.payload)
-    saveOneiTamiTurData(normalized)
+    saveOneiTamiTurData(normalized, { fromRemote: true })
     return normalized
   } catch (err) {
     console.warn('[OneiTamiTur] Pull exception:', err)
-    return null
+    return oneiMemoryCache
   }
 }
 
 export async function syncPushOneiTamiTurData(data: OneiTamiTurData): Promise<boolean> {
+  const normalized = normalizeOneiTamiTurData(data)
+  saveOneiTamiTurData(normalized, { fromRemote: false })
   if (!isSupabaseConfigured()) return false
   const supabase = getSupabaseClient()
   if (!supabase) return false
@@ -260,8 +308,8 @@ export async function syncPushOneiTamiTurData(data: OneiTamiTurData): Promise<bo
     const { error } = await supabase.from('airbnb_market_studies').upsert(
       {
         id: ONEI_STUDY_ID,
-        payload: data,
-        updated_at: new Date(data.syncedAt || Date.now()).toISOString()
+        payload: normalized,
+        updated_at: new Date(normalized.syncedAt || Date.now()).toISOString()
       },
       { onConflict: 'id' }
     )
@@ -269,6 +317,7 @@ export async function syncPushOneiTamiTurData(data: OneiTamiTurData): Promise<bo
       console.warn('[OneiTamiTur] Push error:', error.message)
       return false
     }
+    await db.airbnbStudies.update(ONEI_STUDY_ID, { syncStatus: 'synced' }).catch(() => {})
     return true
   } catch (err) {
     console.warn('[OneiTamiTur] Push exception:', err)
@@ -286,6 +335,7 @@ export function subscribeOneiTamiTurData(onUpdate: (data: OneiTamiTurData) => vo
     }
   }
   window.addEventListener(UPDATE_EVENT, handleLocal)
+  void hydrateOneiTamiTurFromDexie()
 
   let channel: ReturnType<NonNullable<ReturnType<typeof getSupabaseClient>>['channel']> | null =
     null
@@ -305,11 +355,15 @@ export function subscribeOneiTamiTurData(onUpdate: (data: OneiTamiTurData) => vo
           (payload: any) => {
             if (payload?.new?.payload) {
               const normalized = normalizeOneiTamiTurData(payload.new.payload)
-              try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized))
-              } catch {
-                // ignore
-              }
+              oneiMemoryCache = normalized
+              void db.airbnbStudies
+                .put({
+                  id: ONEI_STUDY_ID,
+                  payload: normalized,
+                  updatedAt: normalized.syncedAt || Date.now(),
+                  syncStatus: 'synced'
+                })
+                .catch(() => {})
               onUpdate(normalized)
             }
           }

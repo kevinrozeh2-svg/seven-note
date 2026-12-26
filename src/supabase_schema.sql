@@ -1537,3 +1537,363 @@ begin
 exception when others then
   null;
 end $$;
+
+-- ========================================================
+-- 18. BANDEJA DE IDEAS PRIVADA POR USUARIO (public.seven_quick_inbox)
+-- Sincronizada en IndexedDB + Supabase con RLS estricto por usuario
+-- ========================================================
+create table if not exists public.seven_quick_inbox (
+  id text primary key,
+  user_id uuid not null references auth.users(id) on delete cascade default auth.uid(),
+  user_key text not null default '',
+  content text not null default '',
+  kind text not null default 'idea' check (kind in ('idea', 'link', 'todo')),
+  color text not null default 'yellow',
+  pinned boolean not null default false,
+  completed boolean not null default false,
+  created_at bigint not null default (extract(epoch from now()) * 1000)::bigint,
+  updated_at bigint not null default (extract(epoch from now()) * 1000)::bigint,
+  is_deleted boolean not null default false
+);
+
+create index if not exists idx_seven_quick_inbox_user_updated
+  on public.seven_quick_inbox (user_id, updated_at desc);
+
+alter table public.seven_quick_inbox enable row level security;
+
+drop policy if exists "seven_quick_inbox_own_select" on public.seven_quick_inbox;
+create policy "seven_quick_inbox_own_select"
+  on public.seven_quick_inbox for select
+  to authenticated
+  using (user_id = (select auth.uid()));
+
+drop policy if exists "seven_quick_inbox_own_insert" on public.seven_quick_inbox;
+create policy "seven_quick_inbox_own_insert"
+  on public.seven_quick_inbox for insert
+  to authenticated
+  with check (user_id = (select auth.uid()));
+
+drop policy if exists "seven_quick_inbox_own_update" on public.seven_quick_inbox;
+create policy "seven_quick_inbox_own_update"
+  on public.seven_quick_inbox for update
+  to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+
+drop policy if exists "seven_quick_inbox_own_delete" on public.seven_quick_inbox;
+create policy "seven_quick_inbox_own_delete"
+  on public.seven_quick_inbox for delete
+  to authenticated
+  using (user_id = (select auth.uid()));
+
+drop trigger if exists trg_clamp_timestamps_quick_inbox on public.seven_quick_inbox;
+create trigger trg_clamp_timestamps_quick_inbox
+  before insert or update on public.seven_quick_inbox
+  for each row execute function public.clamp_future_timestamps();
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'seven_quick_inbox'
+  ) then
+    alter publication supabase_realtime add table public.seven_quick_inbox;
+  end if;
+exception when others then
+  null;
+end $$;
+
+-- ========================================================
+-- 19. CALENDARIO OPERATIVO UNIFICADO (public.seven_calendar_events)
+-- Eventos del equipo conectados a campañas, notas y Google Calendar
+-- ========================================================
+create table if not exists public.seven_calendar_events (
+  id text primary key,
+  user_id uuid references auth.users(id) on delete set null default auth.uid(),
+  title text not null,
+  description text not null default '',
+  location text not null default '',
+  start_iso text not null,
+  end_iso text not null,
+  is_all_day boolean not null default false,
+  category text not null default 'operacion',
+  color text not null default '#7c3aed',
+  workspace_id text,
+  campaign_id text,
+  google_event_id text,
+  created_by text,
+  created_at bigint not null default (extract(epoch from now()) * 1000)::bigint,
+  updated_at bigint not null default (extract(epoch from now()) * 1000)::bigint,
+  is_deleted boolean not null default false
+);
+
+create index if not exists idx_seven_calendar_events_start
+  on public.seven_calendar_events (start_iso);
+
+create index if not exists idx_seven_calendar_events_updated
+  on public.seven_calendar_events (updated_at desc);
+
+alter table public.seven_calendar_events enable row level security;
+
+drop policy if exists "seven_calendar_events_select_team" on public.seven_calendar_events;
+create policy "seven_calendar_events_select_team"
+  on public.seven_calendar_events for select
+  to authenticated
+  using (public.is_user_active((select auth.uid())));
+
+drop policy if exists "seven_calendar_events_insert_team" on public.seven_calendar_events;
+create policy "seven_calendar_events_insert_team"
+  on public.seven_calendar_events for insert
+  to authenticated
+  with check (
+    public.is_user_active((select auth.uid()))
+    and public.get_my_role() != 'viewer'
+  );
+
+drop policy if exists "seven_calendar_events_update_team" on public.seven_calendar_events;
+create policy "seven_calendar_events_update_team"
+  on public.seven_calendar_events for update
+  to authenticated
+  using (
+    public.is_user_active((select auth.uid()))
+    and public.get_my_role() != 'viewer'
+  )
+  with check (
+    public.is_user_active((select auth.uid()))
+    and public.get_my_role() != 'viewer'
+  );
+
+drop policy if exists "seven_calendar_events_delete_team" on public.seven_calendar_events;
+create policy "seven_calendar_events_delete_team"
+  on public.seven_calendar_events for delete
+  to authenticated
+  using (
+    public.is_user_active((select auth.uid()))
+    and (public.is_admin((select auth.uid())) or user_id = (select auth.uid()))
+  );
+
+drop trigger if exists trg_clamp_timestamps_calendar_events on public.seven_calendar_events;
+create trigger trg_clamp_timestamps_calendar_events
+  before insert or update on public.seven_calendar_events
+  for each row execute function public.clamp_future_timestamps();
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'seven_calendar_events'
+  ) then
+    alter publication supabase_realtime add table public.seven_calendar_events;
+  end if;
+exception when others then
+  null;
+end $$;
+
+-- ========================================================
+-- 20. MEMORIA SEMÁNTICA UNIFICADA ("CEREBRO SEVEN" — pgvector + FTS Híbrido)
+-- Indexa documentos, canvas, campañas de marketing, skills/contextos y estudio Airbnb/ONEI
+-- ========================================================
+create extension if not exists vector;
+
+create table if not exists public.seven_knowledge_chunks (
+  id text primary key,
+  source_type text not null check (
+    source_type in ('document', 'canvas', 'campaign', 'agent_artifact', 'airbnb_market', 'onei')
+  ),
+  source_id text not null,
+  chunk_index integer not null default 0,
+  space_id text,
+  title text not null default '',
+  content text not null default '',
+  tags text[] not null default '{}',
+  metadata jsonb not null default '{}'::jsonb,
+  is_private boolean not null default false,
+  admin_only boolean not null default false,
+  owner_user_id uuid references auth.users(id) on delete set null,
+  content_hash text,
+  embedding vector(768),
+  search_vector tsvector generated always as (
+    setweight(to_tsvector('spanish', coalesce(title, '')), 'A') ||
+    setweight(to_tsvector('simple', coalesce(title, '')), 'A') ||
+    setweight(to_tsvector('spanish', coalesce(content, '')), 'B') ||
+    setweight(to_tsvector('simple', coalesce(content, '')), 'C')
+  ) stored,
+  updated_at bigint not null default (extract(epoch from now()) * 1000)::bigint
+);
+
+create index if not exists idx_seven_knowledge_chunks_source
+  on public.seven_knowledge_chunks (source_type, source_id);
+
+create index if not exists idx_seven_knowledge_chunks_space
+  on public.seven_knowledge_chunks (space_id)
+  where space_id is not null;
+
+create index if not exists idx_seven_knowledge_chunks_privacy
+  on public.seven_knowledge_chunks (is_private, admin_only, owner_user_id);
+
+create index if not exists idx_seven_knowledge_chunks_fts
+  on public.seven_knowledge_chunks using gin (search_vector);
+
+create index if not exists idx_seven_knowledge_chunks_embedding_hnsw
+  on public.seven_knowledge_chunks using hnsw (embedding vector_cosine_ops);
+
+alter table public.seven_knowledge_chunks enable row level security;
+
+drop policy if exists "seven_knowledge_chunks_select_team" on public.seven_knowledge_chunks;
+create policy "seven_knowledge_chunks_select_team"
+  on public.seven_knowledge_chunks for select
+  to authenticated
+  using (
+    public.is_user_active((select auth.uid()))
+    and (
+      coalesce(is_private, false) = false
+      or owner_user_id = (select auth.uid())
+    )
+    and (
+      coalesce(admin_only, false) = false
+      or public.is_admin((select auth.uid()))
+    )
+  );
+
+drop policy if exists "seven_knowledge_chunks_manage_active" on public.seven_knowledge_chunks;
+create policy "seven_knowledge_chunks_manage_active"
+  on public.seven_knowledge_chunks for all
+  to authenticated
+  using (
+    public.is_user_active((select auth.uid()))
+    and public.get_my_role() != 'viewer'
+    and (
+      public.is_admin((select auth.uid()))
+      or owner_user_id = (select auth.uid())
+      or coalesce(is_private, false) = false
+    )
+  )
+  with check (
+    public.is_user_active((select auth.uid()))
+    and public.get_my_role() != 'viewer'
+  );
+
+-- Búsqueda híbrida (RRF: Postgres FTS + pgvector cosine similarity)
+-- Funciona también sin embedding (p_query_embedding = null) usando solo FTS rankeado
+create or replace function public.hybrid_search_knowledge(
+  p_query_text text,
+  p_query_embedding vector(768) default null,
+  p_match_count integer default 12,
+  p_source_types text[] default null,
+  p_space_id text default null,
+  p_include_private boolean default false,
+  p_rrf_k integer default 50
+)
+returns table (
+  id text,
+  source_type text,
+  source_id text,
+  chunk_index integer,
+  space_id text,
+  title text,
+  content text,
+  tags text[],
+  metadata jsonb,
+  updated_at bigint,
+  fts_rank double precision,
+  semantic_similarity double precision,
+  combined_score double precision
+)
+language plpgsql
+stable
+security invoker
+set search_path = public
+as $$
+declare
+  v_clean_query text := trim(coalesce(p_query_text, ''));
+  v_ts_es tsquery;
+  v_ts_simple tsquery;
+  v_limit integer := greatest(1, least(coalesce(p_match_count, 12), 50));
+  v_k integer := greatest(1, coalesce(p_rrf_k, 50));
+begin
+  if v_clean_query <> '' then
+    v_ts_es := websearch_to_tsquery('spanish', v_clean_query);
+    v_ts_simple := websearch_to_tsquery('simple', v_clean_query);
+  end if;
+
+  return query
+  with filtered as (
+    select c.*
+    from public.seven_knowledge_chunks c
+    where (p_include_private or coalesce(c.is_private, false) = false)
+      and (p_source_types is null or c.source_type = any(p_source_types))
+      and (p_space_id is null or c.space_id = p_space_id)
+  ),
+  fts_hits as (
+    select
+      f.id,
+      (
+        coalesce(ts_rank_cd(f.search_vector, v_ts_es), 0) +
+        coalesce(ts_rank_cd(f.search_vector, v_ts_simple), 0) * 0.65
+      )::double precision as fts_score,
+      row_number() over (
+        order by (
+          coalesce(ts_rank_cd(f.search_vector, v_ts_es), 0) +
+          coalesce(ts_rank_cd(f.search_vector, v_ts_simple), 0) * 0.65
+        ) desc, f.updated_at desc
+      ) as fts_pos
+    from filtered f
+    where v_clean_query <> ''
+      and (
+        f.search_vector @@ v_ts_es
+        or f.search_vector @@ v_ts_simple
+        or f.title ilike '%' || v_clean_query || '%'
+      )
+    limit v_limit * 3
+  ),
+  vec_hits as (
+    select
+      f.id,
+      (1 - (f.embedding <=> p_query_embedding))::double precision as sim_score,
+      row_number() over (order by f.embedding <=> p_query_embedding asc) as vec_pos
+    from filtered f
+    where p_query_embedding is not null
+      and f.embedding is not null
+    order by f.embedding <=> p_query_embedding asc
+    limit v_limit * 3
+  ),
+  merged as (
+    select
+      coalesce(fh.id, vh.id) as chunk_id,
+      coalesce(fh.fts_score, 0)::double precision as fts_rank,
+      coalesce(vh.sim_score, 0)::double precision as semantic_similarity,
+      (
+        coalesce(1.0 / (v_k + fh.fts_pos), 0.0) +
+        coalesce(1.25 / (v_k + vh.vec_pos), 0.0)
+      )::double precision as combined_score
+    from fts_hits fh
+    full outer join vec_hits vh on fh.id = vh.id
+  )
+  select
+    c.id,
+    c.source_type,
+    c.source_id,
+    c.chunk_index,
+    c.space_id,
+    c.title,
+    c.content,
+    c.tags,
+    c.metadata,
+    c.updated_at,
+    m.fts_rank,
+    m.semantic_similarity,
+    m.combined_score
+  from merged m
+  join public.seven_knowledge_chunks c on c.id = m.chunk_id
+  order by m.combined_score desc, c.updated_at desc
+  limit v_limit;
+end;
+$$;
+
+grant execute on function public.hybrid_search_knowledge(
+  text, vector, integer, text[], text, boolean, integer
+) to authenticated, service_role;

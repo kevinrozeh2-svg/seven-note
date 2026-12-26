@@ -1,3 +1,13 @@
+import {
+  db,
+  getPendingHardDeletes,
+  recordPendingHardDeletes,
+  clearPendingHardDeletes,
+  type QuickInboxRecord
+} from '../db'
+import { getAuthUser, getSupabaseClient, isSupabaseConfigured } from './supabase'
+import { ensureDexieModulesMigrated } from './dexieModulesMigration'
+
 export type QuickInboxKind = 'idea' | 'link' | 'todo'
 
 export type QuickInboxColor =
@@ -92,34 +102,304 @@ export const INBOX_COLORS: readonly InboxColorStyle[] = [
   }
 ] as const
 
+const VALID_COLORS = new Set<QuickInboxColor>(INBOX_COLORS.map((c) => c.id))
+const quickInboxMemoryCache = new Map<string, QuickInboxItem[]>()
+
+function normalizeUserKey(userKey: string): string {
+  return (userKey || 'default').trim().toLowerCase()
+}
+
+function normalizeInboxItem(raw: any): QuickInboxItem {
+  const now = Date.now()
+  const kind: QuickInboxKind =
+    raw?.kind === 'link' || raw?.kind === 'todo' ? raw.kind : 'idea'
+  const color: QuickInboxColor = VALID_COLORS.has(raw?.color) ? raw.color : 'yellow'
+  return {
+    id: typeof raw?.id === 'string' && raw.id.trim() ? raw.id : `qi-${now}-${Math.random().toString(36).slice(2, 7)}`,
+    content: typeof raw?.content === 'string' ? raw.content : '',
+    kind,
+    color,
+    pinned: Boolean(raw?.pinned),
+    completed: Boolean(raw?.completed),
+    createdAt: typeof raw?.createdAt === 'number' ? raw.createdAt : now,
+    updatedAt: typeof raw?.updatedAt === 'number' ? raw.updatedAt : now
+  }
+}
+
+function sortInboxItems(items: QuickInboxItem[]): QuickInboxItem[] {
+  return [...items].sort((a, b) => {
+    if (Boolean(b.pinned) !== Boolean(a.pinned)) return b.pinned ? 1 : -1
+    return (b.updatedAt || 0) - (a.updatedAt || 0)
+  })
+}
+
 export function getInboxColorStyle(color: QuickInboxColor): InboxColorStyle {
   return INBOX_COLORS.find((c) => c.id === color) ?? INBOX_COLORS[0]
 }
 
 export function getQuickInboxStorageKey(userKey: string): string {
-  const safeKey = (userKey || 'default').trim().toLowerCase()
-  return `seven_note_quick_inbox_v1:${safeKey}`
+  return `seven_note_quick_inbox_v1:${normalizeUserKey(userKey)}`
 }
 
 export function loadQuickInboxItems(userKey: string): QuickInboxItem[] {
-  if (typeof window === 'undefined') return []
+  const safeKey = normalizeUserKey(userKey)
+  const cached = quickInboxMemoryCache.get(safeKey)
+  if (cached) return cached
+
+  let initial: QuickInboxItem[] = []
+  if (typeof localStorage !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(getQuickInboxStorageKey(safeKey))
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (Array.isArray(parsed)) {
+          initial = sortInboxItems(parsed.map(normalizeInboxItem))
+        }
+      }
+    } catch {
+      initial = []
+    }
+  }
+  quickInboxMemoryCache.set(safeKey, initial)
+  if (typeof window !== 'undefined') {
+    void hydrateQuickInboxFromDexie(safeKey)
+  }
+  return initial
+}
+
+export async function hydrateQuickInboxFromDexie(userKey: string): Promise<QuickInboxItem[]> {
+  const safeKey = normalizeUserKey(userKey)
+  await ensureDexieModulesMigrated()
   try {
-    const raw = localStorage.getItem(getQuickInboxStorageKey(userKey))
-    if (!raw) return []
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? (parsed as QuickInboxItem[]) : []
+    const rows = await db.quickInboxItems
+      .where('userKey')
+      .equals(safeKey)
+      .filter((r) => !r.isDeleted)
+      .toArray()
+    const items = sortInboxItems(rows.map(normalizeInboxItem))
+    quickInboxMemoryCache.set(safeKey, items)
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(QUICK_INBOX_CHANGED_EVENT, { detail: { userKey: safeKey, items } }))
+    }
+    return items
   } catch {
-    return []
+    return quickInboxMemoryCache.get(safeKey) || []
   }
 }
 
-export function saveQuickInboxItems(userKey: string, items: QuickInboxItem[]): void {
-  if (typeof window === 'undefined') return
+export function saveQuickInboxItems(
+  userKey: string,
+  items: QuickInboxItem[],
+  options: { fromRemote?: boolean; deletedIds?: string[] } = {}
+): void {
+  const safeKey = normalizeUserKey(userKey)
+  const normalized = sortInboxItems(items.map(normalizeInboxItem))
+  quickInboxMemoryCache.set(safeKey, normalized)
+
+  if (options.deletedIds && options.deletedIds.length > 0 && !options.fromRemote) {
+    recordPendingHardDeletes('quickInboxItems', options.deletedIds)
+  }
+
+  const syncStatus = options.fromRemote ? ('synced' as const) : ('pending' as const)
+  void db.transaction('rw', db.quickInboxItems, async () => {
+    const existing = await db.quickInboxItems.where('userKey').equals(safeKey).toArray()
+    const existingMap = new Map(existing.map((r) => [r.id, r]))
+    const nextIds = new Set(normalized.map((i) => i.id))
+
+    const toPut: QuickInboxRecord[] = normalized.map((item) => {
+      const prev = existingMap.get(item.id)
+      const nextStatus =
+        options.fromRemote && prev?.syncStatus === 'pending' && prev.updatedAt > item.updatedAt
+          ? 'pending'
+          : syncStatus
+      return {
+        ...item,
+        userKey: safeKey,
+        isDeleted: false,
+        syncStatus: nextStatus
+      }
+    })
+    if (toPut.length > 0) {
+      await db.quickInboxItems.bulkPut(toPut)
+    }
+
+    const removed = existing
+      .filter((r) => !nextIds.has(r.id) && (options.fromRemote ? r.syncStatus === 'synced' : true))
+      .map((r) => r.id)
+    if (removed.length > 0) {
+      if (!options.fromRemote) {
+        recordPendingHardDeletes('quickInboxItems', removed)
+      }
+      await db.quickInboxItems.bulkDelete(removed)
+    }
+  }).catch((err) => {
+    console.warn('[QuickInbox] Dexie persist failed:', err)
+  })
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(QUICK_INBOX_CHANGED_EVENT, { detail: { userKey: safeKey, items: normalized } }))
+  }
+
+  if (!options.fromRemote) {
+    void flushPendingQuickInbox(safeKey)
+  }
+}
+
+export async function flushPendingQuickInbox(userKey?: string): Promise<{ pushed: number; deleted: number }> {
+  let pushed = 0
+  let deleted = 0
+  if (!isSupabaseConfigured()) return { pushed, deleted }
+  const supabase = getSupabaseClient()
+  if (!supabase) return { pushed, deleted }
+  const authUser = await getAuthUser()
+  if (!authUser) return { pushed, deleted }
+
+  await ensureDexieModulesMigrated()
+
+  const pendingDeletes = getPendingHardDeletes('quickInboxItems')
+  if (pendingDeletes.length > 0) {
+    const { error } = await supabase
+      .from('seven_quick_inbox')
+      .delete()
+      .in('id', pendingDeletes)
+      .eq('user_id', authUser.id)
+    if (!error) {
+      clearPendingHardDeletes('quickInboxItems', pendingDeletes)
+      deleted = pendingDeletes.length
+    }
+  }
+
+  const allPending = await db.quickInboxItems.where('syncStatus').equals('pending').toArray()
+  const scoped = userKey
+    ? allPending.filter((r) => r.userKey === normalizeUserKey(userKey))
+    : allPending
+
+  for (const row of scoped) {
+    if (row.isDeleted) continue
+    const { error } = await supabase.from('seven_quick_inbox').upsert(
+      {
+        id: row.id,
+        user_id: authUser.id,
+        user_key: row.userKey,
+        content: row.content,
+        kind: row.kind,
+        color: row.color,
+        pinned: Boolean(row.pinned),
+        completed: Boolean(row.completed),
+        created_at: row.createdAt,
+        updated_at: row.updatedAt,
+        is_deleted: false
+      },
+      { onConflict: 'id' }
+    )
+    if (!error) {
+      await db.quickInboxItems.update(row.id, { syncStatus: 'synced', userId: authUser.id })
+      pushed += 1
+    }
+  }
+
+  return { pushed, deleted }
+}
+
+export async function syncPullQuickInbox(userKey: string): Promise<QuickInboxItem[] | null> {
+  const safeKey = normalizeUserKey(userKey)
+  await hydrateQuickInboxFromDexie(safeKey)
+  if (!isSupabaseConfigured()) return quickInboxMemoryCache.get(safeKey) || []
+  const supabase = getSupabaseClient()
+  if (!supabase) return quickInboxMemoryCache.get(safeKey) || []
+  const authUser = await getAuthUser()
+  if (!authUser) return quickInboxMemoryCache.get(safeKey) || []
+
   try {
-    localStorage.setItem(getQuickInboxStorageKey(userKey), JSON.stringify(items))
-    window.dispatchEvent(new CustomEvent(QUICK_INBOX_CHANGED_EVENT, { detail: { userKey } }))
+    await flushPendingQuickInbox(safeKey)
+
+    const { data, error } = await supabase
+      .from('seven_quick_inbox')
+      .select('*')
+      .eq('user_id', authUser.id)
+      .eq('is_deleted', false)
+      .order('updated_at', { ascending: false })
+
+    if (error || !Array.isArray(data)) return null
+
+    const pendingDeletes = new Set(getPendingHardDeletes('quickInboxItems'))
+    const remoteItems = data
+      .filter((r: any) => !pendingDeletes.has(r.id))
+      .map((r: any) =>
+        normalizeInboxItem({
+          id: r.id,
+          content: r.content,
+          kind: r.kind,
+          color: r.color,
+          pinned: r.pinned,
+          completed: r.completed,
+          createdAt: Number(r.created_at) || Date.now(),
+          updatedAt: Number(r.updated_at) || Date.now()
+        })
+      )
+
+    const localPending = await db.quickInboxItems
+      .where('userKey')
+      .equals(safeKey)
+      .filter((r) => r.syncStatus === 'pending' && !r.isDeleted)
+      .toArray()
+
+    const mergedMap = new Map<string, QuickInboxItem>()
+    for (const row of localPending) {
+      mergedMap.set(row.id, normalizeInboxItem(row))
+    }
+    for (const item of remoteItems) {
+      const prev = mergedMap.get(item.id)
+      if (!prev || item.updatedAt >= prev.updatedAt) {
+        mergedMap.set(item.id, item)
+      }
+    }
+
+    const merged = sortInboxItems(Array.from(mergedMap.values()))
+    saveQuickInboxItems(safeKey, merged, { fromRemote: true })
+    return merged
   } catch {
-    // ignore storage quota errors
+    return null
+  }
+}
+
+export function subscribeQuickInbox(
+  userKey: string,
+  onUpdate: (items: QuickInboxItem[]) => void
+): () => void {
+  const safeKey = normalizeUserKey(userKey)
+  const onLocal = (e: Event) => {
+    const detail = (e as CustomEvent).detail
+    if (!detail || detail.userKey === safeKey) {
+      onUpdate(detail?.items || loadQuickInboxItems(safeKey))
+    }
+  }
+  window.addEventListener(QUICK_INBOX_CHANGED_EVENT, onLocal)
+  void syncPullQuickInbox(safeKey)
+
+  let channel: ReturnType<NonNullable<ReturnType<typeof getSupabaseClient>>['channel']> | null = null
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseClient()
+    if (supabase) {
+      channel = supabase
+        .channel(`seven_quick_inbox_${safeKey}`)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'seven_quick_inbox' },
+          () => {
+            void syncPullQuickInbox(safeKey)
+          }
+        )
+        .subscribe()
+    }
+  }
+
+  return () => {
+    window.removeEventListener(QUICK_INBOX_CHANGED_EVENT, onLocal)
+    if (channel) {
+      const supabase = getSupabaseClient()
+      supabase?.removeChannel(channel)
+    }
   }
 }
 

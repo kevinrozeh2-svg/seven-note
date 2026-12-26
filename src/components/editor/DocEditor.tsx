@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { getEditorPreferences, subscribeEditorPreferences } from '../../lib/editorPreferences'
 import { useTeamProfiles, resolveTeamProfile } from '../../lib/teamProfiles'
 import { getCurrentMember, isUserAdmin } from '../../lib/teamAuth'
 import { UserAvatar } from '../ui/UserAvatar'
 import { BotOrbAvatar } from '../ui/BotOrbAvatar'
+import { DocumentConflictBanner } from '../modals/DocumentConflictBanner'
+import { InlineCommentMark } from './InlineCommentMark'
+import { InlineCommentsPanel } from './InlineCommentsPanel'
+import { notificationService } from '../../lib/notificationService'
 import { useEditor, EditorContent } from '@tiptap/react'
 import { Extension, Mark, mergeAttributes } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
@@ -18,7 +23,7 @@ import { MathBlock, MathInline } from './MathExtensions'
 import { NoteLinkCard, NoteMention, NoteLinkContext } from './NoteLinkExtensions'
 import { InlineChip, CalloutBlock } from './NoteInsertsExtensions'
 import { HtmlEmbedBlock } from './HtmlEmbedExtension'
-import { Coffee, Tag, Sparkle } from '@phosphor-icons/react'
+import { Coffee, Tag, Sparkle, ChatText } from '@phosphor-icons/react'
 import {
   computeBidirectionalLinks,
   extractSnippetFromHtml,
@@ -107,6 +112,7 @@ import {
   DEFAULT_SPACE_ID,
   type NotionDatabaseData,
   type NotionDatabaseViewType,
+  type InlineCommentThread,
   getSafeTimestamp
 } from '../../db'
 import { syncEngine } from '../../lib/syncEngine'
@@ -116,7 +122,8 @@ import { AppleEmoji, renderWithAppleEmoji } from '../ui/AppleEmoji'
 import { AppleEmojiExtension } from './AppleEmojiExtension'
 import { AutoContactDecorations } from './AutoContactDecorations'
 import { toWhatsAppUrl } from '../../lib/linkBrands'
-import { NotionDatabaseView, getDefaultDatabaseData } from './NotionDatabaseView'
+import { NotionDatabaseView } from './NotionDatabaseView'
+import { getDefaultDatabaseData } from '../../lib/databaseEngine'
 import { NotionViewsDropdown, NOTION_TOOLS } from './NotionViewsDropdown'
 import {
   NotionTableIcon,
@@ -576,6 +583,7 @@ export function DocEditor({
       LinkPreviewCard,
       NoteMention,
       InlineChip,
+      InlineCommentMark,
       CalloutBlock,
       HtmlEmbedBlock,
       TextAlign.configure({
@@ -585,7 +593,7 @@ export function DocEditor({
       }),
       BlockLayout,
       Placeholder.configure({
-        placeholder: 'Escribe algo o pulsa "/" para insertar bloques de AFFiNE...'
+        placeholder: 'Escribe algo o pulsa "/" para insertar bloques...'
       })
     ],
     content: workspace.docContent || '<p></p>',
@@ -1155,6 +1163,199 @@ export function DocEditor({
       console.error('Error saving databaseData', err)
     }
   }
+
+  // Conflict detection live query & inline comment threads state
+  const activeConflict = useLiveQuery(
+    () =>
+      db.documentConflicts
+        .where('workspaceId')
+        .equals(workspace.id)
+        .filter((c) => !c.resolved)
+        .first(),
+    [workspace.id]
+  )
+
+  const [isCommentsOpen, setIsCommentsOpen] = useState(false)
+  const [activeCommentId, setActiveCommentId] = useState<string | null>(null)
+  const [pendingCommentQuote, setPendingCommentQuote] = useState<string | null>(null)
+  const pendingCommentRangeRef = useRef<{ from: number; to: number } | null>(null)
+
+  const inlineComments: InlineCommentThread[] = useMemo(
+    () => (Array.isArray(workspace.inlineComments) ? workspace.inlineComments : []),
+    [workspace.inlineComments]
+  )
+  const openCommentsCount = useMemo(
+    () => inlineComments.filter((c) => !c.resolved).length,
+    [inlineComments]
+  )
+
+  const persistInlineComments = useCallback(
+    async (nextComments: InlineCommentThread[], nextHtml?: string) => {
+      const now = getSafeTimestamp(workspace.updatedAt)
+      const patch: Partial<WorkspaceItem> = {
+        inlineComments: nextComments,
+        updatedAt: now,
+        syncStatus: 'pending'
+      }
+      if (nextHtml !== undefined) {
+        patch.docContent = nextHtml
+      }
+      await db.workspaces.update(workspace.id, patch)
+      syncEngine.scheduleSync(800)
+    },
+    [workspace.id, workspace.updatedAt]
+  )
+
+  const handleStartInlineComment = useCallback((quote: string, range: { from: number; to: number }) => {
+    pendingCommentRangeRef.current = range
+    setPendingCommentQuote(quote)
+    setIsCommentsOpen(true)
+  }, [])
+
+  const handleCreateInlineComment = useCallback(
+    async (quote: string, body: string, mentions: string[]) => {
+      const member = getCurrentMember()
+      const id = `cmt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+      const now = Date.now()
+      let updatedHtml: string | undefined
+
+      if (editor && pendingCommentRangeRef.current) {
+        const { from, to } = pendingCommentRangeRef.current
+        editor
+          .chain()
+          .focus()
+          .setTextSelection({ from, to })
+          .setInlineComment(id)
+          .run()
+        updatedHtml = editor.getHTML()
+      }
+
+      const thread: InlineCommentThread = {
+        id,
+        quote,
+        authorName: member.name,
+        authorId: member.id,
+        authorColor: member.color,
+        body,
+        mentions,
+        resolved: false,
+        createdAt: now,
+        updatedAt: now,
+        replies: []
+      }
+
+      await persistInlineComments([thread, ...inlineComments], updatedHtml)
+      setPendingCommentQuote(null)
+      pendingCommentRangeRef.current = null
+      setActiveCommentId(id)
+
+      for (const recipientId of mentions) {
+        if (recipientId === member.id) continue
+        void notificationService.notify({
+          type: 'mention',
+          severity: 'info',
+          title: `${member.name} te mencionó en "${workspace.title || 'Sin título'}"`,
+          message: body.slice(0, 140),
+          workspaceId: workspace.id,
+          spaceId: workspace.spaceId,
+          actorId: member.id,
+          actorName: member.name,
+          recipientId,
+          actionLabel: 'Ver comentario',
+          actionPayload: { type: 'open_workspace', workspaceId: workspace.id, spaceId: workspace.spaceId },
+          dedupeKey: `inline-mention:${id}:${recipientId}`
+        })
+      }
+      toast.success('Comentario añadido')
+    },
+    [editor, inlineComments, persistInlineComments, workspace.id, workspace.spaceId, workspace.title]
+  )
+
+  const handleReplyInlineComment = useCallback(
+    async (threadId: string, body: string, mentions: string[]) => {
+      const member = getCurrentMember()
+      const now = Date.now()
+      const replyId = `rep-${now}-${Math.random().toString(36).slice(2, 6)}`
+      const next = inlineComments.map((t) =>
+        t.id === threadId
+          ? {
+              ...t,
+              updatedAt: now,
+              replies: [
+                ...t.replies,
+                {
+                  id: replyId,
+                  authorName: member.name,
+                  authorId: member.id,
+                  authorColor: member.color,
+                  body,
+                  mentions,
+                  createdAt: now
+                }
+              ]
+            }
+          : t
+      )
+      await persistInlineComments(next)
+
+      for (const recipientId of mentions) {
+        if (recipientId === member.id) continue
+        void notificationService.notify({
+          type: 'mention',
+          severity: 'info',
+          title: `${member.name} te mencionó en una respuesta`,
+          message: body.slice(0, 140),
+          workspaceId: workspace.id,
+          spaceId: workspace.spaceId,
+          actorId: member.id,
+          actorName: member.name,
+          recipientId,
+          actionLabel: 'Abrir nota',
+          actionPayload: { type: 'open_workspace', workspaceId: workspace.id, spaceId: workspace.spaceId },
+          dedupeKey: `inline-reply:${replyId}:${recipientId}`
+        })
+      }
+    },
+    [inlineComments, persistInlineComments, workspace.id, workspace.spaceId]
+  )
+
+  const handleToggleResolveComment = useCallback(
+    async (threadId: string) => {
+      const member = getCurrentMember()
+      const now = Date.now()
+      const next = inlineComments.map((t) =>
+        t.id === threadId
+          ? {
+              ...t,
+              resolved: !t.resolved,
+              resolvedBy: !t.resolved ? member.name : undefined,
+              resolvedAt: !t.resolved ? now : undefined,
+              updatedAt: now
+            }
+          : t
+      )
+      await persistInlineComments(next)
+    },
+    [inlineComments, persistInlineComments]
+  )
+
+  const handleDeleteInlineComment = useCallback(
+    async (threadId: string) => {
+      const next = inlineComments.filter((t) => t.id !== threadId)
+      if (activeCommentId === threadId) setActiveCommentId(null)
+      await persistInlineComments(next)
+      toast.info('Comentario eliminado')
+    },
+    [activeCommentId, inlineComments, persistInlineComments]
+  )
+
+  const handleSelectCommentThread = useCallback((threadId: string) => {
+    setActiveCommentId(threadId)
+    const el = document.querySelector(`[data-comment-id="${threadId}"]`)
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+  }, [])
 
   // Activate specific Notion View (Table, Board, List, Timeline, Calendar, Gallery)
   const handleActivateNotionView = (viewType: NotionDatabaseViewType) => {
@@ -2247,6 +2448,7 @@ export function DocEditor({
         colorBtnRef={floatingColorBtnRef}
         onToggleColorPicker={() => toggleTextColorMenu('floating')}
         onOpenEmojiPicker={() => setIsBodyEmojiPickerOpen(true)}
+        onAddInlineComment={readOnly ? undefined : handleStartInlineComment}
       />
 
       {/* Text Color Picker Popover */}
@@ -3098,7 +3300,37 @@ export function DocEditor({
               </button>
             )
           })()}
+
+          {/* Inline Comments Toggle Pill */}
+          <button
+            type="button"
+            onClick={() => setIsCommentsOpen((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] border transition cursor-pointer ${
+              isCommentsOpen || openCommentsCount > 0
+                ? 'bg-[var(--app-accent-soft)] text-[var(--app-accent)] border-[var(--app-accent)]/25'
+                : 'bg-transparent text-[var(--app-text-muted)] border-[var(--app-border)] hover:text-[var(--app-text-primary)] hover:bg-[var(--app-hover)]'
+            }`}
+            title="Abrir comentarios inline del documento"
+          >
+            <ChatText size={13} weight={openCommentsCount > 0 ? 'fill' : 'regular'} />
+            <span>Comentarios{openCommentsCount > 0 ? ` (${openCommentsCount})` : ''}</span>
+          </button>
         </div>
+
+        {/* Conflict Resolution Banner (Human <-> Bot / Teammate concurrent edits) */}
+        {activeConflict && !readOnly && (
+          <DocumentConflictBanner
+            conflict={activeConflict}
+            onResolved={(_res, updatedContent, updatedTitle) => {
+              if (updatedTitle !== undefined && onTitleChange) {
+                onTitleChange(updatedTitle)
+              }
+              if (updatedContent !== undefined && editor) {
+                editor.commands.setContent(updatedContent, { emitUpdate: false })
+              }
+            }}
+          />
+        )}
 
         {/* Cover & Icon Picker Popovers */}
         <CoverPickerPopover
@@ -3132,6 +3364,8 @@ export function DocEditor({
           <NotionDatabaseView
             data={databaseData}
             onChange={handleSaveDatabaseData}
+            allWorkspaces={allWorkspaces}
+            onNavigateWorkspace={onSelectWorkspace}
             onClose={() => {
               handleSaveDatabaseData({ ...databaseData, enabled: false })
               toast.info('Base de datos minimizada')
@@ -3153,12 +3387,45 @@ export function DocEditor({
             readOnly
           }}
         >
-          <div
-            onMouseOver={handleContainerMouseOver}
-            onMouseLeave={handleContainerMouseLeave}
-            className="min-h-[280px]"
-          >
-            <EditorContent editor={editor} />
+          <div className="flex flex-col lg:flex-row items-start gap-5">
+            <div
+              onMouseOver={handleContainerMouseOver}
+              onMouseLeave={handleContainerMouseLeave}
+              onClick={(e) => {
+                const target = (e.target as HTMLElement | null)?.closest?.('[data-comment-id]')
+                if (target) {
+                  const cid = target.getAttribute('data-comment-id')
+                  if (cid) {
+                    setActiveCommentId(cid)
+                    setIsCommentsOpen(true)
+                  }
+                }
+              }}
+              className="min-h-[280px] flex-1 min-w-0 w-full"
+            >
+              <EditorContent editor={editor} />
+            </div>
+
+            {isCommentsOpen && (
+              <div className="w-full lg:w-80 lg:sticky lg:top-6 shrink-0">
+                <InlineCommentsPanel
+                  threads={inlineComments}
+                  activeThreadId={activeCommentId}
+                  pendingQuote={pendingCommentQuote}
+                  readOnly={readOnly}
+                  onSelectThread={handleSelectCommentThread}
+                  onCreateThread={handleCreateInlineComment}
+                  onCancelPending={() => {
+                    setPendingCommentQuote(null)
+                    pendingCommentRangeRef.current = null
+                  }}
+                  onReplyThread={handleReplyInlineComment}
+                  onToggleResolve={handleToggleResolveComment}
+                  onDeleteThread={handleDeleteInlineComment}
+                  onClose={() => setIsCommentsOpen(false)}
+                />
+              </div>
+            )}
           </div>
         </NoteLinkContext.Provider>
 

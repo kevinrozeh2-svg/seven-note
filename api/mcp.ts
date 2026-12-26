@@ -7,6 +7,20 @@ import {
   fetchAndExtractOneiTamiTur,
   ONEI_STUDY_ID,
 } from './_lib/oneiTamiTurExtractor.js'
+import {
+  hybridSearchBrain,
+  type KnowledgeSourceType,
+} from './_lib/semanticBrain.js'
+import {
+  buildHtmlEmbedTag,
+  htmlToMarkdown,
+  htmlToPlainText,
+  markdownToHtml,
+  normalizeTags,
+  normalizeText,
+  computeVersionHash,
+  computeSimpleLineDiff,
+} from './_lib/mcpMarkdown.js'
 
 const SERVER_NAME = 'seven-note-brain'
 const SERVER_VERSION = '1.0.0'
@@ -81,394 +95,8 @@ function getSupabaseAdmin(): SupabaseClient {
 }
 
 // ============================================================================
-// HTML <-> Markdown conversion (TipTap-friendly, zero external deps)
+// Author Profile Resolution & MCP JSON Helper
 // ============================================================================
-
-function decodeHtmlEntities(text: string): string {
-  return text
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-}
-
-function buildHtmlEmbedTag(html: string, title = 'Dashboard / HTML Interactivo', height = 'auto'): string {
-  return `<div data-type="html-embed" data-title="${escapeHtml(title)}" data-height="${escapeHtml(height)}" data-html="${escapeHtml(html)}"></div>`
-}
-
-function htmlToMarkdown(raw: string): string {
-  if (!raw) return ''
-  let text = raw.trim()
-
-  // Handle TipTap JSON if ever stored as JSON
-  if (text.startsWith('{') && text.endsWith('}')) {
-    try {
-      const parsed = JSON.parse(text)
-      if (parsed && typeof parsed === 'object' && parsed.type === 'doc') {
-        return tiptapJsonToMarkdown(parsed).trim()
-      }
-    } catch {
-      // Not valid JSON, continue as HTML
-    }
-  }
-
-  // Interactive HTML embed blocks first (before stripping tags)
-  text = text.replace(
-    /<div\b([^>]*data-type=["']html-embed["'][^>]*)><\/div>/gi,
-    (_m, attrsStr: string) => {
-      const getAttr = (name: string) => {
-        const match = attrsStr.match(new RegExp(`${name}=["']([\\s\\S]*?)["']`, 'i'))
-        return match ? decodeHtmlEntities(match[1]) : ''
-      }
-      const title = getAttr('data-title') || 'Widget HTML Interactivo'
-      const height = getAttr('data-height') || 'auto'
-      const htmlCode = getAttr('data-html')
-      return `\n\n\`\`\`html-embed title="${title.replace(/"/g, "'")}" height="${height}"\n${htmlCode}\n\`\`\`\n\n`
-    }
-  )
-
-  // Code blocks first
-  text = text.replace(
-    /<pre[^>]*>\s*<code[^>]*>([\s\S]*?)<\/code>\s*<\/pre>/gi,
-    (_, code) => `\n\`\`\`\n${decodeHtmlEntities(code).trim()}\n\`\`\`\n`
-  )
-
-  // Task items (TipTap TaskList)
-  text = text.replace(
-    /<li[^>]*data-type=["']taskItem["'][^>]*data-checked=["'](true|false)["'][^>]*>([\s\S]*?)<\/li>/gi,
-    (_, checked, inner) => {
-      const box = checked === 'true' ? '[x]' : '[ ]'
-      return `\n- ${box} ${inner.replace(/<\/?p[^>]*>/gi, '').trim()}`
-    }
-  )
-
-  // Headings
-  for (let level = 1; level <= 6; level++) {
-    const hashes = '#'.repeat(level)
-    const re = new RegExp(`<h${level}[^>]*>([\\s\\S]*?)<\\/h${level}>`, 'gi')
-    text = text.replace(re, (_, inner) => `\n\n${hashes} ${inner.trim()}\n\n`)
-  }
-
-  // Blockquotes
-  text = text.replace(/<blockquote[^>]*>([\s\S]*?)<\/blockquote>/gi, (_, inner) => {
-    const cleaned = inner.replace(/<\/?p[^>]*>/gi, '\n').trim()
-    return (
-      '\n\n' +
-      cleaned
-        .split('\n')
-        .map((line: string) => `> ${line.trim()}`)
-        .join('\n') +
-      '\n\n'
-    )
-  })
-
-  // Links & images
-  text = text.replace(
-    /<a[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi,
-    (_, href, label) => `[${label.trim()}](${href})`
-  )
-  text = text.replace(
-    /<img[^>]*src=["']([^"']+)["'][^>]*alt=["']([^"']*)["'][^>]*\/?>/gi,
-    (_, src, alt) => `![${alt}](${src})`
-  )
-  text = text.replace(/<img[^>]*src=["']([^"']+)["'][^>]*\/?>/gi, (_, src) => `![](${src})`)
-
-  // Inline formatting
-  text = text.replace(/<(strong|b)[^>]*>([\s\S]*?)<\/\1>/gi, '**$2**')
-  text = text.replace(/<(em|i)[^>]*>([\s\S]*?)<\/\1>/gi, '*$2*')
-  text = text.replace(/<(s|del|strike)[^>]*>([\s\S]*?)<\/\1>/gi, '~~$2~~')
-  text = text.replace(/<code[^>]*>([\s\S]*?)<\/code>/gi, '`$1`')
-
-  // Lists
-  text = text.replace(/<li[^>]*>([\s\S]*?)<\/li>/gi, (_, inner) => {
-    return `\n- ${inner.replace(/<\/?p[^>]*>/gi, '').trim()}`
-  })
-  text = text.replace(/<\/?(ul|ol)[^>]*>/gi, '\n')
-
-  // Tables (basic readable rows)
-  text = text.replace(/<tr[^>]*>([\s\S]*?)<\/tr>/gi, (_, row) => {
-    const cells: string[] = []
-    row.replace(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi, (_m: string, cell: string) => {
-      cells.push(cell.replace(/<[^>]+>/g, '').trim())
-      return ''
-    })
-    return cells.length ? `\n| ${cells.join(' | ')} |` : ''
-  })
-  text = text.replace(/<\/?(table|thead|tbody|tfoot)[^>]*>/gi, '\n')
-
-  // Breaks, horizontal rules, paragraphs
-  text = text.replace(/<hr[^>]*\/?>/gi, '\n\n---\n\n')
-  text = text.replace(/<br\s*\/?>/gi, '\n')
-  text = text.replace(/<\/p>/gi, '\n\n')
-  text = text.replace(/<p[^>]*>/gi, '')
-
-  // Strip any remaining HTML tags
-  text = text.replace(/<[^>]+>/g, '')
-
-  return decodeHtmlEntities(text)
-    .replace(/\r\n/g, '\n')
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-}
-
-function tiptapJsonToMarkdown(node: any): string {
-  if (!node) return ''
-  if (node.type === 'text') return node.text || ''
-  const children = Array.isArray(node.content) ? node.content.map(tiptapJsonToMarkdown) : []
-  switch (node.type) {
-    case 'doc':
-      return children.join('\n\n')
-    case 'heading':
-      return `${'#'.repeat(node.attrs?.level || 1)} ${children.join('')}`
-    case 'paragraph':
-      return children.join('')
-    case 'bulletList':
-    case 'orderedList':
-    case 'taskList':
-      return children.join('\n')
-    case 'listItem':
-      return `- ${children.join(' ').trim()}`
-    case 'taskItem':
-      return `- [${node.attrs?.checked ? 'x' : ' '}] ${children.join(' ').trim()}`
-    case 'blockquote':
-      return children
-        .join('\n')
-        .split('\n')
-        .map((l: string) => `> ${l}`)
-        .join('\n')
-    case 'codeBlock':
-      return `\`\`\`\n${children.join('')}\n\`\`\``
-    case 'htmlEmbed': {
-      const title = String(node.attrs?.title || 'Widget HTML Interactivo').replace(/"/g, "'")
-      const height = String(node.attrs?.height || 'auto')
-      const htmlCode = String(node.attrs?.html || '')
-      return `\`\`\`html-embed title="${title}" height="${height}"\n${htmlCode}\n\`\`\``
-    }
-    case 'hardBreak':
-      return '\n'
-    case 'horizontalRule':
-      return '---'
-    default:
-      return children.join('')
-  }
-}
-
-function htmlToPlainText(html: string): string {
-  return htmlToMarkdown(html)
-    .replace(/[#*_`~>\[\]()]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
-function renderInlineMarkdown(line: string): string {
-  let out = escapeHtml(line)
-  // Inline code
-  out = out.replace(/`([^`]+)`/g, '<code>$1</code>')
-  // Links
-  out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2">$1</a>')
-  // Bold
-  out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-  // Italic
-  out = out.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, '$1<em>$2</em>')
-  // Strikethrough
-  out = out.replace(/~~([^~]+)~~/g, '<s>$1</s>')
-  return out
-}
-
-function markdownToHtml(input: string): string {
-  const trimmed = (input || '').trim()
-  if (!trimmed) return '<p></p>'
-  // If a full HTML document (<!DOCTYPE html> or <html>) is passed directly, wrap as interactive HTML widget
-  if (/^<!doctype\s+html\b/i.test(trimmed) || /^<html[\s>]/i.test(trimmed)) {
-    return buildHtmlEmbedTag(trimmed, 'Dashboard Interactivo', 'auto')
-  }
-  // If already looks like TipTap HTML, return as-is
-  if (/^<(p|h[1-6]|div|ul|ol|blockquote|pre|table|hr)\b/i.test(trimmed)) {
-    return trimmed
-  }
-
-  const lines = trimmed.replace(/\r\n/g, '\n').split('\n')
-  const htmlParts: string[] = []
-  let inCodeBlock = false
-  let codeBlockMode: 'code' | 'html-embed' = 'code'
-  let embedTitle = 'Dashboard / HTML Interactivo'
-  let embedHeight = 'auto'
-  let codeBuffer: string[] = []
-  let listType: 'ul' | 'ol' | 'task' | null = null
-
-  const closeList = () => {
-    if (!listType) return
-    htmlParts.push(listType === 'ol' ? '</ol>' : '</ul>')
-    listType = null
-  }
-
-  for (const rawLine of lines) {
-    const trimmedLine = rawLine.trim()
-    if (trimmedLine.startsWith('```')) {
-      closeList()
-      if (!inCodeBlock) {
-        inCodeBlock = true
-        codeBuffer = []
-        const fenceInfo = trimmedLine.slice(3).trim()
-        const embedMatch = fenceInfo.match(
-          /^(html-embed|html-widget|interactive-html|dashboard|html:live)\b(.*)$/i
-        )
-        if (embedMatch) {
-          codeBlockMode = 'html-embed'
-          const meta = embedMatch[2] || ''
-          const titleMatch = meta.match(/title=["']([^"']+)["']/i)
-          const heightMatch = meta.match(/height=["']([^"']+)["']/i)
-          embedTitle = titleMatch?.[1]?.trim() || 'Dashboard / HTML Interactivo'
-          embedHeight = heightMatch?.[1]?.trim() || 'auto'
-        } else {
-          codeBlockMode = 'code'
-        }
-      } else {
-        inCodeBlock = false
-        if (codeBlockMode === 'html-embed') {
-          htmlParts.push(buildHtmlEmbedTag(codeBuffer.join('\n'), embedTitle, embedHeight))
-        } else {
-          htmlParts.push(`<pre><code>${escapeHtml(codeBuffer.join('\n'))}</code></pre>`)
-        }
-        codeBlockMode = 'code'
-      }
-      continue
-    }
-
-    if (inCodeBlock) {
-      codeBuffer.push(rawLine)
-      continue
-    }
-
-    const line = rawLine.trim()
-    if (!line) {
-      closeList()
-      continue
-    }
-
-    // Horizontal rule
-    if (/^(-{3,}|\*{3,}|_{3,})$/.test(line)) {
-      closeList()
-      htmlParts.push('<hr />')
-      continue
-    }
-
-    // Headings
-    const headingMatch = line.match(/^(#{1,6})\s+(.+)$/)
-    if (headingMatch) {
-      closeList()
-      const level = headingMatch[1].length
-      htmlParts.push(`<h${level}>${renderInlineMarkdown(headingMatch[2])}</h${level}>`)
-      continue
-    }
-
-    // Task item
-    const taskMatch = line.match(/^[-*]\s+\[( |x|X)\]\s+(.+)$/)
-    if (taskMatch) {
-      if (listType !== 'task') {
-        closeList()
-        htmlParts.push('<ul data-type="taskList">')
-        listType = 'task'
-      }
-      const checked = taskMatch[1].toLowerCase() === 'x' ? 'true' : 'false'
-      htmlParts.push(
-        `<li data-type="taskItem" data-checked="${checked}"><p>${renderInlineMarkdown(taskMatch[2])}</p></li>`
-      )
-      continue
-    }
-
-    // Unordered list
-    const ulMatch = line.match(/^[-*+]\s+(.+)$/)
-    if (ulMatch) {
-      if (listType !== 'ul') {
-        closeList()
-        htmlParts.push('<ul>')
-        listType = 'ul'
-      }
-      htmlParts.push(`<li><p>${renderInlineMarkdown(ulMatch[1])}</p></li>`)
-      continue
-    }
-
-    // Ordered list
-    const olMatch = line.match(/^\d+\.\s+(.+)$/)
-    if (olMatch) {
-      if (listType !== 'ol') {
-        closeList()
-        htmlParts.push('<ol>')
-        listType = 'ol'
-      }
-      htmlParts.push(`<li><p>${renderInlineMarkdown(olMatch[1])}</p></li>`)
-      continue
-    }
-
-    // Blockquote
-    const quoteMatch = line.match(/^>\s?(.*)$/)
-    if (quoteMatch) {
-      closeList()
-      htmlParts.push(`<blockquote><p>${renderInlineMarkdown(quoteMatch[1])}</p></blockquote>`)
-      continue
-    }
-
-    closeList()
-    htmlParts.push(`<p>${renderInlineMarkdown(line)}</p>`)
-  }
-
-  closeList()
-  if (inCodeBlock) {
-    htmlParts.push(`<pre><code>${escapeHtml(codeBuffer.join('\n'))}</code></pre>`)
-  }
-
-  return htmlParts.join('') || '<p></p>'
-}
-
-function buildSnippet(text: string, terms: string[], maxLen = 280): string {
-  if (!text) return ''
-  const lower = text.toLowerCase()
-  let bestIdx = -1
-  for (const term of terms) {
-    const idx = lower.indexOf(term)
-    if (idx !== -1 && (bestIdx === -1 || idx < bestIdx)) {
-      bestIdx = idx
-    }
-  }
-  if (bestIdx === -1) {
-    return text.length > maxLen ? `${text.slice(0, maxLen)}…` : text
-  }
-  const start = Math.max(0, bestIdx - 80)
-  const end = Math.min(text.length, start + maxLen)
-  const prefix = start > 0 ? '…' : ''
-  const suffix = end < text.length ? '…' : ''
-  return `${prefix}${text.slice(start, end)}${suffix}`
-}
-
-function normalizeTags(metadata: any): string[] {
-  if (!metadata || typeof metadata !== 'object') return []
-  return Array.isArray(metadata.tags)
-    ? metadata.tags.filter((t: unknown): t is string => typeof t === 'string')
-    : []
-}
-
-function normalizeText(value: string): string {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim()
-}
 
 const LEGACY_AUTHOR_EMAIL_ALIASES: Record<string, string[]> = {
   kevin: ['kevin.rozeh@gmail.com', 'kevin.rozeh2@gmail.com'],
@@ -584,23 +212,6 @@ interface DocumentVersionRow {
   created_at: number
 }
 
-function computeVersionHash(input: {
-  title?: string | null
-  doc_content?: string | null
-  folder?: string | null
-  icon?: string | null
-  tags?: string[]
-}): string {
-  const canonical = JSON.stringify({
-    title: (input.title || '').trim(),
-    doc_content: (input.doc_content || '').trim(),
-    folder: input.folder || null,
-    icon: input.icon || null,
-    tags: Array.isArray(input.tags) ? [...input.tags].sort() : [],
-  })
-  return crypto.createHash('sha256').update(canonical).digest('hex').slice(0, 24)
-}
-
 function isMissingVersionsTableError(error: any): boolean {
   if (!error) return false
   const code = String(error.code || '')
@@ -613,41 +224,6 @@ function isMissingVersionsTableError(error: any): boolean {
     msg.includes('seven_document_versions') ||
     msg.includes('create_document_version')
   )
-}
-
-function computeSimpleLineDiff(oldText: string, newText: string): {
-  added_lines: number
-  removed_lines: number
-  preview_diff: string
-} {
-  const oldLines = (oldText || '').split('\n')
-  const newLines = (newText || '').split('\n')
-  const oldSet = new Set(oldLines)
-  const newSet = new Set(newLines)
-  const diffLines: string[] = []
-  let added = 0
-  let removed = 0
-
-  const maxLen = Math.max(oldLines.length, newLines.length)
-  for (let i = 0; i < maxLen; i++) {
-    const o = oldLines[i]
-    const n = newLines[i]
-    if (o === n) continue
-    if (o !== undefined && !newSet.has(o)) {
-      removed++
-      if (diffLines.length < 80) diffLines.push(`- ${o}`)
-    }
-    if (n !== undefined && !oldSet.has(n)) {
-      added++
-      if (diffLines.length < 80) diffLines.push(`+ ${n}`)
-    }
-  }
-
-  return {
-    added_lines: added,
-    removed_lines: removed,
-    preview_diff: diffLines.join('\n'),
-  }
 }
 
 async function recordDocumentVersion(
@@ -948,156 +524,62 @@ function createSevenNoteMcpServer(supabase: SupabaseClient): McpServer {
   )
 
   // --------------------------------------------------------------------------
-  // Tool 3: search_knowledge
+  // Tool 3: search_knowledge (Cerebro Seven — Unified Hybrid FTS + pgvector)
   // --------------------------------------------------------------------------
   server.registerTool(
     'search_knowledge',
     {
-      title: 'Search Team Knowledge',
+      title: 'Search Team Knowledge (Cerebro Seven)',
       description:
-        'Search across Seven Note documents (titles, content, folders, tags) and canvas notes in shared and admin-only spaces (excludes all private spaces and private documents). Returns ranked matches with text snippets so you can decide which document to read in full with get_document.',
+        'Unified hybrid search (Postgres FTS + pgvector semantic embeddings) across Seven Note documents, canvas notes, marketing campaigns, Agent Hub skills/contexts, Airbnb Market Study and ONEI TAMI TUR (excludes private spaces and private documents). Returns ranked matches with snippets.',
       inputSchema: {
-        query: z.string().min(1).describe('Search query or keywords.'),
-        space_id: z.string().optional().describe('Optional space ID to narrow the search.'),
+        query: z.string().min(1).describe('Search query, natural question, or keywords.'),
+        space_id: z.string().optional().describe('Optional space ID to narrow the search to one workspace space.'),
         include_canvas: z.boolean().optional().describe('Also search canvas notes (default true).'),
+        source_types: z
+          .array(z.enum(['document', 'canvas', 'campaign', 'agent_artifact', 'airbnb_market', 'onei']))
+          .optional()
+          .describe('Optional filter of knowledge modules to search. Omit to search across all modules.'),
         limit: z.number().int().min(1).max(30).optional().describe('Max results to return (default 10).'),
       },
     },
-    async ({ query: rawQuery, space_id, include_canvas, limit }) => {
+    async ({ query: rawQuery, space_id, include_canvas, source_types, limit }) => {
       const privateSpaceIds = await getPrivateSpaceIds()
       if (space_id && privateSpaceIds.has(space_id)) {
         return jsonText({ query: rawQuery, total_matches: 0, results: [], error: 'Access denied: space is private.' })
       }
 
-      const maxResults = limit ?? 10
-      const terms = rawQuery
-        .toLowerCase()
-        .split(/\s+/)
-        .map((t) => t.trim())
-        .filter((t) => t.length >= 2)
-      const effectiveTerms = terms.length > 0 ? terms : [rawQuery.trim().toLowerCase()]
-
-      let docQuery = supabase
-        .from('seven_workspaces')
-        .select('id, space_id, folder, title, icon, view_mode, doc_content, metadata, updated_at, is_private')
-        .eq('is_deleted', false)
-        .order('updated_at', { ascending: false })
-        .limit(400)
-
-      if (!allowPrivate) docQuery = docQuery.eq('is_private', false)
-      if (space_id) docQuery = docQuery.eq('space_id', space_id)
-
-      const { data: docs, error: docError } = await docQuery
-      if (docError) throw new Error(`Supabase error searching documents: ${docError.message}`)
-
-      const results: Array<{
-        type: 'document' | 'canvas_node'
-        id: string
-        workspace_id?: string
-        space_id?: string
-        folder?: string | null
-        title: string
-        tags?: string[]
-        score: number
-        snippet: string
-        updated_at: number
-      }> = []
-
-      const allowedWorkspaceIds = new Set<string>()
-      const workspaceTitleMap = new Map<string, string>()
-
-      for (const doc of docs || []) {
-        if (privateSpaceIds.has(doc.space_id || DEFAULT_SPACE_ID)) continue
-        allowedWorkspaceIds.add(doc.id)
-        workspaceTitleMap.set(doc.id, doc.title || 'Sin título')
-
-        const titleLower = (doc.title || '').toLowerCase()
-        const folderLower = (doc.folder || '').toLowerCase()
-        const tags = normalizeTags(doc.metadata)
-        const tagsLower = tags.join(' ').toLowerCase()
-        const plainBody = htmlToPlainText(doc.doc_content || '')
-        const bodyLower = plainBody.toLowerCase()
-
-        let score = 0
-        const fullPhrase = rawQuery.trim().toLowerCase()
-        if (titleLower.includes(fullPhrase)) score += 15
-        if (bodyLower.includes(fullPhrase)) score += 8
-
-        for (const term of effectiveTerms) {
-          if (titleLower.includes(term)) score += 6
-          if (tagsLower.includes(term)) score += 4
-          if (folderLower.includes(term)) score += 3
-          if (bodyLower.includes(term)) score += 2
-        }
-
-        if (score > 0) {
-          results.push({
-            type: 'document',
-            id: doc.id,
-            space_id: doc.space_id || DEFAULT_SPACE_ID,
-            folder: doc.folder || null,
-            title: doc.title || 'Sin título',
-            tags,
-            score,
-            snippet: buildSnippet(plainBody || doc.title || '', effectiveTerms),
-            updated_at: doc.updated_at,
-          })
-        }
+      let effectiveTypes: KnowledgeSourceType[] | undefined = source_types
+      if (!effectiveTypes && include_canvas === false) {
+        effectiveTypes = ['document', 'campaign', 'agent_artifact', 'airbnb_market', 'onei']
       }
 
-      if (include_canvas !== false && allowedWorkspaceIds.size > 0) {
-        const { data: nodes, error: nodeError } = await supabase
-          .from('seven_canvas_nodes')
-          .select('id, workspace_id, type, data, updated_at')
-          .eq('is_deleted', false)
-          .order('updated_at', { ascending: false })
-          .limit(300)
-
-        if (!nodeError && nodes) {
-          for (const node of nodes) {
-            if (!allowedWorkspaceIds.has(node.workspace_id)) continue
-            const nodeData = node.data || {}
-            const nodeText = [
-              nodeData.title,
-              nodeData.label,
-              nodeData.content,
-              nodeData.text,
-              nodeData.url,
-              Array.isArray(nodeData.todos)
-                ? nodeData.todos.map((t: any) => t?.text || '').join(' ')
-                : '',
-            ]
-              .filter(Boolean)
-              .join(' ')
-            const plainNode = htmlToPlainText(nodeText)
-            const lowerNode = plainNode.toLowerCase()
-
-            let score = 0
-            for (const term of effectiveTerms) {
-              if (lowerNode.includes(term)) score += 3
-            }
-
-            if (score > 0) {
-              results.push({
-                type: 'canvas_node',
-                id: node.id,
-                workspace_id: node.workspace_id,
-                title: `${workspaceTitleMap.get(node.workspace_id) || 'Tablero'} (${node.type})`,
-                score,
-                snippet: buildSnippet(plainNode, effectiveTerms),
-                updated_at: node.updated_at,
-              })
-            }
-          }
-        }
-      }
-
-      results.sort((a, b) => b.score - a.score || b.updated_at - a.updated_at)
+      const brainRes = await hybridSearchBrain(supabase, {
+        query: rawQuery,
+        sourceTypes: effectiveTypes,
+        spaceId: space_id,
+        includePrivate: allowPrivate,
+        limit: limit ?? 10,
+      })
 
       return jsonText({
-        query: rawQuery,
-        total_matches: results.length,
-        results: results.slice(0, maxResults),
+        query: brainRes.query,
+        search_mode: brainRes.mode,
+        embedding_provider: brainRes.embedding_provider,
+        total_matches: brainRes.total_matches,
+        results: brainRes.results.map((r) => ({
+          type: r.source_type === 'canvas' ? 'canvas_node' : r.source_type,
+          source_type: r.source_type,
+          id: r.source_id,
+          space_id: r.space_id || undefined,
+          folder: r.metadata?.folder ?? undefined,
+          title: r.title,
+          tags: r.tags,
+          score: Number(r.score.toFixed(4)),
+          semantic_similarity: r.semantic_similarity ? Number(r.semantic_similarity.toFixed(4)) : 0,
+          snippet: r.snippet,
+          updated_at: r.updated_at,
+        })),
       })
     }
   )

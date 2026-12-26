@@ -1,81 +1,55 @@
-# ⚡ Seven Note
+# Seven Note
 
-> Una alternativa ultra-ligera a **AFFiNE**, fusionando lo mejor de **Notion** (editor de bloques ricos) y **Milanote** (tableros visuales con tarjetas infinitas y flechas conectoras). Diseñada con arquitectura **100% Offline-First**, sin CRDTs pesados, con sincronización opcional en la nube con **Supabase** y lista para desplegar en **GitHub + Vercel**.
-
-![Seven Note Preview](https://raw.githubusercontent.com/shadcn-ui/ui/main/apps/www/public/og.jpg)
+Workspace colaborativo **Offline-First** y cerebro compartido de conocimiento para **Estudio Seven** — combina editor de bloques ricos (TipTap), lienzo infinito (React Flow), bases de datos dinámicas, campañas de marketing, estudio de mercado Airbnb/ONEI, calendario operativo unificado, memoria semántica híbrida (**Cerebro Seven**) y servidor **MCP remoto** en Vercel + Supabase.
 
 ---
 
-## ✨ Características Principales
+## Arquitectura y Módulos Principales
 
-- **⚡ Híbrido Notion + Milanote**:
-  - **Modo Documento (Notion)**: Editor estructurado de texto rico con encabezados, citas, listas de viñetas, listas de tareas interactivas con celebración confetti, bloques de código y exportación Markdown.
-  - **Modo Tablero (Milanote)**: Lienzo infinito con zoom, paneo, cuadrícula de puntos, minimapa y tarjetas interactivas de:
-    - 📌 **Notas adhesivas** (con paleta de colores: amarillo, azul, verde, morado, rosa, gris).
-    - ✅ **Checklists** (con barra de progreso en tiempo real y contador de tareas).
-    - 🖼️ **Imágenes offline** (sube fotos locales directamente desde tu dispositivo).
-    - 🔗 **Enlaces web** (con título, descripción y apertura en un clic).
-    - 📁 **Sub-tableros anidados** (crea tableros dentro de tableros con navegación fluida y breadcrumbs).
-    - ↗️ **Conexiones y flechas** (arrastra conectores animados entre tarjetas).
-  - **Modo Dividido (AFFiNE Hybrid)**: Trabaja en el documento y en el tablero visual lado a lado con sincronización continua.
-- **🛡️ 100% Offline-First (Local-First)**:
-  - Todo se guarda instantáneamente en **IndexedDB** mediante **Dexie.js**.
-  - Latencia de 0 ms. Funciona sin internet ni conexión de red.
-  - Incluye **PWA (Progressive Web App)** con Service Worker automático para instalar la app en Windows, Mac, Android o iOS.
-  - Exportación e importación completa de copias de seguridad en formato JSON.
-- **☁️ Sincronización Opcional con Supabase**:
-  - Sin bloquear la interfaz ni requerir inicio de sesión obligatorio.
-  - Si configuras tus claves de Supabase (en la interfaz o en `.env`), se activa un motor de sincronización que respalda tus notas y tarjetas automáticamente en PostgreSQL.
-- **🔍 Búsqueda Rápida Global (`Ctrl + K`)**:
-  - Encuentra cualquier página, nota adhesiva o tarea en milisegundos.
-- **🎨 UI/UX Moderna**:
-  - Soporte nativo para Modo Oscuro y Modo Claro.
-  - Papelera de reciclaje con restauración y borrado permanente.
-  - Iconos modernos con Lucide React y estilos con Tailwind CSS.
+- **Editor de Documentos + Lienzo Espacial (Modo Documento, Lienzo y Dividido):**
+  - Editor TipTap con tablas estilo hoja de cálculo y motor de fórmulas, bloques HTML interactivos sandboxed (`html-embed`), KaTeX, enlaces bidireccionales (`[[wikilinks]]`), **comentarios inline anclados a texto con `@menciones`**, e historial de versiones inmutable.
+  - **Bases de datos dinámicas** (Tabla, Tablero Kanban, Lista, Cronograma, Calendario y Galería) con columnas personalizadas tipadas (`currency`, `percent`, `number`, `select`, `multi_select`, `checkbox`, `date`, `url`, `person`, `relation` a notas/campañas y `formula` con evaluador seguro + fila de totales).
+- **Cerebro Seven (Memoria Semántica Unificada):**
+  - Búsqueda unificada en `Ctrl+K` (0 ms local cross-module + modo **Cerebro** híbrido en `/api/semantic-search`).
+  - Tabla `public.seven_knowledge_chunks` con **Postgres Full-Text Search + `pgvector` (768 dims, HNSW)** y RPC `hybrid_search_knowledge` (Reciprocal Rank Fusion). Soporta embeddings con Gemini o OpenAI y degradación elegante a Postgres FTS / búsqueda en vivo.
+  - Indexa documentos, notas del lienzo, campañas de marketing, skills/contextos del Hub de Agentes y estudios Airbnb/ONEI.
+- **Offline-First Unificado en IndexedDB (Dexie v9) + Resolución de Conflictos:**
+  - Persistencia unificada en Dexie para notas, espacios, lienzo, notificaciones, historial, **campañas de marketing, Hub de Agentes, estudios Airbnb/ONEI, Bandeja de Ideas y Calendario Operativo**, con cola de sincronización offline y migración automática desde `localStorage`.
+  - **Detección y resolución visual de conflictos Humano ↔ Bot / Equipo** (`DocumentConflictBanner`): nunca sobrescribe ediciones locales divergentes; permite comparar línea por línea y elegir *Conservar local*, *Aceptar remota* o *Fusionar ambas*.
+- **Módulos de Negocio y Operación:**
+  - **Campañas de Marketing** (estructura de 10 bloques para Estudio Seven y clientes).
+  - **Estudio de Mercado Airbnb (Cuba · AirDNA) + ONEI TAMI TUR** con mapa interactivo y extracción automática oficial (`/api/onei-sync`).
+  - **Calendario Operativo Unificado** que combina eventos del equipo, entregables/hitos de campañas, tareas con fecha de tablas y puente opcional con Google Calendar (`docs/google-apps-script-calendar-sync.gs`).
+  - **Hub de Agentes** (Skills `SKILL.md` y Contextos compartidos) + **Servidor MCP remoto** (`/api/mcp`).
+- **Multiplataforma:** Web PWA instalable + aplicación de escritorio con **Tauri v2** (`src-tauri/`).
 
 ---
 
-## 🚀 Despliegue Rápido en Vercel + GitHub
+## Variables de Entorno
 
-### 1. Subir a GitHub
-```bash
-git init
-git add .
-git commit -m "feat: initial commit of Seven Note"
-git branch -M main
-git remote add origin https://github.com/TU_USUARIO/seven-note.git
-git push -u origin main
-```
+Consulta [`.env.example`](file:///.env.example). Variables principales:
 
-### 2. Desplegar en Vercel
-1. Ve a [Vercel](https://vercel.com) e inicia sesión.
-2. Haz clic en **"Add New Project"** e importa tu repositorio `seven-note`.
-3. *(Opcional)* En la sección **Environment Variables**, añade:
-   - `VITE_SUPABASE_URL`: La URL de tu proyecto Supabase.
-   - `VITE_SUPABASE_ANON_KEY`: La clave anónima pública de tu proyecto Supabase.
-4. Haz clic en **Deploy**. ¡Tu aplicación estará online en menos de 1 minuto!
+- **Frontend (`VITE_*`):** `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_VAPID_PUBLIC_KEY`.
+- **Servidor Vercel (sin prefijo `VITE_`):** `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SEVEN_NOTE_MCP_API_KEY`.
+- **Cerebro Seven (opcional en servidor):** `GEMINI_API_KEY` o `OPENAI_API_KEY` para activar vectores `pgvector` además de Postgres FTS.
 
 ---
 
-## 🗄️ Configuración de Supabase (Opcional)
+## Base de Datos (Supabase)
 
-Si deseas sincronización en la nube con Supabase:
-1. Crea un proyecto gratuito en [Supabase](https://supabase.com).
-2. Ve al **SQL Editor** de Supabase y ejecuta el contenido del archivo [`src/supabase_schema.sql`](file:///src/supabase_schema.sql).
-3. En la app Seven Note, abre el botón **Configuración** (o el icono de la nube en la cabecera) e introduce tu **Project URL** y **Anon Key**.
-4. Haz clic en **"Probar conexión"** y luego en **"Guardar"**. ¡Listo!
+Ejecuta [`src/supabase_schema.sql`](file:///src/supabase_schema.sql) en el SQL Editor de Supabase. Incluye:
+- Control de acceso de 3 capas con Row Level Security (Admins, Trabajadores, Invitados por enlace seguro RPC).
+- Tablas de notas, canvas, notificaciones, lecturas, versiones, campañas, agentes, Airbnb/ONEI, bandeja rápida (`seven_quick_inbox`), calendario (`seven_calendar_events`) y memoria semántica (`seven_knowledge_chunks` + `hybrid_search_knowledge`).
 
 ---
 
-## 🛠️ Desarrollo Local
+## Desarrollo y Verificación
 
 ```bash
-# Instalar dependencias
 npm install
-
-# Iniciar servidor de desarrollo
-npm run dev
-
-# Compilar para producción (TypeScript + Vite)
-npm run build
+npm run dev        # Servidor local Vite
+npm run typecheck  # Verificación TypeScript
+npm run lint       # Oxlint
+npm run test       # Suite unitaria Vitest
+npm run build      # Compilación de producción
 ```

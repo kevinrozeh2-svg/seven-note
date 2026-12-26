@@ -25,7 +25,13 @@ export function toSafeExternalUrl(
   if (!trimmed) return null
 
   // Reject control characters / ASCII whitespace injection inside schemes (e.g. "java\tscript:")
-  const sanitized = trimmed.replace(/[\u0000-\u001F\u007F]+/g, '')
+  let sanitized = ''
+  for (let i = 0; i < trimmed.length; i++) {
+    const code = trimmed.charCodeAt(i)
+    if (code >= 0x20 && code !== 0x7f) {
+      sanitized += trimmed[i]
+    }
+  }
   if (!sanitized) return null
 
   const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(sanitized)

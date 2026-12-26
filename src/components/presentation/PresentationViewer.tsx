@@ -223,7 +223,7 @@ export function PresentationViewer({
         const saved = localStorage.getItem(`seven_note_slide_drawings_${workspace.id}`)
         if (saved) return JSON.parse(saved)
       }
-    } catch (e) {}
+    } catch {}
     return {}
   })
 
@@ -232,7 +232,7 @@ export function PresentationViewer({
     if (workspace?.id && typeof window !== 'undefined') {
       try {
         localStorage.setItem(`seven_note_slide_drawings_${workspace.id}`, JSON.stringify(slideDrawings))
-      } catch (e) {}
+      } catch {}
     }
   }, [slideDrawings, workspace?.id])
 
@@ -247,7 +247,7 @@ export function PresentationViewer({
         if (saved === 'lines') return 'lines'
         if (saved === 'none') return 'none'
       }
-    } catch (e) {}
+    } catch {}
     return (workspace as any)?.canvasGridVariant || 'dots'
   })
 
@@ -288,7 +288,7 @@ export function PresentationViewer({
           syncStatus: 'pending'
         })
         syncEngine.scheduleSync(1200)
-      } catch (e) {}
+      } catch {}
     }
     toast.info(
       next === 'lines'

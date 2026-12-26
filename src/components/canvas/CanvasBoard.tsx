@@ -798,7 +798,7 @@ function CanvasBoardInner({
       const zoomVal = viewZoom || 1
       defaultPosX = (-viewX + window.innerWidth / 2) / zoomVal - 140 + (Math.random() * 40 - 20)
       defaultPosY = (-viewY + window.innerHeight / 2) / zoomVal - 80 + (Math.random() * 40 - 20)
-    } catch (_) {}
+    } catch {}
 
     const posX = (customData.positionX ?? defaultPosX) + (customData.offsetX || 0)
     const posY = (customData.positionY ?? defaultPosY) + (customData.offsetY || 0)

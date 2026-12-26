@@ -24,6 +24,7 @@ import {
   getInboxColorStyle,
   loadQuickInboxItems,
   saveQuickInboxItems,
+  subscribeQuickInbox,
   type QuickInboxColor,
   type QuickInboxItem,
   type QuickInboxKind
@@ -108,6 +109,12 @@ export function QuickInboxPage({
   useEffect(() => {
     return subscribeHomeWallpaperPrefs(setWallpaperPrefs)
   }, [])
+
+  useEffect(() => {
+    return subscribeQuickInbox(userKey, (nextItems) => {
+      setItems(nextItems)
+    })
+  }, [userKey])
 
   const commitItems = (next: QuickInboxItem[]) => {
     setItems(next)
